@@ -21,11 +21,11 @@ type Field =
   | 'supplier';
 
 const FIELD_ALIASES: Record<Field, string[]> = {
-  name: ['ονομα', 'ονομασια', 'ειδος', 'προιον', 'name', 'product', 'item', 'itemname', 'title'],
+  name: ['ονομα', 'ονομασια', 'ειδος', 'προιον', 'name', 'product', 'item', 'itemname', 'title', 'περιγραφη', 'προϊον', 'ειδος'],
   description: ['περιγραφη', 'σχολια', 'σημειωσεις', 'description', 'notes', 'note', 'details'],
   category: ['κατηγορια', 'ομαδα', 'category', 'group'],
   unit: ['μοναδα', 'μοναδαμετρησης', 'μετρηση', 'unit', 'uom', 'units'],
-  quantity: ['ποσοτητα', 'αποθεμα', 'τεμαχια', 'quantity', 'qty', 'stock', 'onhand'],
+  quantity: ['ποσοτητα', 'αποθεμα', 'τεμαχια', 'quantity', 'qty', 'stock', 'onhand', 'τρεχον', 'στοκ', 'ποσότητα'],
   minQuantity: [
     'ελαχιστο',
     'ελαχιστοοριο',
@@ -76,9 +76,32 @@ const detectField = (header: string): Field | null => {
   const key = normalizeKey(header);
   if (!key) return null;
 
+  // 1. Exact match (case-insensitive via normalization)
   for (const field of Object.keys(FIELD_ALIASES) as Field[]) {
-    if (FIELD_ALIASES[field].includes(key)) return field;
+    const aliases = FIELD_ALIASES[field] as string[];
+    if (aliases.includes(key)) return field;
   }
+
+  // 2. Substring match: check if any normalized alias is a substring of the normalized key
+  for (const field of Object.keys(FIELD_ALIASES) as Field[]) {
+    const aliases = FIELD_ALIASES[field] as string[];
+    for (const alias of aliases) {
+      const normalizedAlias = normalizeKey(alias);
+      if (normalizedAlias && key.includes(normalizedAlias)) return field;
+    }
+  }
+
+  // 3. Word match: check if any single-word alias matches any word in the normalized key
+  // (Normalization removes spaces, but we split on common separators just in case)
+  const words = key.split(/(?:\s+|_+|-+)/);
+  for (const word of words) {
+    if (word.length === 0) continue;
+    for (const field of Object.keys(FIELD_ALIASES) as Field[]) {
+      const aliases = FIELD_ALIASES[field] as string[];
+      if (aliases.includes(word)) return field;
+    }
+  }
+
   return null;
 };
 
