@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Download, FileUp, Upload, X } from 'lucide-react';
+import type { PdfRowData } from '../lib/pdf';
 
 import { useStock } from '../context/StockContext';
-import { IMPORT_TEMPLATE_CSV, parseImport } from '../lib/importFile';
+import { IMPORT_TEMPLATE_CSV, parseImport, pdfRowsToParsedImport } from '../lib/importFile';
+import { extractPdfRows } from '../lib/pdf';
 
 interface ImportModalProps {
   isOpen: boolean;
@@ -13,6 +15,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
   const { items, importItems } = useStock();
 
   const [rawText, setRawText] = useState('');
+  const [pdfRows, setPdfRows] = useState<PdfRowData[] | null>(null);
+  const [isPdf, setIsPdf] = useState(false);
   const [fileName, setFileName] = useState('');
   const [mode, setMode] = useState<'append' | 'replace'>('append');
   const [dragging, setDragging] = useState(false);
@@ -20,15 +24,21 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
   const inputRef = useRef<HTMLInputElement>(null);
 
   const parsed = useMemo(() => {
-    if (!rawText) return null;
     const existing = mode === 'replace' ? [] : items.map((item) => item.name);
+    if (isPdf) {
+      if (!pdfRows) return null;
+      return pdfRowsToParsedImport(pdfRows, existing);
+    }
+    if (!rawText) return null;
     return parseImport(rawText, existing);
-  }, [rawText, mode, items]);
+  }, [isPdf, pdfRows, rawText, mode, items]);
 
   if (!isOpen) return null;
 
   const reset = () => {
     setRawText('');
+    setPdfRows(null);
+    setIsPdf(false);
     setFileName('');
     setMode('append');
     setDragging(false);
@@ -42,13 +52,38 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
   };
 
   const readFile = async (file: File) => {
+    const isPdfFile = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (isPdfFile) {
+      setIsBusy(true);
+      try {
+        const rows = await extractPdfRows(file);
+        setPdfRows(rows);
+        setIsPdf(true);
+        setRawText('');
+        setFileName(file.name);
+      } catch {
+        setPdfRows(null);
+        setIsPdf(false);
+        setRawText('');
+        setFileName(file.name);
+      } finally {
+        setIsBusy(false);
+      }
+      return;
+    }
+
+    setIsBusy(true);
     try {
       const text = await file.text();
       setRawText(text);
+      setPdfRows(null);
+      setIsPdf(false);
       setFileName(file.name);
     } catch {
       setRawText('');
       setFileName(file.name);
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -123,7 +158,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
             <input
               ref={inputRef}
               type="file"
-              accept=".csv,.txt,.json,text/csv,application/json"
+              accept=".csv,.txt,.json,.pdf,text/csv,application/json,application/pdf"
               onChange={handleFileInput}
               className="sr-only"
             />
@@ -132,10 +167,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
               {fileName || 'Επιλέξτε αρχείο ή σύρετέ το εδώ'}
             </span>
             <span className="mt-1 text-[11px] leading-5 text-fg-3">
-              {fileName
-                ? 'Πατήστε για να διαλέξετε άλλο αρχείο'
-                : 'CSV ή JSON · από Excel: «Αποθήκευση ως» → CSV'}
+              {isPdf
+                ? 'PDF · Πατήστε για να διαλέξετε άλλο αρχείο'
+                : fileName
+                  ? 'Πατήστε για να διαλέξετε άλλο αρχείο'
+                  : 'CSV, JSON ή PDF · από Excel: «Αποθήκευση ως» → CSV'}
             </span>
+            {isBusy && <span className="mt-1 text-[11px] text-fg-3">Αναγνώγηση…</span>}
           </label>
 
           {parsed?.error && (

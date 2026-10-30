@@ -1,4 +1,5 @@
 import type { NewStockItem } from '../types';
+import type { PdfRowData } from './pdf';
 
 export interface ParsedImport {
   error: string | null;
@@ -344,3 +345,90 @@ export const parseImport = (
 
   return parseCsv(text, existing);
 };
+
+/** Ποια στήλη ενός κεφαλίδα (π.χ. «Όνομα») αντιπροσωπεύει το πεδίο του είδους. */
+const fieldFromCell = (raw: string): Field | null => {
+  const key = normalizeKey(raw);
+  if (!key) return null;
+
+  const matched = (Object.keys(FIELD_ALIASES) as Field[]).find((field) =>
+    FIELD_ALIASES[field].includes(key)
+  );
+  return matched ?? null;
+};
+
+const findHeaderRow = (rows: PdfRowData[]): { row: PdfRowData; columns: { field: Field; start: number; end: number }[] } | null => {
+  const headerIndex = rows.findIndex((row) => row.cells.some((cell) => fieldFromCell(cell.text) === 'name'));
+  if (headerIndex < 0) return null;
+
+  const row = rows[headerIndex];
+  const columns: { field: Field; start: number; end: number }[] = [];
+
+  for (let i = 0; i < row.cells.length; i += 1) {
+    const cell = row.cells[i];
+    const field = fieldFromCell(cell.text);
+    if (!field) continue;
+
+    const next = row.cells[i + 1];
+    const end = next ? (cell.x + cell.width + next.x) / 2 : cell.x + cell.width + Math.max(cell.width, 10);
+    columns.push({ field, start: cell.x, end });
+  }
+
+  if (columns.length < 2) return null;
+
+  return { row, columns };
+};
+
+/**
+ * Μετατρέπει τις εξαγωγές γραμμών ενός PDF σε προδιαγνωσμένα είδη, χρησιμοποιώντας
+ * τον αντίστοιχο κεφαλίδα για αντιστοίχιση στηλών. Δεν εκτελεί εισαγωγές —
+ * επιστρέφει προ-προεναισθημένα drafts για προεπισκόπηση.
+ */
+export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterable<string> = []): ParsedImport => {
+  if (rows.length === 0) {
+    return { ...EMPTY, error: 'Δεν βρέθηκε κείμενο στο αρχείο PDF.' };
+  }
+
+  const header = findHeaderRow(rows);
+  if (!header) {
+    return {
+      ...EMPTY,
+      error: 'Δεν βρέθηκε γραμμή κεφαλίδων στο PDF (Όνομα, Κατηγορία, Ποσότητα…).',
+    };
+  }
+
+  const dataRows = rows.filter((_, index) => index !== rows.indexOf(header.row));
+  const items: NewStockItem[] = [];
+  const warnings: string[] = [];
+
+  for (const row of dataRows) {
+    const values = new Map<Field, string>();
+
+    for (const column of header.columns) {
+      const cell = row.cells.find(
+        (candidate) => candidate.x + candidate.width / 2 >= column.start && candidate.x + candidate.width / 2 < column.end
+      );
+      const text = cell ? cell.text.trim() : '';
+      if (text && !values.has(column.field)) {
+        values.set(column.field, text);
+      }
+    }
+
+    const get = (field: Field) => values.get(field) ?? '';
+    const item = buildItem(get, new Set(Array.from(existingNames).map((n) => n.trim().toLowerCase()).filter(Boolean)), (message) => {
+      if (warnings.length < 40) warnings.push(`Σελίδα ${row.page}: ${message}`);
+    });
+
+    if (item) items.push(item);
+  }
+
+  return {
+    error: null,
+    items,
+    rows: dataRows.length,
+    skipped: dataRows.length - items.length,
+    warnings,
+    notes: [],
+  };
+};
+
