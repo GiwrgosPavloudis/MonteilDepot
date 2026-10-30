@@ -34,8 +34,10 @@ src/
   main.tsx
   types/index.ts             # StockItem, StockMovement, AccessCode, SessionUser, FilterState
   lib/firebase.ts            # init + isFirebaseConfigured flag
+  lib/categories.ts          # DEFAULT_CATEGORIES/DEFAULT_UNITS + sortCategories
+  lib/importFile.ts          # parser CSV/JSON, aliases, IMPORT_TEMPLATE_CSV
   context/AuthContext.tsx    # κωδικοί πρόσβασης, συνεδρία 30 ημερών, first-run setup
-  context/StockContext.tsx   # items/movements state, debounce, optimistic UI
+  context/StockContext.tsx   # items/movements/categories state, debounce, optimistic UI
   components/                # MainContent + παρουσιακά components
 firestore.rules              # security rules
 ```
@@ -101,6 +103,13 @@ admin/staff αφαιρέθηκε σκόπιμα: πρόσθετε πολυπλο
    Κλειδιά: `stocktracer_access_codes_v1`, `stocktracer_session_v2`,
    `stocktracer_items_v3`, `stocktracer_movements_v3`. Άλλαξέ τα (v+1) αν αλλάξει το σχήμα
    ή αν χρειάζεται να καθαρίσουν παλιά δεδομένα από τις συσκευές.
+7. **Οι κατηγορίες είναι παράγωγο των ειδών.** Δεν υπάρχει κλειστή λίστα: το
+   `categories` του `StockContext` υπολογίζεται από τα `items` (γνωστές πρώτα, μετά
+   αλφαβητικά — `sortCategories`). Μην ξαναφέρεις σταθερό array κατηγοριών στα components.
+8. **Εισαγωγή αρχείου (`importItems`).** CSV/JSON, χωρίς dependencies, με parser στο
+   `lib/importFile.ts`. «Προσθήκη» παραλείπει υπάρχοντα ονόματα (case-insensitive),
+   «Αντικατάσταση» διαγράφει τα υπάρχοντα είδη **αλλά κρατά** το ιστορικό κινήσεων.
+   Κάθε εισαχθές είδος με ποσότητα > 0 γράφει κίνηση «Εισαγωγή αρχείου».
 
 ## Γλώσσα & στυλ κώδικα
 

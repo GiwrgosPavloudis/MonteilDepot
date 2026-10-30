@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { 
   collection, 
   onSnapshot, 
@@ -12,7 +12,8 @@ import {
   serverTimestamp 
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from '../lib/firebase';
-import type { StockItem, StockMovement, MovementType, FilterState } from '../types';
+import type { StockItem, StockMovement, MovementType, FilterState, NewStockItem } from '../types';
+import { sortCategories } from '../lib/categories';
 import { useAuth } from './AuthContext';
 
 export interface ToastAlert {
@@ -23,13 +24,15 @@ export interface ToastAlert {
 interface StockContextType {
   items: StockItem[];
   movements: StockMovement[];
+  categories: string[];
   loading: boolean;
   filters: FilterState;
   setFilters: React.Dispatch<React.SetStateAction<FilterState>>;
   toasts: ToastAlert[];
   dismissToast: (id: string) => void;
   showToast: (message: string) => void;
-  addItem: (item: Omit<StockItem, 'id' | 'updatedAt' | 'updatedBy'>) => Promise<string>;
+  addItem: (item: NewStockItem) => Promise<string>;
+  importItems: (drafts: NewStockItem[], replace?: boolean) => Promise<number>;
   updateItem: (id: string, updates: Partial<StockItem>) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
   adjustQuantity: (id: string, delta: number) => void;
@@ -55,6 +58,10 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [loading, setLoading] = useState<boolean>(true);
   const [filters, setFilters] = useState<FilterState>(defaultFilters);
   const [toasts, setToasts] = useState<ToastAlert[]>([]);
+
+  // Οι κατηγορίες προκύπτουν από τα είδη, ώστε να ενημερώνονται αυτόματα
+  // μετά από προσθήκη είδους ή εισαγωγή αρχείου.
+  const categories = useMemo(() => sortCategories(items.map((item) => item.category)), [items]);
 
   // Track pending 600ms Firestore debounced writes per item to ensure 0ms optimistic UI and prevent stale snapshot flicker
   const pendingItemWrites = useRef<Map<string, {
@@ -442,7 +449,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Η ποσότητα ενημερώθηκε');
   };
 
-  const addItem = async (itemData: Omit<StockItem, 'id' | 'updatedAt' | 'updatedBy'>): Promise<string> => {
+  const addItem = async (itemData: NewStockItem): Promise<string> => {
     const updatedBy = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
 
@@ -508,6 +515,88 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const importItems = async (drafts: NewStockItem[], replace = false): Promise<number> => {
+    if (drafts.length === 0) return 0;
+
+    const updatedBy = currentUser?.label || 'Προσωπικό';
+    const userId = currentUser?.id || '';
+    const now = Date.now();
+
+    const created: StockItem[] = drafts.map((draft, index) => ({
+      ...draft,
+      id: `item-${now}-${index}`,
+      updatedAt: now,
+      updatedBy,
+    }));
+
+    const newMovements: StockMovement[] = created
+      .filter((item) => item.quantity > 0)
+      .map((item, index) => ({
+        id: `mov-${now}-${index}`,
+        itemId: item.id,
+        itemName: item.name,
+        type: 'προσθήκη' as MovementType,
+        amount: item.quantity,
+        quantityBefore: 0,
+        quantityAfter: item.quantity,
+        note: 'Εισαγωγή αρχείου',
+        userId,
+        userDisplayName: updatedBy,
+        timestamp: now,
+      }));
+
+    const nextItems = replace ? created : [...items, ...created];
+    const nextMovements = [...newMovements, ...movements];
+
+    setItems(nextItems);
+    setMovements(nextMovements);
+
+    if (isFirebaseConfigured && db) {
+      const firestore = db;
+      const refs = await Promise.all(
+        drafts.map(async (draft) => {
+          const ref = await addDoc(collection(firestore, 'items'), {
+            ...draft,
+            updatedAt: serverTimestamp(),
+            updatedBy,
+          });
+          return { ref, draft };
+        })
+      );
+
+      await Promise.all(
+        refs
+          .filter(({ draft }) => draft.quantity > 0)
+          .map(({ ref, draft }) =>
+            addDoc(collection(firestore, 'movements'), {
+              itemId: ref.id,
+              itemName: draft.name,
+              type: 'προσθήκη' as MovementType,
+              amount: draft.quantity,
+              quantityBefore: 0,
+              quantityAfter: draft.quantity,
+              note: 'Εισαγωγή αρχείου',
+              userId,
+              userDisplayName: updatedBy,
+              timestamp: serverTimestamp(),
+            })
+          )
+      );
+
+      if (replace) {
+        await Promise.all(items.map((item) => deleteDoc(doc(firestore, 'items', item.id))));
+      }
+    } else {
+      syncLocal(nextItems, nextMovements);
+    }
+
+    showToast(
+      created.length === 1 ? 'Εισήχθη 1 είδος' : `Εισήχθησαν ${created.length} είδη`
+    );
+
+    return created.length;
+  };
+
   const updateItem = async (id: string, updates: Partial<StockItem>) => {
     const updatedBy = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
@@ -552,6 +641,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       value={{
         items,
         movements,
+        categories,
         loading,
         filters,
         setFilters,
@@ -559,6 +649,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         dismissToast,
         showToast,
         addItem,
+        importItems,
         updateItem,
         deleteItem,
         adjustQuantity,

@@ -8,6 +8,7 @@ import { StockCard } from './StockCard';
 import { ItemDetailSheet } from './ItemDetailSheet';
 import { NumpadModal } from './NumpadModal';
 import { ItemModal } from './ItemModal';
+import { ImportModal } from './ImportModal';
 import { OrderListView } from './OrderListView';
 import { MovementsLogView } from './MovementsLogView';
 import { AccessCodesView } from './AccessCodesView';
@@ -17,7 +18,7 @@ import { SetupScreen } from './SetupScreen';
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 import type { StockItem } from '../types';
-import { Boxes, Plus } from 'lucide-react';
+import { Boxes, Plus, FileUp } from 'lucide-react';
 
 export const MainContent: React.FC = () => {
   const { currentUser, codes, loading: authLoading } = useAuth();
@@ -34,6 +35,8 @@ export const MainContent: React.FC = () => {
 
   const [itemToEdit, setItemToEdit] = useState<StockItem | null>(null);
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
+
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   // Refresh trigger and state
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
@@ -158,6 +161,16 @@ export const MainContent: React.FC = () => {
     });
   }, [items, filters.category, filters.search]);
 
+  // Αν η λίστα περιέχει ids ειδών που δεν υπάρχουν πια (διαγραφή ή αντικατάσταση
+  // από εισαγωγή αρχείου), ξαναϋπολογίζουμε τη σειρά.
+  useEffect(() => {
+    if (frozenItemIds.length === 0) return;
+    const existingIds = new Set(items.map((item) => item.id));
+    if (frozenItemIds.some((id) => !existingIds.has(id))) {
+      recalculateSortOrder();
+    }
+  }, [items, frozenItemIds, recalculateSortOrder]);
+
   const handleManualRefresh = () => {
     setIsRefreshing(true);
     setRefreshTrigger((prev) => prev + 1);
@@ -253,13 +266,24 @@ export const MainContent: React.FC = () => {
                   <span className="num text-[11px] text-fg-3">{displayedItems.length}</span>
                 </div>
 
-                <button
-                  onClick={handleOpenAddItem}
-                  className="hidden h-7 items-center gap-1 rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg sm:flex"
-                >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-                  <span>Νέο είδος</span>
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setIsImportOpen(true)}
+                    className="flex h-7 items-center gap-1 rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                    title="Εισαγωγή από αρχείο"
+                  >
+                    <FileUp className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span className="hidden sm:inline">Εισαγωγή</span>
+                  </button>
+
+                  <button
+                    onClick={handleOpenAddItem}
+                    className="hidden h-7 items-center gap-1 rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg sm:flex"
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>Νέο είδος</span>
+                  </button>
+                </div>
               </div>
 
               {items.length === 0 ? (
@@ -267,12 +291,19 @@ export const MainContent: React.FC = () => {
                   <Boxes className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.75} />
                   <p className="text-[12.5px] font-medium text-fg">Η αποθήκη είναι άδεια</p>
                   <p className="mt-1 max-w-[260px] text-[11.5px] leading-5 text-fg-3">
-                    Προσθέστε το πρώτο είδος για να ξεκινήσετε την καταγραφή αποθέματος.
+                    Προσθέστε το πρώτο είδος χειροκίνητα ή ανεβάστε αρχείο CSV/JSON με όλα τα
+                    είδη μαζί.
                   </p>
-                  <button onClick={handleOpenAddItem} className="btn btn-primary mt-3">
-                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-                    <span>Προσθήκη είδους</span>
-                  </button>
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    <button onClick={handleOpenAddItem} className="btn btn-primary">
+                      <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                      <span>Προσθήκη είδους</span>
+                    </button>
+                    <button onClick={() => setIsImportOpen(true)} className="btn btn-outline">
+                      <FileUp className="h-3.5 w-3.5" strokeWidth={2} />
+                      <span>Εισαγωγή από αρχείο</span>
+                    </button>
+                  </div>
                 </div>
               ) : displayedItems.length === 0 ? (
                 <div className="px-4 py-14 text-center text-[12px] text-fg-3">
@@ -330,6 +361,8 @@ export const MainContent: React.FC = () => {
         onClose={() => setIsItemModalOpen(false)}
         itemToEdit={itemToEdit}
       />
+
+      <ImportModal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} />
 
       <ToastContainer />
     </div>

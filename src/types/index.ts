@@ -1,12 +1,10 @@
-export type ItemCategory = 
-  | 'Υγρά'
-  | 'Γάντια'
-  | 'Σκούπες & σφουγγαρίστρες'
-  | 'Αναλώσιμα'
-  | 'Εξοπλισμός'
-  | 'Άλλο';
+/**
+ * Κατηγορίες και μονάδες είναι ελεύθερο κείμενο: προκύπτουν από τα ίδια τα είδη
+ * (π.χ. από εισαγωγή αρχείου) και δεν υπάρχει κλειστή λίστα.
+ */
+export type ItemCategory = string;
 
-export type ItemUnit = 'τεμ.' | 'λίτρα' | 'πακέτο' | 'κιβώτιο';
+export type ItemUnit = string;
 
 export interface StockItem {
   id: string;
@@ -23,6 +21,9 @@ export interface StockItem {
 }
 
 export type MovementType = 'προσθήκη' | 'χρήση' | 'διόρθωση';
+
+/** Πεδία που δίνει ο χρήστης· το id/updatedAt/updatedBy τα βάζει το context. */
+export type NewStockItem = Omit<StockItem, 'id' | 'updatedAt' | 'updatedBy'>;
 
 export interface StockMovement {
   id: string;

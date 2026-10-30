@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { StockItem, ItemCategory, ItemUnit } from '../types';
 import { useStock } from '../context/StockContext';
+import { DEFAULT_CATEGORIES, DEFAULT_UNITS } from '../lib/categories';
 
 interface ItemModalProps {
   isOpen: boolean;
@@ -9,19 +10,19 @@ interface ItemModalProps {
   itemToEdit: StockItem | null;
 }
 
-const CATEGORIES: ItemCategory[] = [
-  'Υγρά',
-  'Γάντια',
-  'Σκούπες & σφουγγαρίστρες',
-  'Αναλώσιμα',
-  'Εξοπλισμός',
-  'Άλλο',
-];
-
-const UNITS: ItemUnit[] = ['τεμ.', 'λίτρα', 'πακέτο', 'κιβώτιο'];
-
 export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdit }) => {
-  const { addItem, updateItem } = useStock();
+  const { addItem, updateItem, categories } = useStock();
+
+  const categoryOptions = useMemo(
+    () => Array.from(new Set([...categories, ...DEFAULT_CATEGORIES])),
+    [categories]
+  );
+  const unitOptions = useMemo(() => DEFAULT_UNITS, []);
+
+  // Η προεπιλεγμένη κατηγορία διαβάζεται κατά το άνοιγμα του modal· δεν θέλουμε
+  // να μηδενίζεται η φόρμα αν αλλάξουν οι κατηγορίες όσο είναι ανοιχτή.
+  const categoriesRef = useRef(categories);
+  categoriesRef.current = categories;
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -46,7 +47,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
     } else {
       setName('');
       setDescription('');
-      setCategory('Υγρά');
+      setCategory(categoriesRef.current[0] || 'Άλλο');
       setUnit('τεμ.');
       setQuantity(10);
       setMinQuantity(5);
@@ -68,8 +69,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
     const payload = {
       name: name.trim(),
       description: description.trim() || undefined,
-      category,
-      unit,
+      category: category.trim() || 'Άλλο',
+      unit: unit.trim() || 'τεμ.',
       quantity: Math.max(0, quantity),
       minQuantity: Math.max(0, minQuantity),
       location: location.trim() || 'Κεντρική αποθήκη',
@@ -137,32 +138,36 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="label">Κατηγορία</label>
-                <select
+                <input
+                  type="text"
+                  list="item-category-options"
+                  placeholder="π.χ. Υγρά"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as ItemCategory)}
+                  onChange={(e) => setCategory(e.target.value)}
                   className="input"
-                >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
+                />
+                <datalist id="item-category-options">
+                  {categoryOptions.map((c) => (
+                    <option key={c} value={c} />
                   ))}
-                </select>
+                </datalist>
               </div>
 
               <div>
                 <label className="label">Μονάδα</label>
-                <select
+                <input
+                  type="text"
+                  list="item-unit-options"
+                  placeholder="π.χ. τεμ."
                   value={unit}
-                  onChange={(e) => setUnit(e.target.value as ItemUnit)}
+                  onChange={(e) => setUnit(e.target.value)}
                   className="input"
-                >
-                  {UNITS.map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
+                />
+                <datalist id="item-unit-options">
+                  {unitOptions.map((u) => (
+                    <option key={u} value={u} />
                   ))}
-                </select>
+                </datalist>
               </div>
             </div>
 

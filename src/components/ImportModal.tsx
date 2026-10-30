@@ -1,0 +1,301 @@
+import { useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Check, Download, FileUp, Upload, X } from 'lucide-react';
+
+import { useStock } from '../context/StockContext';
+import { IMPORT_TEMPLATE_CSV, parseImport } from '../lib/importFile';
+
+interface ImportModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => {
+  const { items, importItems } = useStock();
+
+  const [rawText, setRawText] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [mode, setMode] = useState<'append' | 'replace'>('append');
+  const [dragging, setDragging] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const parsed = useMemo(() => {
+    if (!rawText) return null;
+    const existing = mode === 'replace' ? [] : items.map((item) => item.name);
+    return parseImport(rawText, existing);
+  }, [rawText, mode, items]);
+
+  if (!isOpen) return null;
+
+  const reset = () => {
+    setRawText('');
+    setFileName('');
+    setMode('append');
+    setDragging(false);
+    setIsBusy(false);
+    if (inputRef.current) inputRef.current.value = '';
+  };
+
+  const handleClose = () => {
+    reset();
+    onClose();
+  };
+
+  const readFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      setRawText(text);
+      setFileName(file.name);
+    } catch {
+      setRawText('');
+      setFileName(file.name);
+    }
+  };
+
+  const handleFileInput = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) void readFile(file);
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLLabelElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) void readFile(file);
+  };
+
+  const handleDownloadTemplate = () => {
+    const blob = new Blob([IMPORT_TEMPLATE_CSV], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'protypo-eisagogis.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImport = async () => {
+    if (!parsed || parsed.items.length === 0) return;
+    setIsBusy(true);
+    await importItems(parsed.items, mode === 'replace');
+    setIsBusy(false);
+    handleClose();
+  };
+
+  const canImport = Boolean(parsed && !parsed.error && parsed.items.length > 0) && !isBusy;
+  const importLabel =
+    parsed && parsed.items.length === 1
+      ? 'Εισαγωγή 1 είδους'
+      : `Εισαγωγή ${parsed?.items.length ?? 0} ειδών`;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-fade sm:items-center sm:p-4">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-xl border border-line bg-surface animate-sheet sm:rounded-lg">
+        {/* Header */}
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
+          <h2 className="text-[13px] font-medium text-fg">Εισαγωγή από αρχείο</h2>
+          <button
+            onClick={handleClose}
+            className="grid h-7 w-7 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+            aria-label="Κλείσιμο"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          <label
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={handleDrop}
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-4 py-7 text-center transition-colors ${
+              dragging
+                ? 'border-fg-3 bg-surface-2'
+                : 'border-line-2 bg-canvas hover:border-fg-3 hover:bg-surface-2/60'
+            }`}
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".csv,.txt,.json,text/csv,application/json"
+              onChange={handleFileInput}
+              className="sr-only"
+            />
+            <FileUp className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.75} />
+            <span className="text-[12.5px] font-medium text-fg">
+              {fileName || 'Επιλέξτε αρχείο ή σύρετέ το εδώ'}
+            </span>
+            <span className="mt-1 text-[11px] leading-5 text-fg-3">
+              {fileName
+                ? 'Πατήστε για να διαλέξετε άλλο αρχείο'
+                : 'CSV ή JSON · από Excel: «Αποθήκευση ως» → CSV'}
+            </span>
+          </label>
+
+          {parsed?.error && (
+            <p className="flex items-start gap-2 rounded-md border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] leading-5 text-danger">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>{parsed.error}</span>
+            </p>
+          )}
+
+          {parsed && !parsed.error && (
+            <>
+              {/* Summary */}
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[12px]">
+                <span className="font-medium text-fg">
+                  {parsed.items.length === 1
+                    ? '1 είδος έτοιμο'
+                    : `${parsed.items.length} είδη έτοιμα`}
+                </span>
+                <span className="num text-[11px] text-fg-3">
+                  {parsed.rows} {parsed.rows === 1 ? 'γραμμή' : 'γραμμές'} στο αρχείο
+                </span>
+                {parsed.skipped > 0 && (
+                  <span className="num text-[11px] text-warn">
+                    {parsed.skipped} {parsed.skipped === 1 ? 'παραλείφθηκε' : 'παραλείφθηκαν'}
+                  </span>
+                )}
+              </div>
+
+              {parsed.notes.map((note) => (
+                <p key={note} className="text-[11px] leading-5 text-fg-3">
+                  {note}
+                </p>
+              ))}
+
+              {parsed.warnings.length > 0 && (
+                <div className="rounded-md border border-warn/25 bg-warn/5 px-2.5 py-2">
+                  <p className="flex items-center gap-1.5 text-[11px] font-medium text-warn">
+                    <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={2} />
+                    Προσοχή
+                  </p>
+                  <ul className="mt-1 space-y-0.5 text-[11px] leading-5 text-fg-2">
+                    {parsed.warnings.slice(0, 4).map((warning) => (
+                      <li key={warning} className="truncate">
+                        {warning}
+                      </li>
+                    ))}
+                    {parsed.warnings.length > 4 && (
+                      <li className="text-fg-3">
+                        και {parsed.warnings.length - 4} ακόμη…
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
+
+              {/* Preview */}
+              {parsed.items.length > 0 && (
+                <div className="overflow-hidden rounded-md border border-line">
+                  <div className="flex h-8 items-center gap-3 border-b border-line bg-surface-2/40 px-2.5 text-[10px] font-medium uppercase tracking-[0.08em] text-fg-3">
+                    <span className="flex-1">Είδος</span>
+                    <span className="hidden w-24 sm:block">Κατηγορία</span>
+                    <span className="w-16 text-right">Ποσότητα</span>
+                  </div>
+                  <div className="divide-y divide-line">
+                    {parsed.items.slice(0, 4).map((item) => (
+                      <div key={item.name} className="flex items-center gap-3 px-2.5 py-1.5">
+                        <span className="min-w-0 flex-1 truncate text-[12px] text-fg">
+                          {item.name}
+                        </span>
+                        <span className="hidden w-24 truncate text-[11px] text-fg-3 sm:block">
+                          {item.category}
+                        </span>
+                        <span className="num w-16 shrink-0 text-right text-[11.5px] text-fg-2">
+                          {item.quantity} {item.unit}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {parsed.items.length > 4 && (
+                    <div className="border-t border-line px-2.5 py-1.5 text-[11px] text-fg-3">
+                      και {parsed.items.length - 4} ακόμη…
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Mode */}
+              <div className="space-y-2 border-t border-line pt-3">
+                <span className="label mb-0">Τρόπος εισαγωγής</span>
+                <div className="inline-flex gap-1 rounded-md border border-line bg-canvas p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setMode('append')}
+                    className={`h-7 rounded px-2.5 text-[11.5px] font-medium transition-colors ${
+                      mode === 'append'
+                        ? 'bg-surface-3 text-fg'
+                        : 'text-fg-3 hover:text-fg-2'
+                    }`}
+                  >
+                    Προσθήκη
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode('replace')}
+                    className={`h-7 rounded px-2.5 text-[11.5px] font-medium transition-colors ${
+                      mode === 'replace'
+                        ? 'bg-surface-3 text-fg'
+                        : 'text-fg-3 hover:text-fg-2'
+                    }`}
+                  >
+                    Αντικατάσταση
+                  </button>
+                </div>
+
+                <p className="text-[11px] leading-5 text-fg-3">
+                  {mode === 'append'
+                    ? 'Τα νέα είδη προστίθενται στα υπάρχοντα. Όσα έχουν ίδιο όνομα παραλείπονται.'
+                    : 'Τα υπάρχοντα είδη διαγράφονται και μένουν μόνο όσα περιέχει το αρχείο.'}
+                </p>
+
+                {mode === 'replace' && items.length > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] leading-5 text-danger">
+                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={2} />
+                    Θα διαγραφούν και τα {items.length} υπάρχοντα είδη. Το ιστορικό κινήσεων
+                    διατηρείται.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+
+          <button
+            onClick={handleDownloadTemplate}
+            className="flex items-center gap-1.5 text-[11.5px] text-fg-3 transition-colors hover:text-fg"
+          >
+            <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Λήψη προτύπου CSV</span>
+          </button>
+        </div>
+
+        {/* Footer */}
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-surface px-4 py-3">
+          <button type="button" onClick={handleClose} className="btn btn-ghost">
+            Ακύρωση
+          </button>
+          <button
+            type="button"
+            onClick={handleImport}
+            disabled={!canImport}
+            className="btn btn-primary"
+          >
+            {isBusy ? (
+              <Upload className="h-3.5 w-3.5 animate-pulse" strokeWidth={2} />
+            ) : (
+              <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+            )}
+            <span>{isBusy ? 'Εισαγωγή…' : importLabel}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

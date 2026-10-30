@@ -3,15 +3,6 @@ import { Search, X, RotateCw } from 'lucide-react';
 import { useStock } from '../context/StockContext';
 import type { ItemCategory } from '../types';
 
-const CATEGORIES: ItemCategory[] = [
-  'Υγρά',
-  'Γάντια',
-  'Σκούπες & σφουγγαρίστρες',
-  'Αναλώσιμα',
-  'Εξοπλισμός',
-  'Άλλο',
-];
-
 interface SearchAndCategoryChipsProps {
   onRefresh?: () => void;
   isRefreshing?: boolean;
@@ -21,7 +12,7 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
   onRefresh,
   isRefreshing = false,
 }) => {
-  const { filters, setFilters } = useStock();
+  const { filters, setFilters, categories } = useStock();
 
   return (
     <div className="space-y-2.5">
@@ -64,7 +55,17 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
       </div>
 
       <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1">
-        {(['all', ...CATEGORIES] as const).map((cat) => {
+        {(
+          [
+            'all',
+            ...categories,
+            // Αν η ενεργή κατηγορία εξαφανίστηκε (π.χ. μετά από αντικατάσταση
+            // αρχείου), κρατάμε το chip ώστε να μπορεί να ξε-επιλεγεί.
+            ...(filters.category !== 'all' && !categories.includes(filters.category)
+              ? [filters.category]
+              : []),
+          ] as string[]
+        ).map((cat) => {
           const active = filters.category === cat;
           return (
             <button
