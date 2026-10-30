@@ -22,7 +22,6 @@ npm run dev       # dev server στο http://localhost:5173
 npm run build     # tsc -b && vite build  ← πρέπει να περνάει ΠΑΝΤΑ
 npm run lint      # oxlint
 npm run preview   # preview του build
-npm run seed      # seed 26 ειδών στη Firestore (χρειάζεται .env)
 ```
 
 Πριν παραδώσεις αλλαγή: `npm run build` και `npm run lint` καθαρά.
@@ -33,18 +32,23 @@ npm run seed      # seed 26 ειδών στη Firestore (χρειάζεται .e
 src/
   App.tsx                    # AuthProvider > StockProvider > MainContent
   main.tsx
-  types/index.ts             # StockItem, StockMovement, UserProfile, FilterState
+  types/index.ts             # StockItem, StockMovement, AccessCode, SessionUser, FilterState
   lib/firebase.ts            # init + isFirebaseConfigured flag
-  context/AuthContext.tsx    # PIN login, users CRUD, 30-day session
+  context/AuthContext.tsx    # κωδικοί πρόσβασης, συνεδρία 30 ημερών, first-run setup
   context/StockContext.tsx   # items/movements state, debounce, optimistic UI
-  components/                # MainContent + 15 παρουσιακά components
-  data/seedData.ts           # 26 seed είδη
-scripts/seed.mjs             # CLI seed
+  components/                # MainContent + παρουσιακά components
 firestore.rules              # security rules
 ```
 
 Δεν υπάρχει router. Η πλοήγηση γίνεται με `activeTab` state στο `MainContent.tsx`
-(`stock | orders | movements | users`). Δεν υπάρχει state library — μόνο React Context.
+(`stock | orders | movements | codes`). Δεν υπάρχει state library — μόνο React Context.
+
+**Δεν υπάρχουν ρόλοι.** Όποιος συνδεθεί με κωδικό έχει πλήρη πρόσβαση. Ο διαχωρισμός
+admin/staff αφαιρέθηκε σκόπιμα: πρόσθετε πολυπλοκότητα χωρίς πραγματικό όφελος σε ομάδα
+μίας αποθήκης. Μην τον επαναφέρεις χωρίς απόφαση του χρήστη.
+
+**Καμία demo/seed πληροφορία.** Η εφαρμογή ξεκινά με άδεια αποθήκη και πρώτη ρύθμιση
+κωδικού. Μην προσθέσεις ξανά seed δεδομένα ή προκαθορισμένους χρήστες.
 
 ## Κανόνες UI (μη τους αλλάξεις χωρίς λόγο)
 
@@ -92,8 +96,11 @@ firestore.rules              # security rules
 4. **Ταξινόμηση:** πρώτα εξαντλημένα (`0`), μετά σε έλλειψη (`<= min`), μετά τα υπόλοιπα —
    αλφαβητικά (`localeCompare(..., 'el')`) μέσα σε κάθε ομάδα.
 5. **Το «Έλλειψη» περιλαμβάνει τα εξαντλημένα** (υποσύνολό της), ώστε τα counts να συμφωνούν.
-6. Χωρίς Firebase config, η εφαρμογή δουλεύει σε **local/demo mode** με `localStorage`
+6. Χωρίς Firebase config, η εφαρμογή δουλεύει σε **local mode** με `localStorage`
    + `BroadcastChannel` για multi-tab sync. Κράτα αυτό το fallback λειτουργικό.
+   Κλειδιά: `stocktracer_access_codes_v1`, `stocktracer_session_v2`,
+   `stocktracer_items_v3`, `stocktracer_movements_v3`. Άλλαξέ τα (v+1) αν αλλάξει το σχήμα
+   ή αν χρειάζεται να καθαρίσουν παλιά δεδομένα από τις συσκευές.
 
 ## Γλώσσα & στυλ κώδικα
 
@@ -104,8 +111,11 @@ firestore.rules              # security rules
 
 ## Γνωστά θέματα (γνωστά, όχι προς «διόρθωση» χωρίς συζήτηση)
 
-- **Firebase Auth vs PIN login:** το `firestore.rules` απαιτεί `request.auth != null`, αλλά το
-  app κάνει custom PIN login και δεν καλεί ποτέ Firebase Auth. Με ρυθμισμένο Firebase, τα
-  `onSnapshot` αποτυγχάνουν και η εφαρμογή πέφτει σιωπηλά σε localStorage.
-- Τα PIN αποθηκεύονται plaintext στο `users.pin`.
+- **Firebase Auth vs κωδικοί:** το `firestore.rules` απαιτεί `request.auth != null`, αλλά το
+  app κάνει custom login με κωδικό και δεν καλεί ποτέ Firebase Auth. Με ρυθμισμένο Firebase,
+  τα `onSnapshot` αποτυγχάνουν και η εφαρμογή πέφτει σιωπηλά σε localStorage.
+- Οι κωδικοί αποθηκεύονται plaintext (`accessCodes.code` / `localStorage`). Είναι κωδικοί
+  εισόδου για εσωτερικό εργαλείο, όχι passwords χρηστών.
+- Η διαγραφή κωδικού από μία συσκευή δεν ειδοποιεί τις άλλες (δεν υπάρχει realtime sync
+  κωδικών στο local mode).
 - Δεν υπάρχει test suite.

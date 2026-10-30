@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { X, Edit3, Trash2, MapPin, Truck, Clock, User, ArrowRight } from 'lucide-react';
 
 import type { StockItem } from '../types';
-import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 
 interface ItemDetailSheetProps {
@@ -18,7 +17,6 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
   item,
   onEdit,
 }) => {
-  const { isAdmin } = useAuth();
   const { deleteItem, getMovementsForItem } = useStock();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -194,8 +192,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
         </div>
 
         {/* Footer */}
-        {isAdmin && (
-          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-surface px-4 py-3">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-surface px-4 py-3">
             <button
               onClick={() => {
                 onClose();
@@ -226,8 +223,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
                 <span>Διαγραφή</span>
               </button>
             )}
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );

@@ -19,7 +19,7 @@ export interface StockItem {
   location: string;
   supplier?: string;
   updatedAt: string | number;
-  updatedBy: string; // user displayName or email
+  updatedBy: string; // label of the access code used
 }
 
 export type MovementType = 'προσθήκη' | 'χρήση' | 'διόρθωση';
@@ -38,14 +38,21 @@ export interface StockMovement {
   timestamp: number;
 }
 
-export type UserRole = 'admin' | 'staff';
+/**
+ * Ένας κωδικός πρόσβασης. Δεν υπάρχουν ρόλοι: όποιος συνδεθεί με κωδικό
+ * έχει πλήρη πρόσβαση στις λειτουργίες της εφαρμογής.
+ */
+export interface AccessCode {
+  id: string;
+  label: string; // ποιος χρησιμοποιεί τον κωδικό, π.χ. "Νίκος" ή "Αποθήκη"
+  code: string; // 4 ψηφία
+  createdAt: number;
+}
 
-export interface UserProfile {
-  uid: string;
-  displayName: string;
-  role: UserRole;
-  pin: string;
-  active: boolean;
+/** Η ενεργή συνεδρία — μόνο ό,τι χρειάζεται το UI. */
+export interface SessionUser {
+  id: string;
+  label: string;
 }
 
 export interface FilterState {

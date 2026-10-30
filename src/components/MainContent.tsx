@@ -3,26 +3,27 @@ import { Navbar } from './Navbar';
 import { InstallBanner } from './InstallBanner';
 import { SearchAndCategoryChips } from './SearchAndCategoryChips';
 import { CompactStatsStrip } from './CompactStatsStrip';
-import { SlimAdminOrderStrip } from './SlimAdminOrderStrip';
+import { LowStockStrip } from './LowStockStrip';
 import { StockCard } from './StockCard';
 import { ItemDetailSheet } from './ItemDetailSheet';
 import { NumpadModal } from './NumpadModal';
 import { ItemModal } from './ItemModal';
 import { OrderListView } from './OrderListView';
 import { MovementsLogView } from './MovementsLogView';
-import { UserManagementView } from './UserManagementView';
+import { AccessCodesView } from './AccessCodesView';
 import { ToastContainer } from './ToastContainer';
 import { LoginScreen } from './LoginScreen';
+import { SetupScreen } from './SetupScreen';
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 import type { StockItem } from '../types';
-import { Plus } from 'lucide-react';
+import { Boxes, Plus } from 'lucide-react';
 
 export const MainContent: React.FC = () => {
-  const { currentUser, isAdmin } = useAuth();
+  const { currentUser, codes, loading: authLoading } = useAuth();
   const { items, filters, setExactQuantity } = useStock();
 
-  const [activeTab, setActiveTab] = useState<'stock' | 'orders' | 'movements' | 'users'>('stock');
+  const [activeTab, setActiveTab] = useState<'stock' | 'orders' | 'movements' | 'codes'>('stock');
 
   // Modals
   const [detailItem, setDetailItem] = useState<StockItem | null>(null);
@@ -163,9 +164,24 @@ export const MainContent: React.FC = () => {
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
-  // If user is not logged in, show Passwordless PIN Login Screen
+  // Κάθε νέα σύνδεση ξεκινά από το απόθεμα.
+  useEffect(() => {
+    setActiveTab('stock');
+  }, [currentUser?.id]);
+
+  // Πρώτη ρύθμιση ή σύνδεση με κωδικό
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <div className="grid h-8 w-8 place-items-center rounded-lg bg-fg text-canvas">
+          <Boxes className="h-4 w-4" strokeWidth={2.25} />
+        </div>
+      </div>
+    );
+  }
+
   if (!currentUser) {
-    return <LoginScreen />;
+    return codes.length === 0 ? <SetupScreen /> : <LoginScreen />;
   }
 
   // Create an O(1) lookup map of items
@@ -223,12 +239,10 @@ export const MainContent: React.FC = () => {
               outCount={segmentedOutCount}
             />
 
-            {isAdmin && (
-              <SlimAdminOrderStrip
-                totalWarehouseLowCount={totalWarehouseLow}
-                onGoToOrders={() => setActiveTab('orders')}
-              />
-            )}
+            <LowStockStrip
+              totalWarehouseLowCount={totalWarehouseLow}
+              onGoToOrders={() => setActiveTab('orders')}
+            />
 
             <section className="panel overflow-hidden">
               <div className="flex h-10 items-center justify-between border-b border-line pl-3 pr-1.5">
@@ -248,9 +262,21 @@ export const MainContent: React.FC = () => {
                 </button>
               </div>
 
-              {displayedItems.length === 0 ? (
+              {items.length === 0 ? (
+                <div className="flex flex-col items-center px-4 py-16 text-center">
+                  <Boxes className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.75} />
+                  <p className="text-[12.5px] font-medium text-fg">Η αποθήκη είναι άδεια</p>
+                  <p className="mt-1 max-w-[260px] text-[11.5px] leading-5 text-fg-3">
+                    Προσθέστε το πρώτο είδος για να ξεκινήσετε την καταγραφή αποθέματος.
+                  </p>
+                  <button onClick={handleOpenAddItem} className="btn btn-primary mt-3">
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>Προσθήκη είδους</span>
+                  </button>
+                </div>
+              ) : displayedItems.length === 0 ? (
                 <div className="px-4 py-14 text-center text-[12px] text-fg-3">
-                  Δεν βρέθηκαν είδη.
+                  Δεν βρέθηκαν είδη με αυτά τα φίλτρα.
                 </div>
               ) : (
                 <div className="divide-y divide-line">
@@ -278,11 +304,11 @@ export const MainContent: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 'orders' && isAdmin && <OrderListView />}
+        {activeTab === 'orders' && <OrderListView />}
 
-        {activeTab === 'movements' && isAdmin && <MovementsLogView />}
+        {activeTab === 'movements' && <MovementsLogView />}
 
-        {activeTab === 'users' && isAdmin && <UserManagementView />}
+        {activeTab === 'codes' && <AccessCodesView />}
       </main>
 
       <ItemDetailSheet

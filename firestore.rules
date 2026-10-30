@@ -1,47 +1,29 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Check if user is authenticated and active in users collection
-    function isActiveUser() {
-      return request.auth != null && (
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true
-      );
-    }
-    
-    // Check if user has admin role
-    function isAdmin() {
-      return isActiveUser() && (
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
-        request.auth.token.role == 'admin' ||
-        request.auth.token.email.matches('.*admin.*')
-      );
+
+    // Η εφαρμογή συνδέει χρήστες με δικό της κωδικό και δεν καλεί Firebase Auth,
+    // οπότε πρακτικά λειτουργεί σε local mode. Όταν προστεθεί Firebase Auth,
+    // όλοι οι συνδεδεμένοι χρήστες έχουν τις ίδιες δυνατότητες: δεν υπάρχουν ρόλοι.
+    function isSignedIn() {
+      return request.auth != null;
     }
 
-    // Items collection:
-    // Any active user can read, create, and update quantities/details
-    // Only admins can delete items
+    // Είδη αποθήκης: πλήρης πρόσβαση σε κάθε συνδεδεμένο χρήστη.
     match /items/{itemId} {
-      allow read: if isActiveUser();
-      allow create, update: if isActiveUser();
-      allow delete: if isAdmin();
+      allow read, create, update, delete: if isSignedIn();
     }
 
-    // Movements collection:
-    // Any active user can read and record movements
-    // Modifications or deletion only by admin
+    // Κινήσεις: καταγράφονται και συγχωνεύονται (update) από τους χρήστες,
+    // αλλά δεν διαγράφονται ποτέ — το ιστορικό μένει ακέραιο.
     match /movements/{movementId} {
-      allow read: if isActiveUser();
-      allow create: if isActiveUser();
-      allow update, delete: if isAdmin();
+      allow read, create, update: if isSignedIn();
+      allow delete: if false;
     }
 
-    // Users collection:
-    // Active users can read user list (for display names and mentions)
-    // Only admins can create, update roles/active, and delete users
-    match /users/{userId} {
-      allow read: if request.auth != null;
-      allow write: if isAdmin();
+    // Κωδικοί πρόσβασης: διαχειρίζονται από την ίδια την εφαρμογή.
+    match /accessCodes/{codeId} {
+      allow read, write: if isSignedIn();
     }
   }
 }

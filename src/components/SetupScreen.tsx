@@ -1,0 +1,124 @@
+import { useState } from 'react';
+import { Check, Package } from 'lucide-react';
+
+import { CODE_LENGTH, useAuth } from '../context/AuthContext';
+
+/**
+ * Οθόνη πρώτης εκκίνησης: δεν υπάρχει κανένας κωδικός, οπότε ο πρώτος
+ * χρήστης δημιουργεί τον δικό του και μπαίνει αμέσως.
+ */
+export const SetupScreen: React.FC = () => {
+  const { registerFirstCode } = useAuth();
+  const [label, setLabel] = useState('');
+  const [code, setCode] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+
+    if (code.length !== CODE_LENGTH) {
+      setError(`Ο κωδικός πρέπει να έχει ${CODE_LENGTH} ψηφία.`);
+      return;
+    }
+    if (code !== confirm) {
+      setError('Οι δύο κωδικοί δεν είναι ίδιοι.');
+      return;
+    }
+
+    setIsSaving(true);
+    const result = await registerFirstCode(label, code);
+    setIsSaving(false);
+
+    if (!result.success) {
+      setError(result.message || 'Δεν ήταν δυνατή η δημιουργία κωδικού.');
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
+      <div className="w-full max-w-[340px]">
+        <div className="mb-8 flex flex-col items-center">
+          <div className="mb-3 grid h-9 w-9 place-items-center rounded-lg bg-fg text-canvas">
+            <Package className="h-5 w-5" strokeWidth={2} />
+          </div>
+          <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">StockTracer</h1>
+          <p className="mt-1 text-[11.5px] text-fg-3">Πρώτη ρύθμιση</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="panel space-y-3.5 p-5">
+          <div>
+            <p className="text-[12.5px] font-medium text-fg">Δημιουργία κωδικού</p>
+            <p className="mt-0.5 text-[11.5px] leading-5 text-fg-3">
+              Δεν υπάρχει ακόμη κωδικός πρόσβασης. Δημιουργήστε τον πρώτο για να ξεκινήσετε.
+            </p>
+          </div>
+
+          {error && (
+            <p className="rounded-md border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] font-medium text-danger animate-shake">
+              {error}
+            </p>
+          )}
+
+          <div>
+            <label className="label">Όνομα</label>
+            <input
+              type="text"
+              required
+              autoFocus
+              placeholder="π.χ. Νίκος"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              className="input"
+            />
+          </div>
+
+          <div>
+            <label className="label">Κωδικός ({CODE_LENGTH} ψηφία)</label>
+            <input
+              type="text"
+              required
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={CODE_LENGTH}
+              placeholder="••••"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              className="input num tracking-[0.35em]"
+            />
+          </div>
+
+          <div>
+            <label className="label">Επιβεβαίωση κωδικού</label>
+            <input
+              type="text"
+              required
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={CODE_LENGTH}
+              placeholder="••••"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value.replace(/\D/g, ''))}
+              className="input num tracking-[0.35em]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="btn btn-primary h-10 w-full"
+          >
+            <Check className="h-4 w-4" strokeWidth={2.25} />
+            <span>{isSaving ? 'Δημιουργία…' : 'Δημιουργία και είσοδος'}</span>
+          </button>
+        </form>
+
+        <p className="mt-4 text-center text-[10.5px] leading-5 text-fg-3">
+          Ο κωδικός χρησιμοποιείται μόνο για την είσοδο στην εφαρμογή.
+        </p>
+      </div>
+    </div>
+  );
+};

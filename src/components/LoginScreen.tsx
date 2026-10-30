@@ -1,30 +1,28 @@
 import { useState } from 'react';
 import { Delete, Package } from 'lucide-react';
 
-import { useAuth } from '../context/AuthContext';
+import { CODE_LENGTH, useAuth } from '../context/AuthContext';
 
 export const LoginScreen: React.FC = () => {
-  const { loginWithPin } = useAuth();
+  const { loginWithCode } = useAuth();
   const [pin, setPin] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [isChecking, setIsChecking] = useState<boolean>(false);
 
   const handleDigit = async (digit: string) => {
-    if (pin.length >= 6) return;
+    if (isChecking || pin.length >= CODE_LENGTH) return;
+
     const newPin = pin + digit;
     setPin(newPin);
     setError('');
 
-    // Check automatically on 4 digits
-    if (newPin.length >= 4) {
+    if (newPin.length === CODE_LENGTH) {
       setIsChecking(true);
-      const res = await loginWithPin(newPin);
+      const res = await loginWithCode(newPin);
       setIsChecking(false);
       if (!res.success) {
-        if (newPin.length >= 6) {
-          setError(res.message || 'Λάθος PIN');
-          setPin('');
-        }
+        setError(res.message || 'Λάθος κωδικός.');
+        setPin('');
       }
     }
   };
@@ -52,11 +50,11 @@ export const LoginScreen: React.FC = () => {
         </div>
 
         <div className="panel p-5">
-          <p className="text-center text-[11.5px] text-fg-3">Εισάγετε το PIN σας</p>
+          <p className="text-center text-[11.5px] text-fg-3">Εισάγετε τον κωδικό σας</p>
 
-          {/* PIN slots */}
+          {/* Code slots */}
           <div className="my-5 flex items-center justify-center gap-2.5">
-            {[0, 1, 2, 3].map((idx) => (
+            {Array.from({ length: CODE_LENGTH }).map((_, idx) => (
               <div
                 key={idx}
                 className={`h-2.5 w-2.5 rounded-full transition-all duration-150 ${

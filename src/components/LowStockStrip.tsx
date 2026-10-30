@@ -1,12 +1,12 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 
-interface SlimAdminOrderStripProps {
+interface LowStockStripProps {
   totalWarehouseLowCount: number; // Always the warehouse-wide total regardless of category filter
   onGoToOrders: () => void;
 }
 
-export const SlimAdminOrderStrip: React.FC<SlimAdminOrderStripProps> = ({
+export const LowStockStrip: React.FC<LowStockStripProps> = ({
   totalWarehouseLowCount,
   onGoToOrders,
 }) => {

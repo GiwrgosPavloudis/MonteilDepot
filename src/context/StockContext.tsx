@@ -13,7 +13,6 @@ import {
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from '../lib/firebase';
 import type { StockItem, StockMovement, MovementType, FilterState } from '../types';
-import { INITIAL_SEED_ITEMS } from '../data/seedData';
 import { useAuth } from './AuthContext';
 
 export interface ToastAlert {
@@ -46,11 +45,11 @@ const defaultFilters: FilterState = {
 
 const StockContext = createContext<StockContextType | undefined>(undefined);
 
-const LOCAL_STORAGE_ITEMS_KEY = 'stocktracer_items_v2';
-const LOCAL_STORAGE_MOVEMENTS_KEY = 'stocktracer_movements_v2';
+const LOCAL_STORAGE_ITEMS_KEY = 'stocktracer_items_v3';
+const LOCAL_STORAGE_MOVEMENTS_KEY = 'stocktracer_movements_v3';
 
 export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentUser, isAdmin } = useAuth();
+  const { currentUser } = useAuth();
   const [items, setItems] = useState<StockItem[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -78,7 +77,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     startedAt: number;
   }>>(new Map());
 
-  // BroadcastChannel for cross-tab sync in local/demo mode
+  // BroadcastChannel for cross-tab sync in local mode
   const channelRef = useRef<BroadcastChannel | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -191,24 +190,12 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const savedItems = localStorage.getItem(LOCAL_STORAGE_ITEMS_KEY);
       const savedMovs = localStorage.getItem(LOCAL_STORAGE_MOVEMENTS_KEY);
 
-      if (savedItems) {
-        setItems(JSON.parse(savedItems));
-      } else {
-        const seeded: StockItem[] = INITIAL_SEED_ITEMS.map((item, idx) => ({
-          ...item,
-          id: `item-${idx + 1}`,
-        }));
-        setItems(seeded);
-        localStorage.setItem(LOCAL_STORAGE_ITEMS_KEY, JSON.stringify(seeded));
-      }
-
-      if (savedMovs) {
-        setMovements(JSON.parse(savedMovs));
-      } else {
-        setMovements([]);
-      }
+      // Ξεκινάμε πάντα με άδεια αποθήκη — κανένα demo/seed δεδομένο.
+      setItems(savedItems ? JSON.parse(savedItems) : []);
+      setMovements(savedMovs ? JSON.parse(savedMovs) : []);
     } catch {
-      // fallback
+      setItems([]);
+      setMovements([]);
     } finally {
       setLoading(false);
     }
@@ -233,8 +220,8 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     isManualExact: boolean = false,
     manualNote?: string
   ) => {
-    const userId = currentUser?.uid || 'user-default';
-    const userDisplayName = currentUser?.displayName || 'Προσωπικό';
+    const userId = currentUser?.id || 'user-default';
+    const userDisplayName = currentUser?.label || 'Προσωπικό';
     const key = `${userId}_${itemId}`;
 
     if (isManualExact) {
@@ -372,7 +359,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const newQuantity = Math.max(0, currentQty + delta);
     if (newQuantity === currentQty) return;
 
-    const updatedBy = currentUser?.displayName || 'Προσωπικό';
+    const updatedBy = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
 
     // 1. INSTANT OPTIMISTIC LOCAL STATE UPDATE (0ms)
@@ -433,7 +420,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const previousQuantity = item.quantity;
     if (sanitized === previousQuantity) return;
 
-    const updatedBy = currentUser?.displayName || 'Προσωπικό';
+    const updatedBy = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
 
     const updatedItems = items.map((it) =>
@@ -456,7 +443,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addItem = async (itemData: Omit<StockItem, 'id' | 'updatedAt' | 'updatedBy'>): Promise<string> => {
-    const updatedBy = currentUser?.displayName || 'Προσωπικό';
+    const updatedBy = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
 
     if (isFirebaseConfigured && db) {
@@ -475,7 +462,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           quantityBefore: 0,
           quantityAfter: itemData.quantity,
           note: 'Αρχική καταχώρηση',
-          userId: currentUser?.uid || '',
+          userId: currentUser?.id || '',
           userDisplayName: updatedBy,
           timestamp: serverTimestamp(),
         });
@@ -505,7 +492,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           quantityBefore: 0,
           quantityAfter: itemData.quantity,
           note: 'Αρχική καταχώρηση',
-          userId: currentUser?.uid || '',
+          userId: currentUser?.id || '',
           userDisplayName: updatedBy,
           timestamp: now,
         };
@@ -522,7 +509,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updateItem = async (id: string, updates: Partial<StockItem>) => {
-    const updatedBy = currentUser?.displayName || 'Προσωπικό';
+    const updatedBy = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
 
     const updatedItems = items.map((it) =>
@@ -544,8 +531,6 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const deleteItem = async (id: string) => {
-    if (!isAdmin) return;
-
     const nextItems = items.filter((it) => it.id !== id);
     setItems(nextItems);
 

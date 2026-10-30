@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   LogOut,
-  Users,
+  KeyRound,
   ChevronDown,
   ShoppingCart,
   History,
@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-type Tab = 'stock' | 'orders' | 'movements' | 'users';
+type Tab = 'stock' | 'orders' | 'movements' | 'codes';
 
 interface NavbarProps {
   activeTab: Tab;
@@ -22,7 +22,7 @@ const TABS: Array<{ id: Tab; label: string; icon: React.ElementType }> = [
   { id: 'stock', label: 'Απόθεμα', icon: Boxes },
   { id: 'orders', label: 'Παραγγελία', icon: ShoppingCart },
   { id: 'movements', label: 'Ιστορικό', icon: History },
-  { id: 'users', label: 'Χρήστες', icon: Users },
+  { id: 'codes', label: 'Κωδικοί', icon: KeyRound },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -30,11 +30,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   setActiveTab,
   lowStockCount,
 }) => {
-  const { currentUser, isAdmin, logout } = useAuth();
+  const { currentUser, logout } = useAuth();
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  const initials = (currentUser?.displayName || '?')
-    .replace(/\(.*?\)/g, '')
+  const initials = (currentUser?.label || '?')
     .trim()
     .split(/\s+/)
     .slice(0, 2)
@@ -65,7 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="grid h-5 w-5 place-items-center rounded-full bg-surface-3 text-[9px] font-semibold tracking-wide text-fg-2">
                 {initials}
               </span>
-              <span className="max-w-[120px] truncate">{currentUser?.displayName}</span>
+              <span className="max-w-[120px] truncate">{currentUser?.label}</span>
               <ChevronDown className="h-3.5 w-3.5 text-fg-3" />
             </button>
 
@@ -78,27 +77,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="absolute right-0 z-50 mt-1.5 w-56 rounded-lg border border-line bg-surface-2 p-1 shadow-xl shadow-black/50 animate-fade">
                   <div className="px-2 pb-2 pt-1.5">
                     <p className="truncate text-[12px] font-medium text-fg">
-                      {currentUser?.displayName}
+                      {currentUser?.label}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-fg-3">
-                      {isAdmin ? 'Διαχειριστής' : 'Προσωπικό'}
-                    </p>
+                    <p className="mt-0.5 text-[11px] text-fg-3">Συνδεδεμένος με κωδικό</p>
                   </div>
 
                   <div className="my-1 h-px bg-line" />
 
-                  {isAdmin && (
-                    <button
-                      onClick={() => {
-                        setActiveTab('users');
-                        setDropdownOpen(false);
-                      }}
-                      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-[12px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
-                    >
-                      <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span>Διαχείριση χρηστών</span>
-                    </button>
-                  )}
+                  <button
+                    onClick={() => {
+                      setActiveTab('codes');
+                      setDropdownOpen(false);
+                    }}
+                    className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-[12px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Διαχείριση κωδικών</span>
+                  </button>
 
                   <button
                     onClick={() => {
@@ -116,34 +111,32 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Admin navigation — underline tabs */}
-        {isAdmin && (
-          <nav className="no-scrollbar -mb-px flex items-stretch gap-5 overflow-x-auto">
-            {TABS.map(({ id, label, icon: Icon }) => {
-              const active = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  onClick={() => setActiveTab(id)}
-                  className={`relative flex h-9 shrink-0 items-center gap-1.5 text-[12.5px] font-medium transition-colors ${
-                    active ? 'text-fg' : 'text-fg-3 hover:text-fg-2'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>{label}</span>
-                  {id === 'orders' && lowStockCount > 0 && (
-                    <span className="num rounded bg-surface-3 px-1 text-[10px] font-medium text-fg-2">
-                      {lowStockCount}
-                    </span>
-                  )}
-                  {active && (
-                    <span className="absolute inset-x-0 -bottom-px h-[2px] rounded-full bg-fg" />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        )}
+        {/* Navigation — underline tabs */}
+        <nav className="no-scrollbar -mb-px flex items-stretch gap-5 overflow-x-auto">
+          {TABS.map(({ id, label, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                onClick={() => setActiveTab(id)}
+                className={`relative flex h-9 shrink-0 items-center gap-1.5 text-[12.5px] font-medium transition-colors ${
+                  active ? 'text-fg' : 'text-fg-3 hover:text-fg-2'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{label}</span>
+                {id === 'orders' && lowStockCount > 0 && (
+                  <span className="num rounded bg-surface-3 px-1 text-[10px] font-medium text-fg-2">
+                    {lowStockCount}
+                  </span>
+                )}
+                {active && (
+                  <span className="absolute inset-x-0 -bottom-px h-[2px] rounded-full bg-fg" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
       </div>
     </header>
   );
