@@ -74,7 +74,8 @@ firestore.rules              # security rules
 - **Ένα primary κουμπί ανά οθόνη**, σε `bg-fg text-canvas` (όχι μπλε). Τα υπόλοιπα `btn-outline`/`btn-ghost`.
 - **Τυπογραφία:** 13px βάση για περιεχόμενο, 11–12px για meta, 10.5px uppercase tracking για
   table headers. Ποτέ `font-black`. Αριθμοί πάντα με `.num`.
-- **Touch targets ≥ 44px** (`touch-btn`). Τα εικονίδια σε κουμπιά είναι 14–16px.
+- **Touch targets:** ≥44px για τα κύρια χειριστήρια (stepper, numpad, login). Τα εικονίδια σε
+  κουμπιά είναι 14–16px.
 - Κείμενα, μηνύματα, toasts και labels **στα ελληνικά** (με σωστούς τόνους).
 - Mobile-first: 1 στήλη, `max-w-5xl`, `safe-bottom` padding. Πίνακες κρύβουν τις δευτερεύουσες
   στήλες κάτω από `sm`.

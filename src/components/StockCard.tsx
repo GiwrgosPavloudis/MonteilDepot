@@ -51,7 +51,7 @@ export const StockCard: React.FC<StockCardProps> = ({
         <button
           onClick={() => adjustQuantity(item.id, -1)}
           disabled={item.quantity <= 0}
-          className="grid h-9 w-9 place-items-center rounded-md bg-surface-2 text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg disabled:pointer-events-none disabled:opacity-25"
+          className="grid h-11 w-11 place-items-center rounded-md bg-surface-2 text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg disabled:pointer-events-none disabled:opacity-25"
           title="Μείωση κατά 1"
           aria-label={`Μείωση ${item.name} κατά 1`}
         >
@@ -60,7 +60,7 @@ export const StockCard: React.FC<StockCardProps> = ({
 
         <button
           onClick={() => onOpenNumpad(item)}
-          className="flex h-9 min-w-[68px] flex-col items-center justify-center rounded-md border border-line bg-surface-2 px-2 transition-colors hover:border-line-2 hover:bg-surface-3"
+          className="flex h-11 min-w-[72px] flex-col items-center justify-center rounded-md border border-line bg-surface-2 px-2 transition-colors hover:border-line-2 hover:bg-surface-3"
           title="Ορισμός ακριβούς ποσότητας"
         >
           <span
@@ -77,7 +77,7 @@ export const StockCard: React.FC<StockCardProps> = ({
 
         <button
           onClick={() => adjustQuantity(item.id, 1)}
-          className="grid h-9 w-9 place-items-center rounded-md bg-surface-3 text-fg transition-colors hover:bg-fg hover:text-canvas active:bg-fg/90"
+          className="grid h-11 w-11 place-items-center rounded-md bg-surface-3 text-fg transition-colors hover:bg-fg hover:text-canvas active:bg-fg/90"
           title="Αύξηση κατά 1"
           aria-label={`Αύξηση ${item.name} κατά 1`}
         >
