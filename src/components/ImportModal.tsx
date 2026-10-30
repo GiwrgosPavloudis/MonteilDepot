@@ -21,6 +21,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
   const [mode, setMode] = useState<'append' | 'replace'>('append');
   const [dragging, setDragging] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
+  const [fileError, setFileError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const parsed = useMemo(() => {
@@ -43,6 +44,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
     setMode('append');
     setDragging(false);
     setIsBusy(false);
+    setFileError('');
     if (inputRef.current) inputRef.current.value = '';
   };
 
@@ -66,6 +68,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
         setIsPdf(false);
         setRawText('');
         setFileName(file.name);
+        setFileError('Δεν ήταν δυνατή η ανάγνωση του PDF. Το αρχείο μπορεί να είναι σαρωμένο ή μη αναγνώσιμο.');
       } finally {
         setIsBusy(false);
       }
@@ -180,6 +183,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
             <p className="flex items-start gap-2 rounded-md border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] leading-5 text-danger">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2} />
               <span>{parsed.error}</span>
+            </p>
+          )}
+
+          {fileError && !parsed?.error && (
+            <p className="flex items-start gap-2 rounded-md border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] leading-5 text-danger">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>{fileError}</span>
             </p>
           )}
 
