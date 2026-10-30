@@ -1,0 +1,10 @@
+# Ομαλοποίηση line endings σε όλο το repo
+* text=auto eol=lf
+
+# Binary αρχεία
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary

@@ -1,0 +1,34 @@
+import React from 'react';
+import { ArrowRight } from 'lucide-react';
+
+interface SlimAdminOrderStripProps {
+  totalWarehouseLowCount: number; // Always the warehouse-wide total regardless of category filter
+  onGoToOrders: () => void;
+}
+
+export const SlimAdminOrderStrip: React.FC<SlimAdminOrderStripProps> = ({
+  totalWarehouseLowCount,
+  onGoToOrders,
+}) => {
+  if (totalWarehouseLowCount === 0) return null;
+
+  return (
+    <button
+      onClick={onGoToOrders}
+      className="flex h-10 w-full items-center justify-between rounded-lg border border-line bg-surface px-3 text-[12px] transition-colors hover:border-line-2 hover:bg-surface-2"
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+        <span className="truncate text-fg-2">
+          {totalWarehouseLowCount}{' '}
+          {totalWarehouseLowCount === 1 ? 'είδος σε έλλειψη' : 'είδη σε έλλειψη'}
+        </span>
+      </span>
+
+      <span className="flex shrink-0 items-center gap-1.5 text-fg-3">
+        <span className="hidden sm:inline">Λίστα παραγγελίας</span>
+        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+      </span>
+    </button>
+  );
+};
