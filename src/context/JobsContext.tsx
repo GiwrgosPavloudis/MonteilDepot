@@ -125,7 +125,6 @@ const toJob = (snap: DocumentSnapshot<DocumentData>): Job => {
     anomaly: d.anomaly === true,
     anomalies: Array.isArray(d.anomalies) ? (d.anomalies as JobAnomaly[]) : undefined,
     incompleteBottles: typeof d.incompleteBottles === 'number' ? d.incompleteBottles : undefined,
-    missingPhoto: d.missingPhoto === true,
   };
 };
 

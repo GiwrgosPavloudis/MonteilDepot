@@ -166,7 +166,6 @@ export interface Job {
   anomaly?: boolean;
   anomalies?: JobAnomaly[];
   incompleteBottles?: number;
-  missingPhoto?: boolean;
 }
 
 /** Ένα φυσικό μπουκάλι σε μία εργασία. Τα `*Snapshot`/`productName` δεν αλλάζουν με το είδος. */

@@ -3,7 +3,7 @@
  * functions χτίζονται ξεχωριστά. Ελέγχεται στο tests/consumption.test.ts.
  */
 export const JOB_CONFIG = {
-  requireCheckoutPhoto: true,
+  requireCheckoutPhoto: false,
   anomalyMultiplier: 1.5,
   anomalyHistorySize: 10,
   anomalyMinJobs: 3,

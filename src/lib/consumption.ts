@@ -4,8 +4,8 @@
  * (`functions/src/jobs-logic.ts`), που γράφει την οριστική ένδειξη στην εργασία.
  */
 export const JOB_CONFIG = {
-  /** Η «Ολοκλήρωση» θέλει φωτογραφία (ίδια τιμή στο functions/src/jobs-logic.ts). */
-  requireCheckoutPhoto: true,
+  /** Αν η «Ολοκλήρωση» θέλει φωτογραφία (ίδια τιμή στο functions/src/jobs-logic.ts). */
+  requireCheckoutPhoto: false,
   /** Προειδοποίηση όταν η κατανάλωση ξεπερνά τόσες φορές τον μέσο όρο της τοποθεσίας. */
   anomalyMultiplier: 1.5,
   /** Πόσες τελευταίες ολοκληρωμένες εργασίες μετρούν στον μέσο όρο. */
@@ -100,7 +100,7 @@ export const returningCount = (bottles: BottleLike[]): number =>
 export const bottleToRemove = <T extends BottleLike>(bottles: T[]): T | undefined =>
   [...bottles].reverse().find((bottle) => bottle.remainingFraction === null) ?? bottles[bottles.length - 1];
 
-/** Έτοιμη για σύνοψη: όλα τα μπουκάλια έχουν τιμή και υπάρχει φωτογραφία (αν απαιτείται). */
+/** Έτοιμη για σύνοψη: όλα τα μπουκάλια έχουν τιμή, και φωτογραφία μόνο αν το ζητά η ρύθμιση. */
 export const isCheckoutReady = (bottles: BottleLike[], hasPhoto: boolean, config = JOB_CONFIG): boolean =>
   bottles.length > 0 &&
   bottles.every((bottle) => bottle.remainingFraction !== null) &&

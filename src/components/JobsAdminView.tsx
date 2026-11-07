@@ -72,7 +72,9 @@ const JobDetails: React.FC<{ job: Job; bottles: JobConsumable[]; onClose: () => 
           </div>
         )}
         {job.photoPending && <p className="text-[12px] text-fg-3">Η φωτογραφία δεν έχει ανέβει ακόμη από τη συσκευή του εργάτη.</p>}
-        {job.missingPhoto && <p className="text-[12px] text-warn">Υποβλήθηκε χωρίς φωτογραφία.</p>}
+        {job.status === 'submitted' && !job.checkoutPhotoUrl && !job.photoPending && (
+          <p data-no-photo className="text-[12px] text-fg-3">Χωρίς φωτογραφία</p>
+        )}
         {!job.photoPending && job.checkoutPhotoUrl && <JobPhoto job={job} className="w-full rounded-md border border-line" />}
       </div>
     </div>

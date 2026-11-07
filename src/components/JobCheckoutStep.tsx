@@ -136,7 +136,7 @@ export const JobCheckoutStep: React.FC<{
           className="btn btn-outline h-12 w-full border-dashed! border-line-2!"
         >
           <Camera className="h-4 w-4" strokeWidth={1.75} />
-          <span>Φωτογραφία όλων μαζί (απόδειξη)</span>
+          <span>Φωτογραφία όλων μαζί (προαιρετική)</span>
         </button>
       )}
       {job.photoPending && (
@@ -146,7 +146,8 @@ export const JobCheckoutStep: React.FC<{
         </p>
       )}
 
-      <StickyAction disabled={!isCheckoutReady(bottles, hasPhoto)} onClick={onComplete}>
+      {/* Όσο αποθηκεύεται φωτογραφία περιμένει, αλλιώς η εργασία θα έφευγε χωρίς αυτή. */}
+      <StickyAction disabled={savingPhoto || !isCheckoutReady(bottles, hasPhoto)} onClick={onComplete}>
         Ολοκλήρωση · <span className="num">{ready}</span> από <span className="num">{bottles.length}</span> έτοιμα
       </StickyAction>
     </>

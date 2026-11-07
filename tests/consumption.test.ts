@@ -191,11 +191,12 @@ describe('ροή τριών βημάτων', () => {
     assert.equal(jobStep('assigned', 'checkin', false), 1);
   });
 
-  it('έτοιμο check-out: όλα με τιμή, φωτογραφία αν απαιτείται, τουλάχιστον ένα μπουκάλι', () => {
+  it('έτοιμο check-out: όλα με τιμή, τουλάχιστον ένα μπουκάλι, με ή χωρίς φωτογραφία', () => {
     const done = [bottle('a', 'p', 1000, 0.5), bottle('b', 'p', 1000, 0)];
+    assert.equal(JOB_CONFIG.requireCheckoutPhoto, false);
     assert.equal(isCheckoutReady(done, true), true);
-    assert.equal(isCheckoutReady(done, false), false);
-    assert.equal(isCheckoutReady(done, false, { ...JOB_CONFIG, requireCheckoutPhoto: false }), true);
+    assert.equal(isCheckoutReady(done, false), true);
+    assert.equal(isCheckoutReady(done, false, { ...JOB_CONFIG, requireCheckoutPhoto: true }), false);
     assert.equal(isCheckoutReady([...done, bottle('c', 'p', 1000, null)], true), false);
     assert.equal(isCheckoutReady([], true), false);
   });

@@ -74,8 +74,9 @@ export const StickyAction: React.FC<{
   onClick: () => void;
   children: React.ReactNode;
 }> = ({ disabled, onClick, children }) => (
-  <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
-    <div className="mx-auto max-w-5xl">
+  <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
+    {/* Ίδιο πλάτος με το <main>: max-w-5xl μαζί με το padding, όχι έξω από αυτό. */}
+    <div className="mx-auto max-w-5xl px-4">
       <button type="button" disabled={disabled} onClick={onClick} className="btn btn-primary h-12 w-full">
         {children}
       </button>
