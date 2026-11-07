@@ -1,20 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { Camera, CloudOff } from 'lucide-react';
-import clsx from 'clsx';
 
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
-import {
-  bottleLabels,
-  consumedAmount,
-  formatAmount,
-  isCheckoutReady,
-  packageLabel,
-  REMAINING_OPTIONS,
-} from '../lib/consumption';
+import { bottleLabels, isCheckoutReady } from '../lib/consumption';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { Job, JobConsumable } from '../types';
-import { JobStepHeader, StickyAction } from './JobParts';
+import { BottleCard, JobStepHeader, StickyAction } from './JobParts';
 import { JobPhoto } from './JobPhoto';
 
 /** Βήμα 2: πόσο έμεινε σε κάθε μπουκάλι και μία φωτογραφία όλων μαζί. Κάθε πάτημα αποθηκεύεται. */
@@ -67,52 +59,9 @@ export const JobCheckoutStep: React.FC<{
         </section>
       )}
 
-      {bottles.map((bottle) => {
-        const value = bottle.remainingFraction;
-        return (
-          <div
-            key={bottle.id}
-            data-bottle={bottle.productName}
-            className={clsx('panel space-y-2 p-3', value === null && 'border-dashed! border-line-2!')}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="truncate text-[13px] font-medium text-fg">{bottle.productName}</div>
-                <div className="mt-0.5 text-[11.5px] text-fg-3">{packageLabel(bottle.packageSizeSnapshot)}</div>
-              </div>
-              {labels.get(bottle.id) && <span className="num shrink-0 text-[11.5px] text-fg-3">{labels.get(bottle.id)}</span>}
-            </div>
-            <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label={`Πόσο έμεινε: ${bottle.productName}`}>
-              {REMAINING_OPTIONS.map((option) => {
-                const active = value === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setRemaining(bottle, option.value)}
-                    className={clsx(
-                      'h-12 min-w-0 rounded-md border text-[12px] font-medium transition-colors',
-                      active ? 'border-accent bg-accent text-white' : 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg'
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-            {value === null ? (
-              <p className="text-[11.5px] text-fg-3">Δεν έχει επιλεγεί ακόμα</p>
-            ) : (
-              <p className="num text-[11.5px] font-medium text-ok">
-                Κατανάλωση: {formatAmount(consumedAmount(bottle.packageSizeSnapshot, value))}
-              </p>
-            )}
-            {bottle.pending && !online && <p className="text-[11.5px] text-warn">Δεν έχει αποθηκευτεί ακόμη</p>}
-          </div>
-        );
-      })}
+      {bottles.map((bottle) => (
+        <BottleCard key={bottle.id} bottle={bottle} label={labels.get(bottle.id)} onRemaining={(value) => setRemaining(bottle, value)} />
+      ))}
 
       <input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
       {hasPhoto ? (

@@ -92,6 +92,36 @@ export const bottleLabels = (bottles: BottleLike[]): Map<string, string | null> 
   return labels;
 };
 
+export const JOB_STATUS_LABEL: Record<string, string> = {
+  assigned: 'Προς εκτέλεση',
+  in_progress: 'Σε εξέλιξη',
+  submitted: 'Ολοκληρώθηκε',
+};
+
+/**
+ * «7 Νοεμβρίου 2026 · 10:30–12:15 · 1 ώρα 45 λεπτά». Σε εργασία που πέρασε τα μεσάνυχτα γράφει και
+ * τις δύο ημερομηνίες. Χωρίς κάποια από τις δύο ώρες δείχνει όποια υπάρχει.
+ */
+export const formatJobPeriod = (checkinAt?: number, checkoutAt?: number, timeZone?: string): string => {
+  const date = (ms: number) => new Date(ms).toLocaleDateString('el-GR', { day: 'numeric', month: 'long', year: 'numeric', timeZone });
+  const time = (ms: number) => new Date(ms).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone });
+  if (checkinAt !== undefined && checkoutAt !== undefined) {
+    const duration = formatDuration(checkinAt, checkoutAt, 'Κάτω από 1 λεπτό');
+    return date(checkinAt) === date(checkoutAt)
+      ? `${date(checkinAt)} · ${time(checkinAt)}–${time(checkoutAt)} · ${duration}`
+      : `${date(checkinAt)} ${time(checkinAt)} – ${date(checkoutAt)} ${time(checkoutAt)} · ${duration}`;
+  }
+  if (checkinAt !== undefined) return `${date(checkinAt)} · Έναρξη ${time(checkinAt)}`;
+  if (checkoutAt !== undefined) return `${date(checkoutAt)} · Υποβολή ${time(checkoutAt)}`;
+  return '';
+};
+
+/** Κατά προϊόν, ώστε τα μπουκάλια του ίδιου προϊόντος να είναι μαζί και το «i/n» σταθερό. */
+export const sortBottles = <T extends BottleLike & { createdAt: number }>(bottles: T[]): T[] =>
+  [...bottles].sort(
+    (a, b) => a.productName.localeCompare(b.productName, 'el') || a.createdAt - b.createdAt || a.id.localeCompare(b.id)
+  );
+
 /** Πόσα μπουκάλια επιστρέφουν στην αποθήκη (έχουν κάτι μέσα). */
 export const returningCount = (bottles: BottleLike[]): number =>
   bottles.filter((bottle) => bottle.remainingFraction !== null && bottle.remainingFraction > 0).length;
@@ -118,10 +148,10 @@ export const jobStep = (status: string | undefined, override: JobStepOverride, c
   return override === 'summary' && checkoutReady ? 3 : 2;
 };
 
-/** «45 λεπτά», «1 ώρα», «2 ώρες 15 λεπτά»· κάτω από ένα λεπτό «Μόλις τώρα». */
-export const formatDuration = (fromMs: number, toMs: number): string => {
+/** «45 λεπτά», «1 ώρα», «2 ώρες 15 λεπτά»· κάτω από ένα λεπτό το `zeroLabel`. */
+export const formatDuration = (fromMs: number, toMs: number, zeroLabel = 'Μόλις τώρα'): string => {
   const totalMinutes = Math.floor(Math.max(0, toMs - fromMs) / 60000);
-  if (totalMinutes === 0) return 'Μόλις τώρα';
+  if (totalMinutes === 0) return zeroLabel;
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   const parts = [];
@@ -198,18 +228,19 @@ export const changeDraftCount = (draft: CheckinDraft, productId: string, delta: 
 };
 
 /**
- * Σειρά του check-in: πρώτα όσα χρησιμοποιήθηκαν στο έργο, μετά τα ενεργά για εργασίες (μαζί τα
- * `suggested`, που φαίνονται και χωρίς αναζήτηση), και μετά τα υπόλοιπα. Αλφαβητικά σε κάθε ομάδα.
+ * Ομάδες του check-in: όσα χρησιμοποιήθηκαν στο έργο, τα ενεργά για εργασίες και τα υπόλοιπα.
+ * Κάθε προϊόν σε μία ομάδα, αλφαβητικά μέσα σε αυτή.
  */
 export const groupCheckinProducts = <T extends { id: string; name: string; usageActive?: boolean }>(
   products: T[],
   usedInProject: ReadonlySet<string>
-): { suggested: T[]; others: T[] } => {
+): { used: T[]; active: T[]; others: T[] } => {
   const byName = (a: T, b: T) => a.name.localeCompare(b.name, 'el');
-  const used = products.filter((p) => usedInProject.has(p.id)).sort(byName);
-  const active = products.filter((p) => !usedInProject.has(p.id) && p.usageActive).sort(byName);
-  const others = products.filter((p) => !usedInProject.has(p.id) && !p.usageActive).sort(byName);
-  return { suggested: [...used, ...active], others };
+  return {
+    used: products.filter((p) => usedInProject.has(p.id)).sort(byName),
+    active: products.filter((p) => !usedInProject.has(p.id) && p.usageActive).sort(byName),
+    others: products.filter((p) => !usedInProject.has(p.id) && !p.usageActive).sort(byName),
+  };
 };
 
 export interface WorkerSizeSuggestion {

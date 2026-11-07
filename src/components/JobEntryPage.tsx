@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { ChevronRight, Plus, X } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
-import { isCheckoutReady, jobStep } from '../lib/consumption';
+import { isCheckoutReady, jobStep, sortBottles } from '../lib/consumption';
 import type { JobStepOverride } from '../lib/consumption';
 import { projectKey, readStored, writeStored } from '../lib/jobDrafts';
 import { normalizeSearch } from '../lib/search';
@@ -11,6 +11,7 @@ import { formatReportTime } from '../lib/stockStatus';
 import type { JobLocation } from '../types';
 import { JobCheckinStep } from './JobCheckinStep';
 import { JobCheckoutStep } from './JobCheckoutStep';
+import { JobDetailsSheet } from './JobDetailsSheet';
 import { JobTotals } from './JobParts';
 import { JobSummaryStep } from './JobSummaryStep';
 
@@ -138,6 +139,7 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
   const uid = currentUser?.id ?? '';
   const [projectId, setProjectIdState] = useState(() => readStored(projectKey(uid)));
   const [view, setView] = useState<{ jobId: string; target: Exclude<JobStepOverride, null> } | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
 
   const setProjectId = (id: string) => {
     setProjectIdState(id);
@@ -168,17 +170,8 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
         : null))
     : null;
 
-  // Κατά προϊόν, ώστε τα μπουκάλια του ίδιου προϊόντος να είναι μαζί στο βήμα 2.
   const bottles = useMemo(
-    () =>
-      job
-        ? consumables
-            .filter((bottle) => bottle.jobId === job.id)
-            .sort(
-              (a, b) =>
-                a.productName.localeCompare(b.productName, 'el') || a.createdAt - b.createdAt || a.id.localeCompare(b.id)
-            )
-        : [],
+    () => (job ? sortBottles(consumables.filter((bottle) => bottle.jobId === job.id)) : []),
     [consumables, job]
   );
 
@@ -199,6 +192,8 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
   const submitted = mine.filter((j) => j.status === 'submitted');
   const lastSubmitted = project ? submitted.find((j) => j.locationId === project.id) : undefined;
   const lastBottles = lastSubmitted ? consumables.filter((bottle) => bottle.jobId === lastSubmitted.id) : [];
+  // Μόνο από τις δικές του εργασίες, και για τον Διαχειριστή (τις υπόλοιπες τις βλέπει από το μενού).
+  const details = submitted.find((j) => j.id === detailsId);
 
   const statusOf = (id: string) => {
     const open = openJobOf(id);
@@ -227,11 +222,21 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
           {step === 3 && job && <JobSummaryStep key={job.id} job={job} bottles={bottles} onBack={() => setView(null)} />}
 
           {!job && lastSubmitted && (
-            <div className="space-y-2" data-last-submission>
-              <p className="text-[11.5px] font-medium text-fg-3">
-                Τελευταία υποβολή{lastSubmitted.checkoutAt ? ` · ${formatReportTime(lastSubmitted.checkoutAt)}` : ''}
+            // Κουμπί πάνω από όλη την κάρτα: το <section> του JobTotals δεν μπαίνει μέσα σε <button>.
+            <div className="relative space-y-2" data-last-submission>
+              <p className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-fg-3">
+                <span className="min-w-0 truncate">
+                  Τελευταία υποβολή{lastSubmitted.checkoutAt ? ` · ${formatReportTime(lastSubmitted.checkoutAt)}` : ''}
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               </p>
               {lastBottles.length > 0 && <JobTotals bottles={lastBottles} />}
+              <button
+                type="button"
+                onClick={() => setDetailsId(lastSubmitted.id)}
+                aria-label={`Λεπτομέρειες εργασίας: ${lastSubmitted.locationName}`}
+                className="absolute inset-0 min-h-11 w-full rounded-lg"
+              />
             </div>
           )}
 
@@ -253,18 +258,29 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
               </div>
               <div className="divide-y divide-line">
                 {submitted.slice(0, SUBMITTED_SHOWN).map((j) => (
-                  <div key={j.id} data-job={j.locationName} className="px-3 py-2.5">
-                    <div className="truncate text-[13px] font-medium text-fg">{j.locationName}</div>
-                    <div className="mt-0.5 truncate text-[11.5px] text-fg-3">
-                      Υποβλήθηκε{j.checkoutAt ? ` ${formatReportTime(j.checkoutAt)}` : ''}
-                    </div>
-                  </div>
+                  <button
+                    key={j.id}
+                    type="button"
+                    data-job={j.locationName}
+                    onClick={() => setDetailsId(j.id)}
+                    className="flex min-h-11 w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium text-fg">{j.locationName}</span>
+                      <span className="mt-0.5 block truncate text-[11.5px] text-fg-3">
+                        Υποβλήθηκε{j.checkoutAt ? ` ${formatReportTime(j.checkoutAt)}` : ''}
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-fg-3" strokeWidth={1.75} />
+                  </button>
                 ))}
               </div>
             </section>
           )}
         </>
       )}
+
+      {details && <JobDetailsSheet job={details} onClose={() => setDetailsId(null)} />}
     </div>
   );
 };

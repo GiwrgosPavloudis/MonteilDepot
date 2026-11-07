@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Minus, Plus, Search } from 'lucide-react';
-import clsx from 'clsx';
+import { Minus, Plus } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
@@ -16,9 +15,10 @@ import {
 } from '../lib/consumption';
 import type { CheckinDraft } from '../lib/consumption';
 import { checkinKey, LAST_SIZES_KEY, readStored, writeStored } from '../lib/jobDrafts';
-import { matchesSearch, normalizeSearch } from '../lib/search';
 import type { Job, JobConsumable, JobLocation, StockItem } from '../types';
 import { JobStepHeader, StickyAction } from './JobParts';
+import { JobProductPicker } from './JobProductPicker';
+import type { PickerProduct } from './JobProductPicker';
 import { JobSizeSheet } from './JobSizeSheet';
 
 interface ProductCard {
@@ -32,9 +32,10 @@ interface ProductCard {
 }
 
 /**
- * Βήμα 1: τι παίρνει μαζί του ο εργάτης, από όλα τα αναλώσιμα. Πριν την «Έναρξη» οι επιλογές είναι
- * πρόχειρο στη συσκευή (ανά χρήστη και έργο, χωρίς εγγραφή στη βάση). Σε εργασία που έχει ξεκινήσει,
- * όταν γυρίσει πίσω για διόρθωση, κάθε πάτημα αλλάζει κατευθείαν τα μπουκάλια της.
+ * Βήμα 1: τι παίρνει μαζί του ο εργάτης. Τα προϊόντα διαλέγονται από την αναζήτηση (`JobProductPicker`)
+ * και από κάτω μένουν μόνο τα επιλεγμένα, με −/+. Πριν την «Έναρξη» οι επιλογές είναι πρόχειρο στη
+ * συσκευή (ανά χρήστη και έργο, χωρίς εγγραφή στη βάση). Σε εργασία που έχει ξεκινήσει, όταν γυρίσει
+ * πίσω για διόρθωση, κάθε πάτημα αλλάζει κατευθείαν τα μπουκάλια της.
  */
 export const JobCheckinStep: React.FC<{
   project: JobLocation;
@@ -48,7 +49,6 @@ export const JobCheckinStep: React.FC<{
   const { startJob, addBottle, removeBottle, locationHistory } = useJobs();
   const draftKey = checkinKey(currentUser?.id ?? '', project.id);
   const [draft, setDraftState] = useState<CheckinDraft>(() => parseCheckinDraft(readStored(draftKey)));
-  const [search, setSearch] = useState('');
   const [sizing, setSizing] = useState<ProductCard | null>(null);
   const started = job?.status === 'in_progress';
 
@@ -74,19 +74,30 @@ export const JobCheckinStep: React.FC<{
   const bottlesOf = (card: ProductCard) => bottles.filter((bottle) => bottle.productId === card.id);
   const countOf = (card: ProductCard) => (started ? bottlesOf(card).length : card.item ? (draft[card.id]?.count ?? 0) : 0);
   const total = cards.reduce((sum, card) => sum + countOf(card), 0);
-
-  const usedInProject = new Set(cards.filter((card) => locationHistory(project.id, card.id).length > 0).map((card) => card.id));
-  const { suggested, others } = groupCheckinProducts(cards, usedInProject);
-  const searching = normalizeSearch(search) !== '';
-  // Χωρίς αναζήτηση ό,τι έχει επιλεγεί μένει ορατό, αλλιώς θα χανόταν μόλις σβηστεί η αναζήτηση.
-  const visible = searching
-    ? [...suggested, ...others].filter((card) => matchesSearch(card, search))
-    : [...suggested, ...others.filter((card) => countOf(card) > 0)];
-  const hasMore = !searching && others.some((card) => countOf(card) === 0);
+  const selected = cards.filter((card) => countOf(card) > 0).sort((a, b) => a.name.localeCompare(b.name, 'el'));
 
   /** Το μέγεθος που ισχύει ήδη: του είδους, αλλιώς όσο έχει διαλεχτεί σε αυτή την εργασία. */
   const sizeOf = (card: ProductCard) =>
     card.packageSizeMl ?? (started ? bottlesOf(card).at(-1)?.packageSizeSnapshot : draft[card.id]?.size);
+  const atLimit = (card: ProductCard) => !started && countOf(card) >= MAX_BOTTLES_PER_PRODUCT;
+
+  const usedInProject = new Set(cards.filter((card) => locationHistory(project.id, card.id).length > 0).map((card) => card.id));
+  const groups = groupCheckinProducts(cards.filter((card) => card.item), usedInProject);
+  const toPicker = (card: ProductCard): PickerProduct => {
+    const size = sizeOf(card);
+    return {
+      id: card.id,
+      name: card.name,
+      sizeLabel: size ? packageLabel(size) : 'Διαλέγεις μέγεθος',
+      count: countOf(card),
+      disabled: atLimit(card),
+    };
+  };
+  const sections = [
+    { title: 'Χρησιμοποιήθηκαν στο έργο', products: groups.used.map(toPicker) },
+    { title: 'Ενεργά', products: groups.active.map(toPicker) },
+    { title: 'Υπόλοιπα', products: groups.others.map(toPicker) },
+  ];
 
   const addOne = (card: ProductCard, size?: number) => {
     if (!card.item) return;
@@ -126,72 +137,49 @@ export const JobCheckinStep: React.FC<{
         subtitle={[project.name, project.address].filter(Boolean).join(' · ')}
       />
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3" strokeWidth={1.75} />
-        <input
-          type="text"
-          placeholder="Αναζήτηση προϊόντος"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="input h-11 pl-8"
-        />
-      </div>
+      <JobProductPicker
+        sections={sections}
+        onPick={(id) => {
+          const card = cards.find((c) => c.id === id);
+          if (card) add(card);
+        }}
+        onNewItem={isAdmin ? onNewItem : undefined}
+      />
 
-      {visible.length === 0 && !hasMore && (
-        <section data-checkin-empty className="panel space-y-3 px-4 py-8 text-center">
-          <p className="text-[12px] leading-5 text-fg-3">Δεν βρέθηκε. Ζήτησε από τον Διαχειριστή να το προσθέσει στο Απόθεμα.</p>
-          {isAdmin && onNewItem && (
-            <button type="button" onClick={onNewItem} className="btn btn-outline h-11 px-4">
-              <Plus className="h-4 w-4" strokeWidth={2} />
-              Νέο είδος
-            </button>
-          )}
+      {selected.length === 0 ? (
+        <section data-checkin-none className="panel px-4 py-8 text-center text-[12px] text-fg-3">
+          Πάτα στην αναζήτηση για να διαλέξεις προϊόντα
         </section>
-      )}
-
-      {visible.length > 0 && (
+      ) : (
         <div className="space-y-2">
-          {visible.map((card) => {
-            const count = countOf(card);
+          {selected.map((card) => {
             const size = sizeOf(card);
             return (
-              <div
-                key={card.id}
-                data-product={card.name}
-                className={clsx('panel flex items-center gap-3 px-3 py-2.5 transition-colors', count > 0 && 'border-accent!')}
-              >
+              <div key={card.id} data-product={card.name} className="panel flex items-center gap-3 border-accent! px-3 py-2.5 transition-colors">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-medium text-fg">{card.name}</div>
-                  <div className="mt-0.5 text-[11.5px] text-fg-3">{size ? packageLabel(size) : 'Διαλέγεις μέγεθος στην προσθήκη'}</div>
+                  {size && <div className="mt-0.5 text-[11.5px] text-fg-3">{packageLabel(size)}</div>}
                 </div>
-                {count === 0 ? (
-                  <button type="button" onClick={() => add(card)} disabled={!card.item} className="btn btn-outline h-11 shrink-0 px-3">
-                    Προσθήκη
+                <div className="flex shrink-0 items-center gap-1">
+                  <button type="button" onClick={() => remove(card)} aria-label={`Ένα λιγότερο: ${card.name}`} className="btn btn-outline h-11 w-11 p-0">
+                    <Minus className="h-4 w-4" strokeWidth={2} />
                   </button>
-                ) : (
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button type="button" onClick={() => remove(card)} aria-label={`Ένα λιγότερο: ${card.name}`} className="btn btn-outline h-11 w-11 p-0">
-                      <Minus className="h-4 w-4" strokeWidth={2} />
-                    </button>
-                    <span className="num w-7 text-center text-[14px] font-semibold text-fg">{count}</span>
-                    <button
-                      type="button"
-                      onClick={() => add(card)}
-                      disabled={!card.item || (!started && count >= MAX_BOTTLES_PER_PRODUCT)}
-                      aria-label={`Ένα περισσότερο: ${card.name}`}
-                      className="btn btn-outline h-11 w-11 p-0"
-                    >
-                      <Plus className="h-4 w-4" strokeWidth={2} />
-                    </button>
-                  </div>
-                )}
+                  <span className="num w-7 text-center text-[14px] font-semibold text-fg">{countOf(card)}</span>
+                  <button
+                    type="button"
+                    onClick={() => add(card)}
+                    disabled={!card.item || atLimit(card)}
+                    aria-label={`Ένα περισσότερο: ${card.name}`}
+                    className="btn btn-outline h-11 w-11 p-0"
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={2} />
+                  </button>
+                </div>
               </div>
             );
           })}
         </div>
       )}
-
-      {hasMore && <p data-checkin-more className="text-center text-[12px] text-fg-2">Γράψε για να βρεις κι άλλα προϊόντα</p>}
 
       <p className="text-[11.5px] leading-5 text-fg-3">
         Διάλεξε τι παίρνεις μαζί σου. Αν ένα προϊόν δεν έχει μέγεθος, θα σε ρωτήσουμε μία φορά.

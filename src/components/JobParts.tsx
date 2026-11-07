@@ -1,8 +1,72 @@
 import React from 'react';
 import { AlertTriangle, ArrowLeft } from 'lucide-react';
+import clsx from 'clsx';
 
-import { formatAmount, returningCount, summarizeBottles } from '../lib/consumption';
+import {
+  consumedAmount,
+  formatAmount,
+  packageLabel,
+  REMAINING_OPTIONS,
+  returningCount,
+  summarizeBottles,
+} from '../lib/consumption';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { JobConsumable } from '../types';
+
+/**
+ * Κάρτα μπουκαλιού: προϊόν, μέγεθος, «Μπουκάλι i/n», υπόλοιπο και κατανάλωση. Με `onRemaining`
+ * επιλέγεται το υπόλοιπο (βήμα 2)· χωρίς αυτό είναι μόνο για ανάγνωση (λεπτομέρειες εργασίας).
+ */
+export const BottleCard: React.FC<{
+  bottle: JobConsumable;
+  label?: string | null;
+  onRemaining?: (value: number) => void;
+}> = ({ bottle, label, onRemaining }) => {
+  const online = useOnlineStatus();
+  const value = bottle.remainingFraction;
+  return (
+    <div data-bottle={bottle.productName} className={clsx('panel space-y-2 p-3', value === null && 'border-dashed! border-line-2!')}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-[13px] font-medium text-fg">{bottle.productName}</div>
+          <div className="mt-0.5 text-[11.5px] text-fg-3">{packageLabel(bottle.packageSizeSnapshot)}</div>
+        </div>
+        {label && <span className="num shrink-0 text-[11.5px] text-fg-3">{label}</span>}
+      </div>
+      <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label={`Πόσο έμεινε: ${bottle.productName}`}>
+        {REMAINING_OPTIONS.map((option) => {
+          const active = value === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={!onRemaining}
+              onClick={() => onRemaining?.(option.value)}
+              className={clsx(
+                'h-12 min-w-0 rounded-md border text-[12px] font-medium transition-colors',
+                active && 'border-accent bg-accent text-white',
+                !active && onRemaining && 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
+                !active && !onRemaining && 'border-line bg-surface-2 text-fg-3'
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+      {value === null ? (
+        <p className="text-[11.5px] text-fg-3">Δεν έχει επιλεγεί ακόμα</p>
+      ) : (
+        <p className="num text-[11.5px] font-medium text-ok">
+          Κατανάλωση: {formatAmount(consumedAmount(bottle.packageSizeSnapshot, value))}
+        </p>
+      )}
+      {bottle.pending && !online && <p className="text-[11.5px] text-warn">Δεν έχει αποθηκευτεί ακόμη</p>}
+    </div>
+  );
+};
 
 export const JobTotals: React.FC<{ bottles: JobConsumable[] }> = ({ bottles }) => {
   const returning = returningCount(bottles);

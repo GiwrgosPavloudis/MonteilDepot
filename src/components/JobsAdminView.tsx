@@ -1,15 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
-import { consumedAmount, formatAmount, summarizeBottles, workerSizeSuggestions } from '../lib/consumption';
+import { consumedAmount, formatAmount, JOB_STATUS_LABEL, summarizeBottles, workerSizeSuggestions } from '../lib/consumption';
 import { formatReportTime } from '../lib/stockStatus';
 import type { Job, JobConsumable } from '../types';
-import { AnomalyCard, JobTotals } from './JobParts';
-import { JobPhoto } from './JobPhoto';
+import { JobDetailsSheet } from './JobDetailsSheet';
 
 type Section = 'jobs' | 'locations' | 'usage';
 
@@ -19,66 +18,11 @@ const SECTION_TITLE: Record<Section, string> = {
   usage: 'Κατανάλωση',
 };
 
-const STATUS_LABEL: Record<Job['status'], string> = {
-  assigned: 'Προς εκτέλεση',
-  in_progress: 'Σε εξέλιξη',
-  submitted: 'Ολοκληρώθηκε',
-};
-
 const AnomalyBadge: React.FC = () => (
   <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-warn">
     <AlertTriangle className="h-3 w-3" strokeWidth={2} />
     Πάνω από το συνηθισμένο
   </span>
-);
-
-/** Λεπτομέρειες εργασίας: σύνολα, ανωμαλίες, φωτογραφία, σχόλιο. */
-const JobDetails: React.FC<{ job: Job; bottles: JobConsumable[]; onClose: () => void }> = ({ job, bottles, onClose }) => (
-  <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-fade sm:items-center sm:p-4">
-    <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-xl border border-line bg-surface animate-sheet sm:rounded-lg">
-      <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
-        <div className="min-w-0">
-          <h2 className="truncate text-[15px] font-semibold text-fg">{job.locationName}</h2>
-          <p className="mt-0.5 truncate text-[11.5px] text-fg-3">
-            {job.workerName} · {STATUS_LABEL[job.status]}
-            {job.checkoutAt ? ` · ${formatReportTime(job.checkoutAt)}` : ''}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Κλείσιμο"
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-      <div className="min-h-0 space-y-3 overflow-y-auto p-4">
-        {job.anomalies?.map((anomaly) => (
-          <AnomalyCard key={anomaly.productId} productName={anomaly.productName} consumed={anomaly.consumed} average={anomaly.average} />
-        ))}
-        {bottles.length > 0 ? (
-          <JobTotals bottles={bottles} />
-        ) : (
-          <p className="text-[12px] text-fg-3">Δεν έχει γίνει ακόμη check-in.</p>
-        )}
-        {(job.incompleteBottles ?? 0) > 0 && (
-          <p className="text-[12px] text-warn">Υποβλήθηκε με {job.incompleteBottles} μπουκάλια χωρίς τιμή.</p>
-        )}
-        {job.workerNote && (
-          <div>
-            <p className="label">Σχόλιο</p>
-            <p className="break-words text-[13px] leading-5 text-fg-2">{job.workerNote}</p>
-          </div>
-        )}
-        {job.photoPending && <p className="text-[12px] text-fg-3">Η φωτογραφία δεν έχει ανέβει ακόμη από τη συσκευή του εργάτη.</p>}
-        {job.status === 'submitted' && !job.checkoutPhotoUrl && !job.photoPending && (
-          <p data-no-photo className="text-[12px] text-fg-3">Χωρίς φωτογραφία</p>
-        )}
-        {!job.photoPending && job.checkoutPhotoUrl && <JobPhoto job={job} className="w-full rounded-md border border-line" />}
-      </div>
-    </div>
-  </div>
 );
 
 const JobsSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }) => {
@@ -141,7 +85,7 @@ const JobsSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails })
               <button type="button" onClick={() => onDetails(job)} className="min-h-11 min-w-0 flex-1 px-3 py-2.5 text-left">
                 <div className="truncate text-[13px] font-medium text-fg">{job.locationName}</div>
                 <div className="mt-0.5 truncate text-[11.5px] text-fg-3">
-                  {job.workerName} · {STATUS_LABEL[job.status]}
+                  {job.workerName} · {JOB_STATUS_LABEL[job.status]}
                   {job.checkoutAt ? ` · ${formatReportTime(job.checkoutAt)}` : ''}
                 </div>
                 {job.anomaly && (
@@ -362,7 +306,7 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
  * (μόνο Διαχειριστής — το επιβάλλουν τα firestore.rules).
  */
 export const JobsAdminView: React.FC<{ section: Section }> = ({ section }) => {
-  const { consumables, jobs } = useJobs();
+  const { jobs } = useJobs();
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const details = jobs.find((job) => job.id === detailsId);
 
@@ -374,9 +318,7 @@ export const JobsAdminView: React.FC<{ section: Section }> = ({ section }) => {
       {section === 'locations' && <LocationsSection />}
       {section === 'usage' && <UsageSection onDetails={(job) => setDetailsId(job.id)} />}
 
-      {details && (
-        <JobDetails job={details} bottles={consumables.filter((b) => b.jobId === details.id)} onClose={() => setDetailsId(null)} />
-      )}
+      {details && <JobDetailsSheet job={details} onClose={() => setDetailsId(null)} />}
     </div>
   );
 };

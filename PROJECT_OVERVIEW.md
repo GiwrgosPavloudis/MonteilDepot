@@ -53,7 +53,8 @@ StockTracer/
 │  │  ├─ StockCard, SearchAndCategoryChips, HorizontalScroller, CompactStatsStrip, LowStockStrip
 │  │  ├─ ItemDetailSheet, ItemModal, ImportModal   # καρτέλα είδους, φόρμα είδους, εισαγωγή αρχείου
 │  │  ├─ OrderListView, FaultsView, MovementsLogView, AccessCodesView, NotificationSettingsView
-│  │  ├─ JobsView, JobEntryPage, JobCheckinStep, JobSizeSheet, JobCheckoutStep, JobSummaryStep, JobParts, JobPhoto   # καταχώρηση εργασίας
+│  │  ├─ JobsView, JobEntryPage, JobCheckinStep, JobProductPicker, JobSizeSheet, JobCheckoutStep, JobSummaryStep, JobParts, JobPhoto   # καταχώρηση εργασίας
+│  │  ├─ JobDetailsSheet         # λεπτομέρειες εργασίας, μόνο για ανάγνωση, κοινές για τους δύο ρόλους
 │  │  ├─ JobsAdminView           # διαχείριση εργασιών, έργων, κατανάλωσης (από το μενού χρήστη)
 │  │  ├─ ToastContainer, InstallBanner
 │  │  └─ NumpadModal             # δεν χρησιμοποιείται (ενότητα 13)
@@ -222,6 +223,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | Φόρμα είδους | `ItemModal` | Νέο είδος ή επεξεργασία | Διαχειριστής |
 | Εισαγωγή | `ImportModal` | CSV, JSON, PDF, Word· Προσθήκη ή Αντικατάσταση | Διαχειριστής |
 | Εργασίες (`jobs`) | `JobsView` → `JobEntryPage` | Πεδίο «Έργο» και τρία βήματα: `JobCheckinStep` (τι παίρνω), `JobCheckoutStep` (πόσο έμεινε, φωτογραφία), `JobSummaryStep` (σύνολα, σχόλιο, υποβολή). Ίδια για όλους τους ρόλους | Όλοι |
+| Λεπτομέρειες εργασίας | `JobDetailsSheet` | Μόνο για ανάγνωση: ώρες, διάρκεια, κάρτες μπουκαλιών, σύνολα, φωτογραφία σε πλήρη οθόνη, σχόλιο, ανωμαλία. Ανοίγει από «Τελευταία υποβολή», «Ολοκληρωμένες» και, για Διαχειριστή, από τις λίστες του | Εργάτης: δικές του· Διαχειριστής: όλες |
 | Εργασίες (`jobsAdmin`, από το μενού) | `JobsAdminView` | Ανάθεση, λίστα και λεπτομέρειες εργασιών | Διαχειριστής |
 | Έργα (`projects`, από το μενού) | `JobsAdminView` | Προσθήκη και (απ)ενεργοποίηση έργων | Διαχειριστής |
 | Κατανάλωση (`usage`, από το μενού) | `JobsAdminView` | Αναφορά ανά προϊόν, έργο, εργάτη, εργασίες με ένδειξη, και «Μεγέθη από εργάτες» (ορισμός συσκευασίας στο είδος) | Διαχειριστής |
@@ -335,7 +337,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 
 **Καταχώρηση εργασίας:**
 1. `JobEntryPage`: επιλογή ή δημιουργία έργου (`createProject`). Χωρίς έργο τα βήματα είναι ανενεργά.
-2. Βήμα 1, `JobCheckinStep`: όλα τα αναλώσιμα (`groupCheckinProducts`), με `JobSizeSheet` για είδος χωρίς συσκευασία. Οι επιλογές είναι πρόχειρο στη συσκευή, ανά χρήστη και έργο. Η «Έναρξη εργασίας» καλεί `startJob`, που φτιάχνει εργασία ή ξεκινά την ανατεθειμένη, ορίζει το `checkinAt` και γράφει τα μπουκάλια.
+2. Βήμα 1, `JobCheckinStep`: όλα τα αναλώσιμα (`groupCheckinProducts`) σε combobox (`JobProductPicker`), με `JobSizeSheet` για είδος χωρίς συσκευασία. Κάτω από την αναζήτηση μένουν μόνο τα επιλεγμένα, με −/+. Οι επιλογές είναι πρόχειρο στη συσκευή, ανά χρήστη και έργο. Η «Έναρξη εργασίας» καλεί `startJob`, που φτιάχνει εργασία ή ξεκινά την ανατεθειμένη, ορίζει το `checkinAt` και γράφει τα μπουκάλια.
 3. Βήμα 2, `JobCheckoutStep`: υπόλοιπο ανά μπουκάλι με `setRemaining`, προαιρετική φωτογραφία με `saveCheckoutPhoto` → `lib/jobPhotos.ts` → Storage. Κάθε πάτημα αποθηκεύεται. Το «Πίσω» ανοίγει το βήμα 1 για διόρθωση (`addBottle`, `removeBottle`). Η «Ολοκλήρωση» θέλει τιμή σε όλα τα μπουκάλια και δεν υποβάλλει.
 4. Βήμα 3, `JobSummaryStep`: σύνολα, διάρκεια από το `checkinAt`, προειδοποίηση από το `locationStats`, σχόλιο.
 5. `submitJob` → `functions/src/jobs.ts` (`onJobSubmitted`), και το ίδιο έργο ξεκινά από το βήμα 1.

@@ -3,9 +3,18 @@ import React, { useEffect, useState } from 'react';
 import { loadLocalPhoto } from '../lib/jobPhotos';
 import type { Job } from '../types';
 
-/** Η φωτογραφία-απόδειξη: από τη συσκευή όσο δεν έχει ανέβει (ή σε local mode), αλλιώς από το URL. */
-export const JobPhoto: React.FC<{ job: Job; className?: string }> = ({ job, className }) => {
+/**
+ * Η φωτογραφία-απόδειξη: από τη συσκευή όσο δεν έχει ανέβει (ή σε local mode), αλλιώς από το URL.
+ * `fallback`: τι δείχνει αν δεν φορτώσει (π.χ. χωρίς σύνδεση). `onOpen`: η εικόνα γίνεται κουμπί.
+ */
+export const JobPhoto: React.FC<{
+  job: Job;
+  className?: string;
+  fallback?: React.ReactNode;
+  onOpen?: () => void;
+}> = ({ job, className, fallback = null, onOpen }) => {
   const [localUrl, setLocalUrl] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const usesDevice = job.photoPending || job.checkoutPhotoUrl === 'local';
 
   useEffect(() => {
@@ -27,5 +36,15 @@ export const JobPhoto: React.FC<{ job: Job; className?: string }> = ({ job, clas
 
   const src = usesDevice ? localUrl : job.checkoutPhotoUrl;
   if (!src) return null;
-  return <img src={src} alt={`Απόδειξη εργασίας: ${job.locationName}`} className={className} />;
+  if (failedSrc === src) return <>{fallback}</>;
+
+  const image = (
+    <img src={src} alt={`Απόδειξη εργασίας: ${job.locationName}`} className={className} onError={() => setFailedSrc(src)} />
+  );
+  if (!onOpen) return image;
+  return (
+    <button type="button" onClick={onOpen} aria-label="Άνοιγμα φωτογραφίας" className="block rounded-md">
+      {image}
+    </button>
+  );
 };

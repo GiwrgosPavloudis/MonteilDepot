@@ -11,6 +11,7 @@ import {
   consumedAmount,
   formatAmount,
   formatDuration,
+  formatJobPeriod,
   groupCheckinProducts,
   historyFromJobs,
   isCheckoutReady,
@@ -28,6 +29,7 @@ import {
   parsePackageSize,
   rejectedBottlesMessage,
   returningCount,
+  sortBottles,
   summarizeBottles,
   workerSizeSuggestions,
 } from '../src/lib/consumption.ts';
@@ -299,18 +301,49 @@ describe('σειρά προϊόντων στο check-in', () => {
   const names = (list: Array<{ name: string }>) => list.map((p) => p.name);
 
   it('πρώτα του έργου, μετά τα ενεργά, μετά τα υπόλοιπα, αλφαβητικά σε κάθε ομάδα', () => {
-    const { suggested, others } = groupCheckinProducts(
+    const { used, active, others } = groupCheckinProducts(
       [product('1', 'Ωμέγα'), product('2', 'Βήτα', true), product('3', 'Άλφα'), product('4', 'Γάμμα', true), product('5', 'Ζήτα'), product('6', 'Δέλτα')],
       new Set(['5', '1'])
     );
-    assert.deepEqual(names(suggested), ['Ζήτα', 'Ωμέγα', 'Βήτα', 'Γάμμα']);
+    assert.deepEqual(names(used), ['Ζήτα', 'Ωμέγα']);
+    assert.deepEqual(names(active), ['Βήτα', 'Γάμμα']);
     assert.deepEqual(names(others), ['Άλφα', 'Δέλτα']);
   });
 
   it('είδος του έργου που είναι και ενεργό μετρά μία φορά, στην πρώτη ομάδα', () => {
-    const { suggested, others } = groupCheckinProducts([product('1', 'Β', true), product('2', 'Α', true)], new Set(['1']));
-    assert.deepEqual(names(suggested), ['Β', 'Α']);
+    const { used, active, others } = groupCheckinProducts([product('1', 'Β', true), product('2', 'Α', true)], new Set(['1']));
+    assert.deepEqual(names(used), ['Β']);
+    assert.deepEqual(names(active), ['Α']);
     assert.deepEqual(others, []);
+  });
+});
+
+describe('λεπτομέρειες εργασίας', () => {
+  const athens = 'Europe/Athens';
+  const at = (day: number, hour: number, minute: number) => Date.UTC(2026, 10, day, hour - 2, minute);
+
+  it('ημερομηνία, ώρες έναρξης–υποβολής και διάρκεια', () => {
+    assert.equal(formatJobPeriod(at(7, 10, 30), at(7, 12, 15), athens), '7 Νοεμβρίου 2026 · 10:30–12:15 · 1 ώρα 45 λεπτά');
+  });
+
+  it('κάτω από ένα λεπτό δεν γράφει «Μόλις τώρα» για παλιά εργασία', () => {
+    assert.equal(formatJobPeriod(at(7, 10, 30), at(7, 10, 30) + 20000, athens), '7 Νοεμβρίου 2026 · 10:30–10:30 · Κάτω από 1 λεπτό');
+  });
+
+  it('εργασία που περνά τα μεσάνυχτα γράφει και τις δύο ημερομηνίες', () => {
+    assert.equal(formatJobPeriod(at(7, 23, 30), at(8, 1, 0), athens), '7 Νοεμβρίου 2026 23:30 – 8 Νοεμβρίου 2026 01:00 · 1 ώρα 30 λεπτά');
+  });
+
+  it('χωρίς κάποια ώρα δείχνει όποια υπάρχει', () => {
+    assert.equal(formatJobPeriod(at(7, 10, 30), undefined, athens), '7 Νοεμβρίου 2026 · Έναρξη 10:30');
+    assert.equal(formatJobPeriod(undefined, at(7, 12, 15), athens), '7 Νοεμβρίου 2026 · Υποβολή 12:15');
+    assert.equal(formatJobPeriod(undefined, undefined, athens), '');
+  });
+
+  it('τα μπουκάλια κατά προϊόν και μετά με σειρά προσθήκης', () => {
+    const row = (id: string, productName: string, createdAt: number) => ({ ...bottle(id, productName, 1000, null), productName, createdAt });
+    const sorted = sortBottles([row('c', 'Χλωρίνη', 2), row('b', 'Χλωρίνη', 1), row('a', 'Ακουα', 9), row('e', 'Χλωρίνη', 2), row('d', 'Χλωρίνη', 2)]);
+    assert.deepEqual(sorted.map((b) => b.id), ['a', 'b', 'c', 'd', 'e']);
   });
 });
 
