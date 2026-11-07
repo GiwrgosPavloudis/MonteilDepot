@@ -7,17 +7,16 @@ import { useJobs } from '../context/JobsContext';
 import { consumedAmount, formatAmount, summarizeBottles } from '../lib/consumption';
 import { formatReportTime } from '../lib/stockStatus';
 import type { Job, JobConsumable } from '../types';
-import { AnomalyCard, JobEntryPage, JobTotals } from './JobEntryPage';
+import { AnomalyCard, JobTotals } from './JobParts';
 import { JobPhoto } from './JobPhoto';
 
-type Section = 'entry' | 'jobs' | 'locations' | 'usage';
+type Section = 'jobs' | 'locations' | 'usage';
 
-const SECTIONS: Array<{ id: Section; label: string }> = [
-  { id: 'entry', label: 'Καταχώρηση' },
-  { id: 'jobs', label: 'Εργασίες' },
-  { id: 'locations', label: 'Έργα' },
-  { id: 'usage', label: 'Κατανάλωση' },
-];
+const SECTION_TITLE: Record<Section, string> = {
+  jobs: 'Εργασίες',
+  locations: 'Έργα',
+  usage: 'Κατανάλωση',
+};
 
 const STATUS_LABEL: Record<Job['status'], string> = {
   assigned: 'Προς εκτέλεση',
@@ -325,34 +324,19 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
   );
 };
 
-/** Διαχείριση εργασιών (μόνο Διαχειριστής — το επιβάλλουν τα firestore.rules). */
-export const JobsAdminView: React.FC = () => {
+/**
+ * Διαχείριση εργασιών: κάθε ενότητα είναι δική της οθόνη και ανοίγει από το μενού χρήστη
+ * (μόνο Διαχειριστής — το επιβάλλουν τα firestore.rules).
+ */
+export const JobsAdminView: React.FC<{ section: Section }> = ({ section }) => {
   const { consumables, jobs } = useJobs();
-  const [section, setSection] = useState<Section>('entry');
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const details = jobs.find((job) => job.id === detailsId);
 
   return (
     <div className="space-y-3 safe-bottom">
-      <div className="grid grid-cols-4 gap-0.5 rounded-lg border border-line bg-surface p-0.5" role="tablist">
-        {SECTIONS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={section === id}
-            onClick={() => setSection(id)}
-            className={clsx(
-              'h-11 min-w-0 rounded-md text-[12px] font-medium transition-colors',
-              section === id ? 'bg-surface-3 text-fg' : 'text-fg-3 hover:text-fg-2'
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <h2 className="text-[14px] font-semibold text-fg">{SECTION_TITLE[section]}</h2>
 
-      {section === 'entry' && <JobEntryPage />}
       {section === 'jobs' && <JobsSection onDetails={(job) => setDetailsId(job.id)} />}
       {section === 'locations' && <LocationsSection />}
       {section === 'usage' && <UsageSection onDetails={(job) => setDetailsId(job.id)} />}

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
+  Building2,
   LogOut,
   KeyRound,
   ChevronDown,
@@ -16,8 +18,8 @@ import { useAuth } from '../context/AuthContext';
 import { ROLE_LABEL } from '../lib/roles';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 
-// `codes` (Κωδικοί) και `settings` (Ειδοποιήσεις) ανοίγουν από το μενού χρήστη — δεν είναι καρτέλες.
-type Tab = 'stock' | 'jobs' | 'orders' | 'faults' | 'movements' | 'codes' | 'settings';
+// Η διαχείριση εργασιών, οι Κωδικοί και οι Ειδοποιήσεις ανοίγουν από το μενού χρήστη — δεν είναι καρτέλες.
+type Tab = 'stock' | 'jobs' | 'orders' | 'faults' | 'movements' | 'jobsAdmin' | 'projects' | 'usage' | 'codes' | 'settings';
 
 interface NavbarProps {
   activeTab: Tab;
@@ -33,6 +35,15 @@ const TABS: Array<{ id: Tab; label: string; icon: React.ElementType; adminOnly: 
   { id: 'orders', label: 'Παραγγελία', icon: ShoppingCart, adminOnly: true },
   { id: 'faults', label: 'Βλάβες', icon: Wrench, adminOnly: true },
   { id: 'movements', label: 'Ιστορικό', icon: History, adminOnly: true },
+];
+
+// Μόνο Διαχειριστής (οι ενέργειές τους προστατεύονται στον server).
+const ADMIN_MENU: Array<{ id: Tab; label: string; icon: React.ElementType }> = [
+  { id: 'jobsAdmin', label: 'Εργασίες', icon: ClipboardList },
+  { id: 'projects', label: 'Έργα', icon: Building2 },
+  { id: 'usage', label: 'Κατανάλωση', icon: BarChart3 },
+  { id: 'codes', label: 'Διαχείριση κωδικών', icon: KeyRound },
+  { id: 'settings', label: 'Ειδοποιήσεις', icon: Bell },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -129,31 +140,20 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   <div className="my-1 h-px bg-line" />
 
-                  {isAdmin && (
-                    <button
-                      onClick={() => {
-                        setActiveTab('codes');
-                        setDropdownOpen(false);
-                      }}
-                      className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-[12.5px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
-                    >
-                      <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span>Διαχείριση κωδικών</span>
-                    </button>
-                  )}
-
-                  {isAdmin && (
-                    <button
-                      onClick={() => {
-                        setActiveTab('settings');
-                        setDropdownOpen(false);
-                      }}
-                      className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-[12.5px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
-                    >
-                      <Bell className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span>Ειδοποιήσεις</span>
-                    </button>
-                  )}
+                  {isAdmin &&
+                    ADMIN_MENU.map(({ id, label, icon: Icon }) => (
+                      <button
+                        key={id}
+                        onClick={() => {
+                          setActiveTab(id);
+                          setDropdownOpen(false);
+                        }}
+                        className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-[12.5px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
+                      >
+                        <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <span>{label}</span>
+                      </button>
+                    ))}
 
                   <button
                     onClick={() => {

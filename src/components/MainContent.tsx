@@ -10,6 +10,7 @@ import { ItemModal } from './ItemModal';
 import { ImportModal } from './ImportModal';
 import { OrderListView } from './OrderListView';
 import { FaultsView } from './FaultsView';
+import { JobsAdminView } from './JobsAdminView';
 import { JobsView } from './JobsView';
 import { MovementsLogView } from './MovementsLogView';
 import { AccessCodesView } from './AccessCodesView';
@@ -25,9 +26,9 @@ import { FAVORITES_CATEGORY, matchesCategory, matchesSearch } from '../lib/searc
 import { Boxes, Check, FileUp, ListChecks, Plus, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 
-type Tab = 'stock' | 'jobs' | 'orders' | 'faults' | 'movements' | 'codes' | 'settings';
+type Tab = 'stock' | 'jobs' | 'orders' | 'faults' | 'movements' | 'jobsAdmin' | 'projects' | 'usage' | 'codes' | 'settings';
 
-const TABS: readonly Tab[] = ['stock', 'jobs', 'orders', 'faults', 'movements', 'codes', 'settings'];
+const TABS: readonly Tab[] = ['stock', 'jobs', 'orders', 'faults', 'movements', 'jobsAdmin', 'projects', 'usage', 'codes', 'settings'];
 
 /** `/?tab=orders` (π.χ. από το πάτημα μιας ειδοποίησης) → καρτέλα. */
 const tabFromUrl = (url: string): Tab | null => {
@@ -39,6 +40,7 @@ export const MainContent: React.FC = () => {
   const { currentUser, isAdmin, loading: authLoading } = useAuth();
   const { items, filters, deleteItems, favorites } = useStock();
 
+  const deepLinkTab = useRef(tabFromUrl(window.location.href));
   const [selectedTab, setActiveTab] = useState<Tab>('stock');
   // Ο Εργάτης βλέπει μόνο Απόθεμα και Εργασίες, ό,τι κι αν έχει μείνει επιλεγμένο (π.χ. αλλαγή ρόλου).
   const activeTab: Tab = isAdmin || selectedTab === 'jobs' ? selectedTab : 'stock';
@@ -178,9 +180,11 @@ export const MainContent: React.FC = () => {
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
-  // Κάθε νέα σύνδεση ξεκινά από το απόθεμα.
+  // Κάθε νέα σύνδεση ξεκινά από το απόθεμα, εκτός αν η εφαρμογή άνοιξε με `/?tab=`. Η συνεδρία
+  // επανέρχεται μετά το πρώτο render, οπότε ο σύνδεσμος κρατιέται μέχρι να υπάρξει χρήστης.
   useEffect(() => {
-    setActiveTab('stock');
+    setActiveTab(deepLinkTab.current ?? 'stock');
+    if (currentUser) deepLinkTab.current = null;
     setShowRegister(false);
     setSelecting(false);
     setSelectedIds(new Set());
@@ -201,11 +205,7 @@ export const MainContent: React.FC = () => {
   // Πάτημα ειδοποίησης: η εφαρμογή ανοίγει στο `/?tab=orders`, ή —αν είναι ήδη ανοιχτή— ο
   // service worker στέλνει μήνυμα `open-url`. Ο Εργάτης μένει πάντα στο Απόθεμα (activeTab).
   useEffect(() => {
-    const initial = tabFromUrl(window.location.href);
-    if (initial) {
-      setActiveTab(initial);
-      window.history.replaceState(null, '', window.location.pathname);
-    }
+    if (deepLinkTab.current) window.history.replaceState(null, '', window.location.pathname);
     if (!('serviceWorker' in navigator)) return;
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type !== 'open-url') return;
@@ -526,6 +526,10 @@ export const MainContent: React.FC = () => {
         {activeTab === 'jobs' && <JobsView />}
 
         {/* Για Εργάτη το activeTab είναι μόνο 'stock' ή 'jobs'· ο διπλός έλεγχος είναι για ασφάλεια. */}
+        {isAdmin && activeTab === 'jobsAdmin' && <JobsAdminView key="jobs" section="jobs" />}
+        {isAdmin && activeTab === 'projects' && <JobsAdminView key="locations" section="locations" />}
+        {isAdmin && activeTab === 'usage' && <JobsAdminView key="usage" section="usage" />}
+
         {isAdmin && activeTab === 'orders' && <OrderListView />}
 
         {isAdmin && activeTab === 'faults' && <FaultsView />}

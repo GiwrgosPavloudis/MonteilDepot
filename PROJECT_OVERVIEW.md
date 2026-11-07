@@ -53,13 +53,15 @@ StockTracer/
 │  │  ├─ StockCard, SearchAndCategoryChips, HorizontalScroller, CompactStatsStrip, LowStockStrip
 │  │  ├─ ItemDetailSheet, ItemModal, ImportModal   # καρτέλα είδους, φόρμα είδους, εισαγωγή αρχείου
 │  │  ├─ OrderListView, FaultsView, MovementsLogView, AccessCodesView, NotificationSettingsView
-│  │  ├─ JobsView, JobEntryPage, JobsAdminView, JobPhoto   # εργασίες και κατανάλωση
+│  │  ├─ JobsView, JobEntryPage, JobCheckinStep, JobCheckoutStep, JobSummaryStep, JobParts, JobPhoto   # καταχώρηση εργασίας
+│  │  ├─ JobsAdminView           # διαχείριση εργασιών, έργων, κατανάλωσης (από το μενού χρήστη)
 │  │  ├─ ToastContainer, InstallBanner
 │  │  └─ NumpadModal             # δεν χρησιμοποιείται (ενότητα 13)
 │  └─ lib/
 │     ├─ firebase.ts             # init Firebase, emulators, isFirebaseConfigured
 │     ├─ stockStatus.ts          # κατάσταση/τύπος είδους, κείμενα αναφορών, helpers λίστας
-│     ├─ consumption.ts          # κατανάλωση, μορφή ποσότητας, ανωμαλία, JOB_CONFIG
+│     ├─ consumption.ts          # κατανάλωση, μορφή ποσότητας, ανωμαλία, βήματα, πρόχειρο, JOB_CONFIG
+│     ├─ jobDrafts.ts            # κλειδιά και ανάγνωση/εγγραφή όσων κρατά η συσκευή για την καταχώρηση
 │     ├─ jobPhotos.ts            # φωτογραφίες στο IndexedDB, συμπίεση
 │     ├─ search.ts, categories.ts, roles.ts, useOnlineStatus.ts
 │     ├─ importFile.ts, pdf.ts, docx.ts   # εισαγωγή CSV/JSON/PDF/Word
@@ -159,7 +161,8 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 
 ### Στη συσκευή
 - **Κοινά:** `stocktracer_last_name`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
-  `stocktracer_job_draft_v2_<jobId>` (σχόλιο), `stocktracer_job_project_v1_<uid>` (ανοιχτό έργο).
+  `stocktracer_job_draft_v2_<jobId>` (σχόλιο), `stocktracer_job_project_v1_<uid>` (ανοιχτό έργο),
+  `stocktracer_job_checkin_v1_<uid>_<projectId>` (πρόχειρο check-in, μέχρι την «Έναρξη εργασίας»).
 - **IndexedDB:** `stocktracer_job_photos` (φωτογραφίες που δεν έχουν ανέβει).
 - **Μόνο local mode:** `stocktracer_access_codes_v3`, `stocktracer_session_v2`, `stocktracer_items_v4`,
   `stocktracer_movements_v3`, `stocktracer_favorites_v1_<uid>`, `stocktracer_jobs_v1`.
@@ -215,8 +218,10 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | Καρτέλα είδους | `ItemDetailSheet` | Στοιχεία είδους. Για Διαχειριστή: ιστορικό, Επεξεργασία, Διαγραφή, Ακύρωση αναφοράς | Όλοι, με διαφορές |
 | Φόρμα είδους | `ItemModal` | Νέο είδος ή επεξεργασία | Διαχειριστής |
 | Εισαγωγή | `ImportModal` | CSV, JSON, PDF, Word· Προσθήκη ή Αντικατάσταση | Διαχειριστής |
-| Εργασίες (`jobs`) | `JobsView` → `JobEntryPage` | Μία σελίδα: έργο, υλικά, υπόλοιπο ανά μπουκάλι, φωτογραφία, σύνολα, υποβολή | Όλοι |
-| Εργασίες → Εργασίες, Έργα, Κατανάλωση | `JobsAdminView` | Ανάθεση, λίστα και λεπτομέρειες εργασιών, έργα, αναφορά κατανάλωσης | Διαχειριστής |
+| Εργασίες (`jobs`) | `JobsView` → `JobEntryPage` | Πεδίο «Έργο» και τρία βήματα: `JobCheckinStep` (τι παίρνω), `JobCheckoutStep` (πόσο έμεινε, φωτογραφία), `JobSummaryStep` (σύνολα, σχόλιο, υποβολή). Ίδια για όλους τους ρόλους | Όλοι |
+| Εργασίες (`jobsAdmin`, από το μενού) | `JobsAdminView` | Ανάθεση, λίστα και λεπτομέρειες εργασιών | Διαχειριστής |
+| Έργα (`projects`, από το μενού) | `JobsAdminView` | Προσθήκη και (απ)ενεργοποίηση έργων | Διαχειριστής |
+| Κατανάλωση (`usage`, από το μενού) | `JobsAdminView` | Αναφορά ανά προϊόν, έργο, εργάτη και εργασίες με ένδειξη | Διαχειριστής |
 | Παραγγελία (`orders`) | `OrderListView` | «Προς παραγγελία», «Αναμένεται παραλαβή», αφαίρεση, αντιγραφή, CSV | Διαχειριστής |
 | Βλάβες (`faults`) | `FaultsView` | Ανοιχτές βλάβες, «Επισκευάστηκε» | Διαχειριστής |
 | Ιστορικό (`movements`) | `MovementsLogView` | Κινήσεις με αναζήτηση και φίλτρα | Διαχειριστής |
@@ -248,7 +253,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 
 ### Απευθείας εγγραφές του client στη Firestore (ελέγχονται από τα rules)
 - **`StockContext`:** `addItem`, `importItems`, `updateItem`, `deleteItem(s)`, `reportStatus`, `undoReport`, `markOrdered`, `markReceived`, `reportFault`, `markRepaired`, `cancelReport`, `removeFromOrder`, `undoRemoveFromOrder`, `toggleFavorite`, και το migration κατάστασης (μόνο Διαχειριστής).
-- **`JobsContext`:** `addLocation`, `setLocationActive`, `addJob`, `deleteJob`, `createProject`, `addBottle`, `removeBottle`, `setRemaining`, `saveCheckoutPhoto` (και ανέβασμα στο Storage), `submitJob`.
+- **`JobsContext`:** `addLocation`, `setLocationActive`, `addJob`, `deleteJob`, `createProject`, `startJob`, `addBottle`, `removeBottle`, `setRemaining`, `saveCheckoutPhoto` (και ανέβασμα στο Storage), `submitJob`.
 - **`NotificationSettingsView`, `pushNotifications.ts`:** `notificationSettings`.
 
 ### Scripts διαχείρισης (Admin SDK, χειροκίνητα)
@@ -326,13 +331,13 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 **Βλάβη:** `StockCard` (υποχρεωτική περιγραφή, 3–200 χαρακτήρες) → `reportFault` (είδος + κίνηση `βλάβη`) → `FaultsView` → `markRepaired` (κίνηση `επισκευή`).
 
 **Καταχώρηση εργασίας:**
-1. `JobEntryPage`: επιλογή ή δημιουργία έργου (`createProject`).
-2. Το πρώτο υλικό καλεί `addBottle`, που φτιάχνει εργασία ή ξεκινά την ανατεθειμένη.
-3. Υπόλοιπο ανά μπουκάλι με `setRemaining`· διόρθωση με `removeBottle`. Κάθε πάτημα αποθηκεύεται.
-4. Φωτογραφία: `saveCheckoutPhoto` → `lib/jobPhotos.ts` → Storage.
-5. `submitJob` (θέλει τιμή σε όλα και φωτογραφία) → `functions/src/jobs.ts` (`onJobSubmitted`).
+1. `JobEntryPage`: επιλογή ή δημιουργία έργου (`createProject`). Χωρίς έργο τα βήματα είναι ανενεργά.
+2. Βήμα 1, `JobCheckinStep`: οι επιλογές είναι πρόχειρο στη συσκευή, ανά χρήστη και έργο. Η «Έναρξη εργασίας» καλεί `startJob`, που φτιάχνει εργασία ή ξεκινά την ανατεθειμένη, ορίζει το `checkinAt` και γράφει τα μπουκάλια.
+3. Βήμα 2, `JobCheckoutStep`: υπόλοιπο ανά μπουκάλι με `setRemaining`, φωτογραφία με `saveCheckoutPhoto` → `lib/jobPhotos.ts` → Storage. Κάθε πάτημα αποθηκεύεται. Το «Πίσω» ανοίγει το βήμα 1 για διόρθωση (`addBottle`, `removeBottle`). Η «Ολοκλήρωση» δεν υποβάλλει.
+4. Βήμα 3, `JobSummaryStep`: σύνολα, διάρκεια από το `checkinAt`, προειδοποίηση από το `locationStats`, σχόλιο.
+5. `submitJob` → `functions/src/jobs.ts` (`onJobSubmitted`), και το ίδιο έργο ξεκινά από το βήμα 1.
 
-Το ίδιο έργο με ανοιχτή εργασία συνεχίζει από εκεί που έμεινε, για τον ίδιο χρήστη. Μετά την υποβολή ξεκινά νέα εργασία.
+Το βήμα προκύπτει από την κατάσταση της εργασίας (`jobStep`): χωρίς εργασία ή ανατεθειμένη → 1, `in_progress` → 2. Το βήμα 3 και η επιστροφή στο 1 είναι κατάσταση της οθόνης, οπότε μετά από reload η εργασία ανοίγει στο 2.
 
 **Διαχείριση χρήστη:** `AccessCodesView` → `AuthContext` (`addCode`, `changeRole`, `resetCode`, `removeCode`) → callables.
 
@@ -435,7 +440,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 
 **Μικρές ασυνέπειες σε σχόλια:**
 - `firestore.rules` γραμμή 11: περιέχει κυριολεκτικό `\n` μέσα στο σχόλιο.
-- `MainContent.tsx`, σχόλιο πριν το `useEffect` του `tabFromUrl`: γράφει ότι ο Εργάτης μένει πάντα στο Απόθεμα, ενώ έχει και καρτέλα Εργασίες.
+- `MainContent.tsx`, σχόλιο πριν το `useEffect` του `open-url`: γράφει ότι ο Εργάτης μένει πάντα στο Απόθεμα, ενώ έχει και καρτέλα Εργασίες.
 - `notify-logic.ts`: το σχόλιο του `isValidEmail` είναι πάνω από το `isMachineItem`.
 
 ---

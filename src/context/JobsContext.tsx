@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -39,11 +40,13 @@ interface JobsContextType {
   /** Νέο έργο με όνομα (όλοι οι ρόλοι). Το id βγαίνει από το όνομα, ώστε να μη γίνεται διπλό. */
   createProject: (name: string) => JobLocation;
   /**
-   * Ένα μπουκάλι στην εργασία του έργου. Χωρίς ανοιχτή εργασία φτιάχνει νέα· σε ανατεθειμένη
-   * την ξεκινά (`checkinAt`). Όλα σε ένα batch.
+   * «Έναρξη εργασίας»: γράφει όλα τα μπουκάλια του check-in και ορίζει το `checkinAt`. Χωρίς
+   * εργασία φτιάχνει νέα· σε ανατεθειμένη την ξεκινά.
    */
-  addBottle: (project: JobLocation, job: Job | undefined, item: StockItem) => void;
-  /** Διόρθωση πριν την υποβολή: βγάζει ένα μπουκάλι. */
+  startJob: (project: JobLocation, job: Job | undefined, picks: Array<{ item: StockItem; count: number }>) => void;
+  /** Διόρθωση σε εργασία που έχει ξεκινήσει: ένα μπουκάλι παραπάνω. */
+  addBottle: (job: Job, item: StockItem) => void;
+  /** Διόρθωση σε εργασία που έχει ξεκινήσει: βγάζει ένα μπουκάλι. */
   removeBottle: (bottle: JobConsumable) => void;
   setRemaining: (bottle: JobConsumable, remainingFraction: number) => void;
   /** Αποθηκεύει τη φωτογραφία στη συσκευή και την ανεβάζει (τώρα ή όταν επανέλθει η σύνδεση). */
@@ -58,6 +61,8 @@ const CHANNEL = 'stocktracer_jobs_sync_v1';
 // Οι παλαιότερες εργασίες μένουν στη βάση· ο Διαχειριστής φορτώνει τις πιο πρόσφατες.
 const ADMIN_JOB_LIMIT = 500;
 const ADMIN_BOTTLE_LIMIT = 3000;
+// Διαφορετικά προϊόντα ανά batch της «Έναρξης» (τα rules επιτρέπουν 20 αναγνώσεις ανά batch).
+const START_BATCH_PRODUCTS = 10;
 
 const remoteDb = isFirebaseConfigured ? db : null;
 
@@ -322,17 +327,20 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return project;
   };
 
-  const addBottle: JobsContextType['addBottle'] = (project, job, item) => {
-    if (!uid || !currentUser || !item.packageSizeMl) return;
-    const bottle = {
-      workerId: uid,
-      locationId: project.id,
-      productId: item.id,
-      productName: item.name,
-      packageSizeSnapshot: item.packageSizeMl,
-      remainingFraction: null,
-      consumedAmount: null,
-    };
+  const bottleFields = (locationId: string, item: StockItem) => ({
+    workerId: uid ?? '',
+    locationId,
+    productId: item.id,
+    productName: item.name,
+    packageSizeSnapshot: item.packageSizeMl ?? 0,
+    remainingFraction: null,
+    consumedAmount: null,
+  });
+
+  const startJob: JobsContextType['startJob'] = (project, job, picks) => {
+    if (!uid || !currentUser) return;
+    const valid = picks.filter((pick) => pick.count > 0 && pick.item.packageSizeMl);
+    if (valid.length === 0) return;
     const newJob = {
       locationId: project.id,
       locationName: project.name,
@@ -347,23 +355,66 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const jobId = job?.id ?? newId('job');
       commitLocal({
         jobs: job
-          ? localRef.current.jobs.map((j) => (j.id === job.id ? { ...j, status: 'in_progress' as const, checkinAt: j.checkinAt ?? now } : j))
+          ? localRef.current.jobs.map((j) => (j.id === job.id ? { ...j, status: 'in_progress' as const, checkinAt: now } : j))
           : [{ ...newJob, id: jobId, createdAt: now, checkinAt: now }, ...localRef.current.jobs],
-        consumables: [...localRef.current.consumables, { ...bottle, jobId, id: newId('bottle'), createdAt: now }],
+        consumables: [
+          ...localRef.current.consumables,
+          ...valid.flatMap(({ item, count }) =>
+            Array.from({ length: count }, () => ({ ...bottleFields(project.id, item), jobId, id: newId('bottle'), createdAt: now }))
+          ),
+        ],
       });
       return;
     }
 
     const firestore = remoteDb;
-    const batch = writeBatch(firestore);
     const jobRef = job ? doc(firestore, 'jobs', job.id) : doc(collection(firestore, 'jobs'));
-    if (!job) {
-      batch.set(jobRef, { ...newJob, createdAt: serverTimestamp(), checkinAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    } else if (job.status === 'assigned') {
-      batch.update(jobRef, { status: 'in_progress', checkinAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    // Τα rules διαβάζουν κάθε προϊόν, με όριο αναγνώσεων ανά batch: η εργασία μπαίνει στο πρώτο.
+    const commits: Array<Promise<void>> = [];
+    for (let start = 0; start < valid.length; start += START_BATCH_PRODUCTS) {
+      const batch = writeBatch(firestore);
+      if (start === 0 && !job) {
+        batch.set(jobRef, { ...newJob, createdAt: serverTimestamp(), checkinAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      } else if (start === 0) {
+        batch.update(jobRef, { status: 'in_progress', checkinAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      }
+      valid.slice(start, start + START_BATCH_PRODUCTS).forEach(({ item, count }) => {
+        for (let n = 0; n < count; n += 1) {
+          batch.set(doc(collection(firestore, 'jobConsumables')), {
+            ...bottleFields(project.id, item),
+            jobId: jobRef.id,
+            createdAt: serverTimestamp(),
+          });
+        }
+      });
+      commits.push(batch.commit());
     }
-    batch.set(doc(collection(firestore, 'jobConsumables')), { ...bottle, jobId: jobRef.id, createdAt: serverTimestamp() });
-    batch.commit().catch(reportError);
+    const label = 'Η έναρξη της εργασίας';
+    trackSave(Promise.all(commits).then(() => undefined), label, {
+      // Χωρίς toast όταν πέτυχε αμέσως: το βήμα 2 που ανοίγει είναι η επιβεβαίωση.
+      onSaved: (wasDelayed) => {
+        if (wasDelayed) showToast(`Αποθηκεύτηκε: ${label}`);
+      },
+      onError: reportError,
+    });
+  };
+
+  const addBottle: JobsContextType['addBottle'] = (job, item) => {
+    if (!uid || !item.packageSizeMl) return;
+    if (!remoteDb) {
+      commitLocal({
+        consumables: [
+          ...localRef.current.consumables,
+          { ...bottleFields(job.locationId, item), jobId: job.id, id: newId('bottle'), createdAt: Date.now() },
+        ],
+      });
+      return;
+    }
+    addDoc(collection(remoteDb, 'jobConsumables'), {
+      ...bottleFields(job.locationId, item),
+      jobId: job.id,
+      createdAt: serverTimestamp(),
+    }).catch(reportError);
   };
 
   const removeBottle: JobsContextType['removeBottle'] = (bottle) => {
@@ -418,7 +469,8 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       commitLocal({ jobs: localRef.current.jobs.map((j) => (j.id === job.id ? { ...j, checkoutPhotoUrl: 'local' } : j)) });
       return;
     }
-    await updateDoc(doc(remoteDb, 'jobs', job.id), { photoPending: true, updatedAt: serverTimestamp() }).catch(reportError);
+    // Χωρίς await: εκτός σύνδεσης η υπόσχεση δεν ολοκληρώνεται, και η φωτογραφία είναι ήδη στη συσκευή.
+    updateDoc(doc(remoteDb, 'jobs', job.id), { photoPending: true, updatedAt: serverTimestamp() }).catch(reportError);
     void uploadPhoto(job.id, job.workerId);
   };
 
@@ -484,6 +536,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addJob,
         deleteJob,
         createProject,
+        startJob,
         addBottle,
         removeBottle,
         setRemaining,

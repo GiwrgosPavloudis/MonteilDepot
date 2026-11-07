@@ -92,6 +92,74 @@ export const bottleLabels = (bottles: BottleLike[]): Map<string, string | null> 
   return labels;
 };
 
+/** Πόσα μπουκάλια επιστρέφουν στην αποθήκη (έχουν κάτι μέσα). */
+export const returningCount = (bottles: BottleLike[]): number =>
+  bottles.filter((bottle) => bottle.remainingFraction !== null && bottle.remainingFraction > 0).length;
+
+/** Διόρθωση: φεύγει πρώτα μπουκάλι χωρίς τιμή, αλλιώς το τελευταίο. */
+export const bottleToRemove = <T extends BottleLike>(bottles: T[]): T | undefined =>
+  [...bottles].reverse().find((bottle) => bottle.remainingFraction === null) ?? bottles[bottles.length - 1];
+
+/** Έτοιμη για σύνοψη: όλα τα μπουκάλια έχουν τιμή και υπάρχει φωτογραφία (αν απαιτείται). */
+export const isCheckoutReady = (bottles: BottleLike[], hasPhoto: boolean, config = JOB_CONFIG): boolean =>
+  bottles.length > 0 &&
+  bottles.every((bottle) => bottle.remainingFraction !== null) &&
+  (hasPhoto || !config.requireCheckoutPhoto);
+
+/** Τι ζήτησε ο χρήστης πέρα από το βήμα της εργασίας: πίσω στο check-in ή μπροστά στη σύνοψη. */
+export type JobStepOverride = 'checkin' | 'summary' | null;
+
+/**
+ * Το βήμα προκύπτει από την κατάσταση της εργασίας: χωρίς εργασία ή ανατεθειμένη → 1, σε εξέλιξη → 2.
+ * Η σύνοψη (3) ανοίγει μόνο αν το check-out είναι έτοιμο· μετά από reload η εργασία ξαναγίνεται 2.
+ */
+export const jobStep = (status: string | undefined, override: JobStepOverride, checkoutReady: boolean): 1 | 2 | 3 => {
+  if (status !== 'in_progress' || override === 'checkin') return 1;
+  return override === 'summary' && checkoutReady ? 3 : 2;
+};
+
+/** «45 λεπτά», «1 ώρα», «2 ώρες 15 λεπτά»· κάτω από ένα λεπτό «Μόλις τώρα». */
+export const formatDuration = (fromMs: number, toMs: number): string => {
+  const totalMinutes = Math.floor(Math.max(0, toMs - fromMs) / 60000);
+  if (totalMinutes === 0) return 'Μόλις τώρα';
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const parts = [];
+  if (hours > 0) parts.push(`${hours} ${hours === 1 ? 'ώρα' : 'ώρες'}`);
+  if (minutes > 0) parts.push(`${minutes} ${minutes === 1 ? 'λεπτό' : 'λεπτά'}`);
+  return parts.join(' ');
+};
+
+/** Πρόχειρο του check-in: τεμάχια ανά προϊόν, μόνο στη συσκευή, μέχρι την «Έναρξη εργασίας». */
+export type CheckinDraft = Record<string, number>;
+
+/** Όριο τεμαχίων ανά προϊόν: κρατά την «Έναρξη» κάτω από το όριο εγγραφών ενός batch. */
+export const MAX_BOTTLES_PER_PRODUCT = 20;
+
+/** Από το αποθηκευμένο κείμενο: κρατά μόνο θετικούς ακέραιους, ό,τι άλλο αγνοείται. */
+export const parseCheckinDraft = (raw: string): CheckinDraft => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).flatMap(([productId, count]) =>
+        Number.isInteger(count) && (count as number) > 0
+          ? [[productId, Math.min(count as number, MAX_BOTTLES_PER_PRODUCT)]]
+          : []
+      )
+    );
+  } catch {
+    return {};
+  }
+};
+
+/** Ένα τεμάχιο πάνω ή κάτω· στο μηδέν το προϊόν φεύγει από το πρόχειρο. */
+export const changeDraftCount = (draft: CheckinDraft, productId: string, delta: number): CheckinDraft => {
+  const { [productId]: current = 0, ...rest } = draft;
+  const next = Math.min(current + delta, MAX_BOTTLES_PER_PRODUCT);
+  return next > 0 ? { ...rest, [productId]: next } : rest;
+};
+
 /**
  * Ο μέσος όρος αν η κατανάλωση είναι πάνω από το συνηθισμένο, αλλιώς null. `history`: οι
  * καταναλώσεις του ίδιου προϊόντος στην ίδια τοποθεσία, από τις παλαιότερες στις νεότερες —

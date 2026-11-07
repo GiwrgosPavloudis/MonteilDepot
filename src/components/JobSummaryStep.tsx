@@ -1,0 +1,100 @@
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Check, CloudOff } from 'lucide-react';
+
+import { useJobs } from '../context/JobsContext';
+import { anomalyAverage, formatAmount, formatDuration, summarizeBottles } from '../lib/consumption';
+import { noteKey, readStored, writeStored } from '../lib/jobDrafts';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
+import type { Job, JobConsumable } from '../types';
+import { JobStepHeader, JobTotals, StickyAction } from './JobParts';
+
+const DURATION_TICK_MS = 30000;
+
+/** Βήμα 3: σύνολα, προειδοποίηση, σχόλιο και υποβολή. Εδώ κλείνει η εργασία. */
+export const JobSummaryStep: React.FC<{
+  job: Job;
+  bottles: JobConsumable[];
+  onBack: () => void;
+}> = ({ job, bottles, onBack }) => {
+  const { submitJob, locationHistory } = useJobs();
+  const online = useOnlineStatus();
+  const [note, setNote] = useState(() => readStored(noteKey(job.id)));
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), DURATION_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Ο μέσος όρος έρχεται από το `locationStats`, που το διαβάζει κάθε ρόλος· χωρίς αρκετό ιστορικό
+  // το `anomalyAverage` δίνει null και η κάρτα δεν εμφανίζεται.
+  const warnings = summarizeBottles(bottles).flatMap((total) => {
+    const average = anomalyAverage(total.consumed, locationHistory(job.locationId, total.productId, job.id));
+    return average === null ? [] : [{ ...total, average }];
+  });
+
+  const hasPhoto = Boolean(job.checkoutPhotoUrl || job.photoPending);
+
+  return (
+    <>
+      <JobStepHeader
+        indicator="Check-out · Σύνοψη"
+        title="Σύνοψη κατανάλωσης"
+        subtitle={[job.locationName, job.checkinAt ? formatDuration(job.checkinAt, now) : ''].filter(Boolean).join(' · ')}
+        onBack={onBack}
+      />
+
+      <JobTotals bottles={bottles} />
+
+      {warnings.map((warning) => (
+        <div key={warning.productId} role="status" data-anomaly={warning.productName} className="rounded-lg border border-warn/50 bg-warn/10 px-3 py-2.5">
+          <p className="flex items-center gap-1.5 text-[13px] font-medium text-warn">
+            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <span className="min-w-0">{warning.productName}: πάνω από το συνηθισμένο</span>
+          </p>
+          <p className="mt-1 text-[12px] leading-5 text-fg-2">
+            Ο μέσος όρος για αυτόν τον χώρο είναι <span className="num">{formatAmount(warning.average)}</span>. Πρόσθεσε σχόλιο αν υπήρχε λόγος.
+          </p>
+        </div>
+      ))}
+
+      <div>
+        <label className="label" htmlFor="job-note">Σχόλιο (προαιρετικό)</label>
+        <textarea
+          id="job-note"
+          rows={3}
+          maxLength={1000}
+          value={note}
+          onChange={(e) => {
+            setNote(e.target.value);
+            writeStored(noteKey(job.id), e.target.value);
+          }}
+          placeholder="π.χ. πολλά τζάμια στον 2ο όροφο"
+          className="input h-auto resize-none py-2 leading-5"
+        />
+      </div>
+
+      {hasPhoto &&
+        (job.photoPending ? (
+          <p data-photo-status className="flex items-center gap-1.5 text-[12px] text-warn">
+            <CloudOff className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            {online ? 'Η φωτογραφία ανεβαίνει…' : 'Η φωτογραφία θα ανέβει όταν επανέλθει η σύνδεση.'}
+          </p>
+        ) : (
+          <p data-photo-status className="flex items-center gap-1.5 text-[12px] text-ok">
+            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            Φωτογραφία απόδειξης αποθηκεύτηκε
+          </p>
+        ))}
+
+      <StickyAction
+        onClick={() => {
+          submitJob(job, note);
+          writeStored(noteKey(job.id), '');
+        }}
+      >
+        Υποβολή
+      </StickyAction>
+    </>
+  );
+};

@@ -5,12 +5,20 @@ import { describe, it } from 'node:test';
 import {
   anomalyAverage,
   bottleLabels,
+  bottleToRemove,
+  changeDraftCount,
   consumedAmount,
   formatAmount,
+  formatDuration,
   historyFromJobs,
+  isCheckoutReady,
   isValidFraction,
   JOB_CONFIG,
+  jobStep,
+  MAX_BOTTLES_PER_PRODUCT,
   packageLabel,
+  parseCheckinDraft,
+  returningCount,
   summarizeBottles,
 } from '../src/lib/consumption.ts';
 import {
@@ -155,5 +163,71 @@ describe('ιστορικό τοποθεσίας', () => {
     ];
     assert.deepEqual(historyFromJobs(jobs, bottles, 'L', 'Α'), [200, 150]);
     assert.deepEqual(historyFromJobs(jobs, bottles, 'L', 'Α', 'j1'), [200]);
+  });
+});
+
+describe('ροή τριών βημάτων', () => {
+  it('το βήμα προκύπτει από την κατάσταση της εργασίας', () => {
+    assert.equal(jobStep(undefined, null, false), 1);
+    assert.equal(jobStep('assigned', null, false), 1);
+    assert.equal(jobStep('in_progress', null, false), 2);
+    assert.equal(jobStep('submitted', 'summary', true), 1);
+  });
+
+  it('πίσω στο check-in και μπροστά στη σύνοψη, μόνο αν το check-out είναι έτοιμο', () => {
+    assert.equal(jobStep('in_progress', 'checkin', true), 1);
+    assert.equal(jobStep('in_progress', 'summary', true), 3);
+    assert.equal(jobStep('in_progress', 'summary', false), 2);
+    assert.equal(jobStep('assigned', 'checkin', false), 1);
+  });
+
+  it('έτοιμο check-out: όλα με τιμή, φωτογραφία αν απαιτείται, τουλάχιστον ένα μπουκάλι', () => {
+    const done = [bottle('a', 'p', 1000, 0.5), bottle('b', 'p', 1000, 0)];
+    assert.equal(isCheckoutReady(done, true), true);
+    assert.equal(isCheckoutReady(done, false), false);
+    assert.equal(isCheckoutReady(done, false, { ...JOB_CONFIG, requireCheckoutPhoto: false }), true);
+    assert.equal(isCheckoutReady([...done, bottle('c', 'p', 1000, null)], true), false);
+    assert.equal(isCheckoutReady([], true), false);
+  });
+
+  it('επιστρέφουν μόνο όσα έχουν κάτι μέσα και έχουν τιμή', () => {
+    assert.equal(
+      returningCount([bottle('a', 'p', 1000, 1), bottle('b', 'p', 1000, 0.25), bottle('c', 'p', 1000, 0), bottle('d', 'p', 1000, null)]),
+      2
+    );
+  });
+
+  it('στη διόρθωση φεύγει πρώτα μπουκάλι χωρίς τιμή, αλλιώς το τελευταίο', () => {
+    const first = bottle('a', 'p', 1000, 0.5);
+    const empty = bottle('b', 'p', 1000, null);
+    const last = bottle('c', 'p', 1000, 0);
+    assert.equal(bottleToRemove([first, empty, last]), empty);
+    assert.equal(bottleToRemove([first, last]), last);
+    assert.equal(bottleToRemove([]), undefined);
+  });
+
+  it('διάρκεια σε λεπτά και ώρες, στα ελληνικά', () => {
+    const minute = 60000;
+    assert.equal(formatDuration(0, 30000), 'Μόλις τώρα');
+    assert.equal(formatDuration(0, minute), '1 λεπτό');
+    assert.equal(formatDuration(0, 45 * minute), '45 λεπτά');
+    assert.equal(formatDuration(0, 60 * minute), '1 ώρα');
+    assert.equal(formatDuration(0, 135 * minute), '2 ώρες 15 λεπτά');
+    assert.equal(formatDuration(minute, 0), 'Μόλις τώρα');
+  });
+
+  it('το πρόχειρο κρατά μόνο θετικούς ακέραιους, μέχρι το όριο', () => {
+    assert.deepEqual(parseCheckinDraft('{"a":2,"b":0,"c":-1,"d":1.5,"e":"3"}'), { a: 2 });
+    assert.deepEqual(parseCheckinDraft('{"a":999}'), { a: MAX_BOTTLES_PER_PRODUCT });
+    assert.deepEqual(parseCheckinDraft(''), {});
+    assert.deepEqual(parseCheckinDraft('όχι json'), {});
+    assert.deepEqual(parseCheckinDraft('[1,2]'), {});
+  });
+
+  it('το πρόχειρο αλλάζει κατά ένα και το μηδέν βγάζει το προϊόν', () => {
+    assert.deepEqual(changeDraftCount({}, 'a', 1), { a: 1 });
+    assert.deepEqual(changeDraftCount({ a: 1, b: 2 }, 'b', 1), { a: 1, b: 3 });
+    assert.deepEqual(changeDraftCount({ a: 1, b: 2 }, 'a', -1), { b: 2 });
+    assert.deepEqual(changeDraftCount({ a: MAX_BOTTLES_PER_PRODUCT }, 'a', 1), { a: MAX_BOTTLES_PER_PRODUCT });
   });
 });
