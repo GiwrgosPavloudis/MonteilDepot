@@ -282,8 +282,20 @@ service cloud.firestore {
           && (isJobCheckin() || isJobPhotoUpdate() || isJobSubmit()));
     }
 
-    // Ένα έγγραφο ανά μπουκάλι, με το μέγεθος συσκευασίας του είδους εκείνη τη στιγμή. Μέχρι την
-    // υποβολή ο εργάτης προσθέτει μπουκάλια, αλλάζει το υπόλοιπο και διορθώνει αφαιρώντας.
+    // Είδος με συσκευασία: ακριβώς αυτή. Είδος χωρίς συσκευασία: ό,τι διάλεξε ο εργάτης, 50–20000 ml
+    // (ίδια όρια στο `isValidPackageSize` του client). Όχι σε μηχανήματα.
+    function isValidBottleSize(data) {
+      let item = get(/databases/$(database)/documents/items/$(data.productId)).data;
+      let known = item.get('packageSizeMl', 0);
+      let hasKnown = known is number && known > 0;
+      let size = data.packageSizeSnapshot;
+      return !isMachine(item)
+        && ((hasKnown && size == known)
+          || (!hasKnown && size is int && size >= 50 && size <= 20000));
+    }
+
+    // Ένα έγγραφο ανά μπουκάλι, με το μέγεθος συσκευασίας εκείνη τη στιγμή. Μέχρι την υποβολή ο
+    // εργάτης προσθέτει μπουκάλια, αλλάζει το υπόλοιπο και διορθώνει αφαιρώντας.
     match /jobConsumables/{bottleId} {
       allow read: if isAdmin() || (isMember() && resource.data.workerId == request.auth.uid);
       allow create: if isMember()
@@ -294,7 +306,7 @@ service cloud.firestore {
         && getAfter(jobPath(request.resource.data.jobId)).data.workerId == request.auth.uid
         && getAfter(jobPath(request.resource.data.jobId)).data.locationId == request.resource.data.locationId
         && getAfter(jobPath(request.resource.data.jobId)).data.status == 'in_progress'
-        && request.resource.data.packageSizeSnapshot == get(/databases/$(database)/documents/items/$(request.resource.data.productId)).data.packageSizeMl;
+        && isValidBottleSize(request.resource.data);
       allow update: if isMember()
         && resource.data.workerId == request.auth.uid
         && get(jobPath(resource.data.jobId)).data.status == 'in_progress'

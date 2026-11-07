@@ -18,7 +18,7 @@ import type { DocumentData, DocumentSnapshot } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 
 import { db, isFirebaseConfigured, storage } from '../lib/firebase';
-import { anomalyAverage, consumedAmount, historyFromJobs, summarizeBottles } from '../lib/consumption';
+import { anomalyAverage, consumedAmount, historyFromJobs, rejectedBottlesMessage, summarizeBottles } from '../lib/consumption';
 import { compressPhoto, deleteLocalPhoto, loadLocalPhoto, savePhotoLocally } from '../lib/jobPhotos';
 import { normalizeSearch } from '../lib/search';
 import type { AccessCode, Job, JobAnomaly, JobConsumable, JobLocation, StockItem } from '../types';
@@ -43,9 +43,9 @@ interface JobsContextType {
    * «Έναρξη εργασίας»: γράφει όλα τα μπουκάλια του check-in και ορίζει το `checkinAt`. Χωρίς
    * εργασία φτιάχνει νέα· σε ανατεθειμένη την ξεκινά.
    */
-  startJob: (project: JobLocation, job: Job | undefined, picks: Array<{ item: StockItem; count: number }>) => void;
-  /** Διόρθωση σε εργασία που έχει ξεκινήσει: ένα μπουκάλι παραπάνω. */
-  addBottle: (job: Job, item: StockItem) => void;
+  startJob: (project: JobLocation, job: Job | undefined, picks: Array<{ item: StockItem; count: number; size?: number }>) => void;
+  /** Διόρθωση σε εργασία που έχει ξεκινήσει: ένα μπουκάλι παραπάνω (`size` για είδος χωρίς συσκευασία). */
+  addBottle: (job: Job, item: StockItem, size: number) => void;
   /** Διόρθωση σε εργασία που έχει ξεκινήσει: βγάζει ένα μπουκάλι. */
   removeBottle: (bottle: JobConsumable) => void;
   setRemaining: (bottle: JobConsumable, remainingFraction: number) => void;
@@ -63,6 +63,7 @@ const ADMIN_JOB_LIMIT = 500;
 const ADMIN_BOTTLE_LIMIT = 3000;
 // Διαφορετικά προϊόντα ανά batch της «Έναρξης» (τα rules επιτρέπουν 20 αναγνώσεις ανά batch).
 const START_BATCH_PRODUCTS = 10;
+const REJECTED_TOAST_MS = 8000;
 
 const remoteDb = isFirebaseConfigured ? db : null;
 
@@ -141,6 +142,7 @@ const toBottle = (snap: DocumentSnapshot<DocumentData>): JobConsumable => {
     remainingFraction: typeof d.remainingFraction === 'number' ? d.remainingFraction : null,
     consumedAmount: typeof d.consumedAmount === 'number' ? d.consumedAmount : null,
     createdAt: millis(d.createdAt) ?? 0,
+    pending: snap.metadata.hasPendingWrites,
   };
 };
 
@@ -163,6 +165,8 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [remoteBottles, setRemoteBottles] = useState<JobConsumable[]>([]);
   const [stats, setStats] = useState<Record<string, Record<string, number[]>>>({});
   const [loading, setLoading] = useState(Boolean(remoteDb));
+  // Μπουκάλια που έβγαλε ο ίδιος ο χρήστης: η εξαφάνισή τους δεν είναι απόρριψη από τον server.
+  const removedBottles = useRef<Set<string>>(new Set());
 
   const commitLocal = useCallback((patch: Partial<LocalData>) => {
     const next = { ...localRef.current, ...patch };
@@ -200,6 +204,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     const onError = (err: unknown) => console.warn('Jobs sync failed:', err);
+    const unconfirmedBottles = new Map<string, string>();
     const jobsRef = collection(firestore, 'jobs');
     const bottlesRef = collection(firestore, 'jobConsumables');
     const unsubs = [
@@ -224,12 +229,32 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ),
       onSnapshot(
         isAdmin ? query(bottlesRef, orderBy('createdAt', 'desc'), limit(ADMIN_BOTTLE_LIMIT)) : query(bottlesRef, where('workerId', '==', uid)),
-        (snap) => setRemoteBottles(snap.docs.map(toBottle)),
+        { includeMetadataChanges: true },
+        (snap) => {
+          // Μπουκάλι που δεν είχε επιβεβαιωθεί και χάθηκε χωρίς να το βγάλει ο χρήστης: το απέρριψε ο
+          // server. Πιάνεται εδώ και όχι στο promise της εγγραφής, γιατί μετά από επανεκκίνηση
+          // χωρίς σύνδεση το promise δεν υπάρχει πια.
+          const rejected: string[] = [];
+          snap.docChanges({ includeMetadataChanges: true }).forEach(({ type, doc: bottle }) => {
+            if (type === 'removed') {
+              const name = unconfirmedBottles.get(bottle.id);
+              if (name !== undefined && !removedBottles.current.delete(bottle.id)) rejected.push(name);
+              unconfirmedBottles.delete(bottle.id);
+            } else if (bottle.metadata.hasPendingWrites) {
+              unconfirmedBottles.set(bottle.id, String(bottle.get('productName') ?? ''));
+            } else {
+              unconfirmedBottles.delete(bottle.id);
+            }
+          });
+          setRemoteBottles(snap.docs.map(toBottle));
+          if (rejected.length > 0) showToast(rejectedBottlesMessage(rejected), { tone: 'error', durationMs: REJECTED_TOAST_MS });
+        },
         onError
       ),
     ];
     return () => unsubs.forEach((unsub) => unsub());
-  }, [uid, isAdmin]);
+    // showToast: δεν χρειάζεται νέος listener όταν αλλάζει.
+  }, [uid, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const jobs = useMemo(() => [...(remoteDb ? remoteJobs : local.jobs)].sort(byNewest), [remoteJobs, local.jobs]);
   const consumables = remoteDb ? remoteBottles : local.consumables;
@@ -247,6 +272,12 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const reportError = (err: unknown) => {
     console.warn('Jobs write failed:', err);
     showToast('Η αποθήκευση απέτυχε. Ελέγξτε τη σύνδεση.', { tone: 'error' });
+  };
+
+  // Απόρριψη νέου μπουκαλιού από τα rules: το μήνυμα το δείχνει ο listener, που ξέρει ποιο χάθηκε.
+  const reportBottleError = (err: unknown) => {
+    if ((err as { code?: string })?.code === 'permission-denied') console.warn('Bottle rejected:', err);
+    else reportError(err);
   };
 
   // ── Διαχειριστής ──
@@ -327,19 +358,22 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return project;
   };
 
-  const bottleFields = (locationId: string, item: StockItem) => ({
+  // Η συσκευασία του είδους υπερισχύει πάντα του μεγέθους που διάλεξε ο εργάτης (το ελέγχουν τα rules).
+  const bottleSize = (item: StockItem, chosen?: number) => item.packageSizeMl || chosen || 0;
+
+  const bottleFields = (locationId: string, item: StockItem, size: number) => ({
     workerId: uid ?? '',
     locationId,
     productId: item.id,
     productName: item.name,
-    packageSizeSnapshot: item.packageSizeMl ?? 0,
+    packageSizeSnapshot: size,
     remainingFraction: null,
     consumedAmount: null,
   });
 
   const startJob: JobsContextType['startJob'] = (project, job, picks) => {
     if (!uid || !currentUser) return;
-    const valid = picks.filter((pick) => pick.count > 0 && pick.item.packageSizeMl);
+    const valid = picks.filter((pick) => pick.count > 0 && bottleSize(pick.item, pick.size) > 0);
     if (valid.length === 0) return;
     const newJob = {
       locationId: project.id,
@@ -359,8 +393,13 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : [{ ...newJob, id: jobId, createdAt: now, checkinAt: now }, ...localRef.current.jobs],
         consumables: [
           ...localRef.current.consumables,
-          ...valid.flatMap(({ item, count }) =>
-            Array.from({ length: count }, () => ({ ...bottleFields(project.id, item), jobId, id: newId('bottle'), createdAt: now }))
+          ...valid.flatMap(({ item, count, size }) =>
+            Array.from({ length: count }, () => ({
+              ...bottleFields(project.id, item, bottleSize(item, size)),
+              jobId,
+              id: newId('bottle'),
+              createdAt: now,
+            }))
           ),
         ],
       });
@@ -378,10 +417,10 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else if (start === 0) {
         batch.update(jobRef, { status: 'in_progress', checkinAt: serverTimestamp(), updatedAt: serverTimestamp() });
       }
-      valid.slice(start, start + START_BATCH_PRODUCTS).forEach(({ item, count }) => {
+      valid.slice(start, start + START_BATCH_PRODUCTS).forEach(({ item, count, size }) => {
         for (let n = 0; n < count; n += 1) {
           batch.set(doc(collection(firestore, 'jobConsumables')), {
-            ...bottleFields(project.id, item),
+            ...bottleFields(project.id, item, bottleSize(item, size)),
             jobId: jobRef.id,
             createdAt: serverTimestamp(),
           });
@@ -395,26 +434,27 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       onSaved: (wasDelayed) => {
         if (wasDelayed) showToast(`Αποθηκεύτηκε: ${label}`);
       },
-      onError: reportError,
+      onError: reportBottleError,
     });
   };
 
-  const addBottle: JobsContextType['addBottle'] = (job, item) => {
-    if (!uid || !item.packageSizeMl) return;
+  const addBottle: JobsContextType['addBottle'] = (job, item, size) => {
+    const packageSize = bottleSize(item, size);
+    if (!uid || packageSize <= 0) return;
     if (!remoteDb) {
       commitLocal({
         consumables: [
           ...localRef.current.consumables,
-          { ...bottleFields(job.locationId, item), jobId: job.id, id: newId('bottle'), createdAt: Date.now() },
+          { ...bottleFields(job.locationId, item, packageSize), jobId: job.id, id: newId('bottle'), createdAt: Date.now() },
         ],
       });
       return;
     }
     addDoc(collection(remoteDb, 'jobConsumables'), {
-      ...bottleFields(job.locationId, item),
+      ...bottleFields(job.locationId, item, packageSize),
       jobId: job.id,
       createdAt: serverTimestamp(),
-    }).catch(reportError);
+    }).catch(reportBottleError);
   };
 
   const removeBottle: JobsContextType['removeBottle'] = (bottle) => {
@@ -422,6 +462,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       commitLocal({ consumables: localRef.current.consumables.filter((b) => b.id !== bottle.id) });
       return;
     }
+    removedBottles.current.add(bottle.id);
     deleteDoc(doc(remoteDb, 'jobConsumables', bottle.id)).catch(reportError);
   };
 

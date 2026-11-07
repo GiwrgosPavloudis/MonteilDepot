@@ -4,7 +4,8 @@ import clsx from 'clsx';
 
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
-import { consumedAmount, formatAmount, summarizeBottles } from '../lib/consumption';
+import { useStock } from '../context/StockContext';
+import { consumedAmount, formatAmount, summarizeBottles, workerSizeSuggestions } from '../lib/consumption';
 import { formatReportTime } from '../lib/stockStatus';
 import type { Job, JobConsumable } from '../types';
 import { AnomalyCard, JobTotals } from './JobParts';
@@ -222,6 +223,7 @@ const LocationsSection: React.FC = () => {
 /** Αναφορά: κατανάλωση ανά προϊόν, έργο, εργάτη, και οι εργασίες με ένδειξη. */
 const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }) => {
   const { jobs, consumables, locations } = useJobs();
+  const { items, updateItem } = useStock();
   const [locationId, setLocationId] = useState('all');
   const [workerId, setWorkerId] = useState('all');
   const [productId, setProductId] = useState('all');
@@ -251,6 +253,8 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
     return Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
   };
 
+  const workerSizes = workerSizeSuggestions(allBottles, items);
+
   const groups = [
     { title: 'Ανά προϊόν', rows: groupBy((b) => b.productName) },
     { title: 'Ανά έργο', rows: groupBy((b) => submitted.get(b.jobId)?.locationName ?? '—') },
@@ -279,6 +283,33 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
           ))}
         </select>
       </div>
+
+      {workerSizes.length > 0 && (
+        <section data-worker-sizes className="panel overflow-hidden">
+          <div className="flex h-9 items-center border-b border-line px-3 text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3">
+            Μεγέθη από εργάτες
+          </div>
+          <div className="divide-y divide-line">
+            {workerSizes.map(({ productId, productName, sizes }) => (
+              <div key={productId} data-worker-size={productName} className="space-y-2 px-3 py-2.5">
+                <div className="truncate text-[13px] font-medium text-fg">{productName}</div>
+                <div className="flex flex-wrap gap-2">
+                  {sizes.map(({ size, bottles: count }) => (
+                    <button
+                      key={size}
+                      type="button"
+                      onClick={() => void updateItem(productId, { packageSizeMl: size, usageActive: true })}
+                      className="btn btn-outline h-11 px-3"
+                    >
+                      Ορισμός {formatAmount(size)} · <span className="num">{count}</span> {count === 1 ? 'μπουκάλι' : 'μπουκάλια'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {bottles.length === 0 ? (
         <section className="panel px-4 py-14 text-center text-[12px] text-fg-3">Δεν υπάρχει κατανάλωση ακόμη.</section>

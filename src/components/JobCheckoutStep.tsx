@@ -109,6 +109,7 @@ export const JobCheckoutStep: React.FC<{
                 Κατανάλωση: {formatAmount(consumedAmount(bottle.packageSizeSnapshot, value))}
               </p>
             )}
+            {bottle.pending && !online && <p className="text-[11.5px] text-warn">Δεν έχει αποθηκευτεί ακόμη</p>}
           </div>
         );
       })}

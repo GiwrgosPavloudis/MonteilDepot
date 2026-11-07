@@ -184,6 +184,8 @@ export interface JobConsumable {
   /** ml: packageSizeSnapshot × (1 − remainingFraction). */
   consumedAmount: number | null;
   createdAt: number;
+  /** Μόνο στο UI: δεν το έχει επιβεβαιώσει ακόμη ο server (Firestore `hasPendingWrites`). */
+  pending?: boolean;
 }
 
 /**

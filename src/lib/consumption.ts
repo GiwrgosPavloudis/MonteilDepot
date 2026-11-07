@@ -130,34 +130,126 @@ export const formatDuration = (fromMs: number, toMs: number): string => {
   return parts.join(' ');
 };
 
-/** Πρόχειρο του check-in: τεμάχια ανά προϊόν, μόνο στη συσκευή, μέχρι την «Έναρξη εργασίας». */
-export type CheckinDraft = Record<string, number>;
+/** Όρια μεγέθους που διαλέγει ο εργάτης, σε ml (ίδια στο `isValidBottleSize` των firestore.rules). */
+export const PACKAGE_SIZE_MIN = 50;
+export const PACKAGE_SIZE_MAX = 20000;
+export const PACKAGE_SIZE_CHIPS = [500, 750, 1000, 4000] as const;
+
+export const isValidPackageSize = (size: unknown): size is number =>
+  Number.isInteger(size) && (size as number) >= PACKAGE_SIZE_MIN && (size as number) <= PACKAGE_SIZE_MAX;
+
+/** Το «Άλλο»: ακέραια ml (`Math.round`), ή null αν είναι εκτός ορίων ή δεν είναι αριθμός. */
+export const parsePackageSize = (input: string): number | null => {
+  const text = input.trim().replace(',', '.');
+  if (!text) return null;
+  const size = Math.round(Number(text));
+  return isValidPackageSize(size) ? size : null;
+};
+
+/** Το τελευταίο μέγεθος ανά είδος στη συσκευή: ό,τι δεν είναι έγκυρο αγνοείται. */
+export const parseLastSizes = (raw: string): Record<string, number> => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([, size]) => isValidPackageSize(size))) as Record<string, number>;
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Πρόχειρο του check-in, μόνο στη συσκευή, μέχρι την «Έναρξη εργασίας»: τεμάχια ανά προϊόν και,
+ * για είδος χωρίς συσκευασία, το μέγεθος που διάλεξε ο εργάτης.
+ */
+export interface CheckinDraftEntry {
+  count: number;
+  size?: number;
+}
+export type CheckinDraft = Record<string, CheckinDraftEntry>;
 
 /** Όριο τεμαχίων ανά προϊόν: κρατά την «Έναρξη» κάτω από το όριο εγγραφών ενός batch. */
 export const MAX_BOTTLES_PER_PRODUCT = 20;
 
-/** Από το αποθηκευμένο κείμενο: κρατά μόνο θετικούς ακέραιους, ό,τι άλλο αγνοείται. */
+/** Από το αποθηκευμένο κείμενο: κρατά μόνο θετικούς ακέραιους και έγκυρα μεγέθη. */
 export const parseCheckinDraft = (raw: string): CheckinDraft => {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
     return Object.fromEntries(
-      Object.entries(parsed).flatMap(([productId, count]) =>
-        Number.isInteger(count) && (count as number) > 0
-          ? [[productId, Math.min(count as number, MAX_BOTTLES_PER_PRODUCT)]]
-          : []
-      )
+      Object.entries(parsed).flatMap(([productId, value]) => {
+        const { count, size } = (value ?? {}) as { count?: unknown; size?: unknown };
+        if (!Number.isInteger(count) || (count as number) <= 0) return [];
+        const capped = Math.min(count as number, MAX_BOTTLES_PER_PRODUCT);
+        return [[productId, isValidPackageSize(size) ? { count: capped, size } : { count: capped }]];
+      })
     );
   } catch {
     return {};
   }
 };
 
-/** Ένα τεμάχιο πάνω ή κάτω· στο μηδέν το προϊόν φεύγει από το πρόχειρο. */
-export const changeDraftCount = (draft: CheckinDraft, productId: string, delta: number): CheckinDraft => {
-  const { [productId]: current = 0, ...rest } = draft;
-  const next = Math.min(current + delta, MAX_BOTTLES_PER_PRODUCT);
-  return next > 0 ? { ...rest, [productId]: next } : rest;
+/** Ένα τεμάχιο πάνω ή κάτω· στο μηδέν το προϊόν φεύγει από το πρόχειρο. Το μέγεθος κρατιέται. */
+export const changeDraftCount = (draft: CheckinDraft, productId: string, delta: number, size?: number): CheckinDraft => {
+  const { [productId]: current, ...rest } = draft;
+  const count = Math.min((current?.count ?? 0) + delta, MAX_BOTTLES_PER_PRODUCT);
+  if (count <= 0) return rest;
+  const nextSize = size ?? current?.size;
+  return { ...rest, [productId]: nextSize === undefined ? { count } : { count, size: nextSize } };
+};
+
+/**
+ * Σειρά του check-in: πρώτα όσα χρησιμοποιήθηκαν στο έργο, μετά τα ενεργά για εργασίες (μαζί τα
+ * `suggested`, που φαίνονται και χωρίς αναζήτηση), και μετά τα υπόλοιπα. Αλφαβητικά σε κάθε ομάδα.
+ */
+export const groupCheckinProducts = <T extends { id: string; name: string; usageActive?: boolean }>(
+  products: T[],
+  usedInProject: ReadonlySet<string>
+): { suggested: T[]; others: T[] } => {
+  const byName = (a: T, b: T) => a.name.localeCompare(b.name, 'el');
+  const used = products.filter((p) => usedInProject.has(p.id)).sort(byName);
+  const active = products.filter((p) => !usedInProject.has(p.id) && p.usageActive).sort(byName);
+  const others = products.filter((p) => !usedInProject.has(p.id) && !p.usageActive).sort(byName);
+  return { suggested: [...used, ...active], others };
+};
+
+export interface WorkerSizeSuggestion {
+  productId: string;
+  productName: string;
+  /** Το πιο συχνό πρώτο. */
+  sizes: Array<{ size: number; bottles: number }>;
+}
+
+/** «Μεγέθη από εργάτες»: είδη που εξακολουθούν χωρίς συσκευασία, με τα μεγέθη που δηλώθηκαν. */
+export const workerSizeSuggestions = (
+  bottles: Array<{ productId: string; productName: string; packageSizeSnapshot: number }>,
+  items: Array<{ id: string; kind?: string; packageSizeMl?: number }>
+): WorkerSizeSuggestion[] => {
+  const unsized = new Set(items.filter((item) => item.kind === 'consumable' && !item.packageSizeMl).map((item) => item.id));
+  const byProduct = new Map<string, { productName: string; sizes: Map<number, number> }>();
+  bottles
+    .filter((bottle) => unsized.has(bottle.productId))
+    .forEach((bottle) => {
+      const entry = byProduct.get(bottle.productId) ?? { productName: bottle.productName, sizes: new Map<number, number>() };
+      entry.sizes.set(bottle.packageSizeSnapshot, (entry.sizes.get(bottle.packageSizeSnapshot) ?? 0) + 1);
+      byProduct.set(bottle.productId, entry);
+    });
+  return Array.from(byProduct.entries())
+    .map(([productId, { productName, sizes }]) => ({
+      productId,
+      productName,
+      sizes: Array.from(sizes.entries())
+        .map(([size, count]) => ({ size, bottles: count }))
+        .sort((a, b) => b.bottles - a.bottles || a.size - b.size),
+    }))
+    .sort((a, b) => a.productName.localeCompare(b.productName, 'el'));
+};
+
+/** Μήνυμα όταν ο server απέρριψε μπουκάλια που φαίνονταν στη συσκευή. */
+export const rejectedBottlesMessage = (names: string[]): string => {
+  const unique = Array.from(new Set(names));
+  return names.length === 1
+    ? `Το «${names[0]}» δεν αποθηκεύτηκε. Πρόσθεσέ το ξανά.`
+    : `${names.length} μπουκάλια δεν αποθηκεύτηκαν (${unique.join(', ')}). Πρόσθεσέ τα ξανά.`;
 };
 
 /**

@@ -523,7 +523,7 @@ export const MainContent: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 'jobs' && <JobsView />}
+        {activeTab === 'jobs' && <JobsView onNewItem={isAdmin ? handleOpenAddItem : undefined} />}
 
         {/* Για Εργάτη το activeTab είναι μόνο 'stock' ή 'jobs'· ο διπλός έλεγχος είναι για ασφάλεια. */}
         {isAdmin && activeTab === 'jobsAdmin' && <JobsAdminView key="jobs" section="jobs" />}

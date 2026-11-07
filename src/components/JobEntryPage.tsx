@@ -132,7 +132,7 @@ const ProjectField: React.FC<{
  * `view` κρατά μόνο τη μετάβαση του χρήστη (πίσω για διόρθωση, μπροστά στη σύνοψη), και χάνεται σε
  * reload. Μετά την υποβολή η εργασία κλείνει και το ίδιο έργο ξαναρχίζει από το βήμα 1.
  */
-export const JobEntryPage: React.FC = () => {
+export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }) => {
   const { currentUser } = useAuth();
   const { locations, jobs, consumables, loading } = useJobs();
   const uid = currentUser?.id ?? '';
@@ -213,7 +213,7 @@ export const JobEntryPage: React.FC = () => {
       {project ? (
         <>
           {step === 1 && (
-            <JobCheckinStep key={project.id} project={project} job={job} bottles={bottles} onContinue={() => setView(null)} />
+            <JobCheckinStep key={project.id} project={project} job={job} bottles={bottles} onContinue={() => setView(null)} onNewItem={onNewItem} />
           )}
           {step === 2 && job && (
             <JobCheckoutStep

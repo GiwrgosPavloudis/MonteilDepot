@@ -53,7 +53,7 @@ StockTracer/
 │  │  ├─ StockCard, SearchAndCategoryChips, HorizontalScroller, CompactStatsStrip, LowStockStrip
 │  │  ├─ ItemDetailSheet, ItemModal, ImportModal   # καρτέλα είδους, φόρμα είδους, εισαγωγή αρχείου
 │  │  ├─ OrderListView, FaultsView, MovementsLogView, AccessCodesView, NotificationSettingsView
-│  │  ├─ JobsView, JobEntryPage, JobCheckinStep, JobCheckoutStep, JobSummaryStep, JobParts, JobPhoto   # καταχώρηση εργασίας
+│  │  ├─ JobsView, JobEntryPage, JobCheckinStep, JobSizeSheet, JobCheckoutStep, JobSummaryStep, JobParts, JobPhoto   # καταχώρηση εργασίας
 │  │  ├─ JobsAdminView           # διαχείριση εργασιών, έργων, κατανάλωσης (από το μενού χρήστη)
 │  │  ├─ ToastContainer, InstallBanner
 │  │  └─ NumpadModal             # δεν χρησιμοποιείται (ενότητα 13)
@@ -110,7 +110,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | `statusBy`, `statusAt`, `statusReportId` | string, Timestamp, string | Τρέχουσα αναφορά· `statusReportId` → `movements` |
 | `orderedBy`, `orderedAt` | string, Timestamp | Εκκρεμής παραγγελία |
 | `faultDescription`, `faultBy`, `faultAt`, `faultReportId` | string, string, Timestamp, string | Ανοιχτή βλάβη μηχανήματος |
-| `packageSizeMl`, `usageActive` | number, boolean | Εμφάνιση στην καταχώρηση εργασιών |
+| `packageSizeMl`, `usageActive` | number, boolean | Προαιρετικά. Με συσκευασία: ένα πάτημα στην καταχώρηση. Ενεργό: φαίνεται χωρίς αναζήτηση |
 | `updatedAt`, `updatedBy` | Timestamp, string | |
 
 Το `pending` του τύπου `StockItem` υπάρχει μόνο στο UI (Firestore `hasPendingWrites`).
@@ -135,7 +135,8 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 
 ### `jobConsumables/{id}` — ένα έγγραφο ανά μπουκάλι
 `jobId` → `jobs`, `workerId`, `locationId`, `productId` → `items`, `productName`,
-`packageSizeSnapshot` (ml), `remainingFraction: 1 | 0.75 | 0.5 | 0.25 | 0 | null`,
+`packageSizeSnapshot` (ml: του είδους, ή ακέραιο 50–20000 από τον εργάτη αν το είδος δεν έχει
+συσκευασία), `remainingFraction: 1 | 0.75 | 0.5 | 0.25 | 0 | null`,
 `consumedAmount: number | null` (ml), `createdAt`, `updatedAt?`.
 
 ### `locationStats/{locationId}` — μόνο server
@@ -162,7 +163,8 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 ### Στη συσκευή
 - **Κοινά:** `stocktracer_last_name`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
   `stocktracer_job_draft_v2_<jobId>` (σχόλιο), `stocktracer_job_project_v1_<uid>` (ανοιχτό έργο),
-  `stocktracer_job_checkin_v1_<uid>_<projectId>` (πρόχειρο check-in, μέχρι την «Έναρξη εργασίας»).
+  `stocktracer_job_checkin_v2_<uid>_<projectId>` (πρόχειρο check-in, μέχρι την «Έναρξη εργασίας»),
+  `stocktracer_job_sizes_v1` (τελευταίο μέγεθος ανά είδος χωρίς συσκευασία).
 - **IndexedDB:** `stocktracer_job_photos` (φωτογραφίες που δεν έχουν ανέβει).
 - **Μόνο local mode:** `stocktracer_access_codes_v3`, `stocktracer_session_v2`, `stocktracer_items_v4`,
   `stocktracer_movements_v3`, `stocktracer_favorites_v1_<uid>`, `stocktracer_jobs_v1`.
@@ -221,7 +223,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | Εργασίες (`jobs`) | `JobsView` → `JobEntryPage` | Πεδίο «Έργο» και τρία βήματα: `JobCheckinStep` (τι παίρνω), `JobCheckoutStep` (πόσο έμεινε, φωτογραφία), `JobSummaryStep` (σύνολα, σχόλιο, υποβολή). Ίδια για όλους τους ρόλους | Όλοι |
 | Εργασίες (`jobsAdmin`, από το μενού) | `JobsAdminView` | Ανάθεση, λίστα και λεπτομέρειες εργασιών | Διαχειριστής |
 | Έργα (`projects`, από το μενού) | `JobsAdminView` | Προσθήκη και (απ)ενεργοποίηση έργων | Διαχειριστής |
-| Κατανάλωση (`usage`, από το μενού) | `JobsAdminView` | Αναφορά ανά προϊόν, έργο, εργάτη και εργασίες με ένδειξη | Διαχειριστής |
+| Κατανάλωση (`usage`, από το μενού) | `JobsAdminView` | Αναφορά ανά προϊόν, έργο, εργάτη, εργασίες με ένδειξη, και «Μεγέθη από εργάτες» (ορισμός συσκευασίας στο είδος) | Διαχειριστής |
 | Παραγγελία (`orders`) | `OrderListView` | «Προς παραγγελία», «Αναμένεται παραλαβή», αφαίρεση, αντιγραφή, CSV | Διαχειριστής |
 | Βλάβες (`faults`) | `FaultsView` | Ανοιχτές βλάβες, «Επισκευάστηκε» | Διαχειριστής |
 | Ιστορικό (`movements`) | `MovementsLogView` | Κινήσεις με αναζήτηση και φίλτρα | Διαχειριστής |
@@ -332,12 +334,14 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 
 **Καταχώρηση εργασίας:**
 1. `JobEntryPage`: επιλογή ή δημιουργία έργου (`createProject`). Χωρίς έργο τα βήματα είναι ανενεργά.
-2. Βήμα 1, `JobCheckinStep`: οι επιλογές είναι πρόχειρο στη συσκευή, ανά χρήστη και έργο. Η «Έναρξη εργασίας» καλεί `startJob`, που φτιάχνει εργασία ή ξεκινά την ανατεθειμένη, ορίζει το `checkinAt` και γράφει τα μπουκάλια.
+2. Βήμα 1, `JobCheckinStep`: όλα τα αναλώσιμα (`groupCheckinProducts`), με `JobSizeSheet` για είδος χωρίς συσκευασία. Οι επιλογές είναι πρόχειρο στη συσκευή, ανά χρήστη και έργο. Η «Έναρξη εργασίας» καλεί `startJob`, που φτιάχνει εργασία ή ξεκινά την ανατεθειμένη, ορίζει το `checkinAt` και γράφει τα μπουκάλια.
 3. Βήμα 2, `JobCheckoutStep`: υπόλοιπο ανά μπουκάλι με `setRemaining`, φωτογραφία με `saveCheckoutPhoto` → `lib/jobPhotos.ts` → Storage. Κάθε πάτημα αποθηκεύεται. Το «Πίσω» ανοίγει το βήμα 1 για διόρθωση (`addBottle`, `removeBottle`). Η «Ολοκλήρωση» δεν υποβάλλει.
 4. Βήμα 3, `JobSummaryStep`: σύνολα, διάρκεια από το `checkinAt`, προειδοποίηση από το `locationStats`, σχόλιο.
 5. `submitJob` → `functions/src/jobs.ts` (`onJobSubmitted`), και το ίδιο έργο ξεκινά από το βήμα 1.
 
 Το βήμα προκύπτει από την κατάσταση της εργασίας (`jobStep`): χωρίς εργασία ή ανατεθειμένη → 1, `in_progress` → 2. Το βήμα 3 και η επιστροφή στο 1 είναι κατάσταση της οθόνης, οπότε μετά από reload η εργασία ανοίγει στο 2.
+
+Αν ο server απορρίψει μπουκάλι (π.χ. ο Διαχειριστής όρισε άλλη συσκευασία όσο ο εργάτης ήταν εκτός σύνδεσης), το μπουκάλι χάνεται από την οθόνη και ο listener του `JobsContext` δείχνει toast λάθους, και μετά από επανεκκίνηση. Οι επιλογές δεν επανέρχονται στο πρόχειρο.
 
 **Διαχείριση χρήστη:** `AccessCodesView` → `AuthContext` (`addCode`, `changeRole`, `resetCode`, `removeCode`) → callables.
 

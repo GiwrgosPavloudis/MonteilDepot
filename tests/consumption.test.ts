@@ -1,5 +1,6 @@
 // Υπολογισμός κατανάλωσης και ανωμαλίας. Τρέχει με `npm test` (node --test, χωρίς dependencies).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 import {
@@ -10,16 +11,25 @@ import {
   consumedAmount,
   formatAmount,
   formatDuration,
+  groupCheckinProducts,
   historyFromJobs,
   isCheckoutReady,
   isValidFraction,
+  isValidPackageSize,
   JOB_CONFIG,
   jobStep,
   MAX_BOTTLES_PER_PRODUCT,
+  PACKAGE_SIZE_CHIPS,
+  PACKAGE_SIZE_MAX,
+  PACKAGE_SIZE_MIN,
   packageLabel,
   parseCheckinDraft,
+  parseLastSizes,
+  parsePackageSize,
+  rejectedBottlesMessage,
   returningCount,
   summarizeBottles,
+  workerSizeSuggestions,
 } from '../src/lib/consumption.ts';
 import {
   anomalyAverage as serverAnomalyAverage,
@@ -217,17 +227,107 @@ describe('ροή τριών βημάτων', () => {
   });
 
   it('το πρόχειρο κρατά μόνο θετικούς ακέραιους, μέχρι το όριο', () => {
-    assert.deepEqual(parseCheckinDraft('{"a":2,"b":0,"c":-1,"d":1.5,"e":"3"}'), { a: 2 });
-    assert.deepEqual(parseCheckinDraft('{"a":999}'), { a: MAX_BOTTLES_PER_PRODUCT });
+    assert.deepEqual(
+      parseCheckinDraft('{"a":{"count":2},"b":{"count":0},"c":{"count":-1},"d":{"count":1.5},"e":{"count":"3"},"f":2}'),
+      { a: { count: 2 } }
+    );
+    assert.deepEqual(parseCheckinDraft('{"a":{"count":999}}'), { a: { count: MAX_BOTTLES_PER_PRODUCT } });
+    assert.deepEqual(parseCheckinDraft('{"a":{"count":1,"size":750},"b":{"count":1,"size":10}}'), { a: { count: 1, size: 750 }, b: { count: 1 } });
     assert.deepEqual(parseCheckinDraft(''), {});
     assert.deepEqual(parseCheckinDraft('όχι json'), {});
     assert.deepEqual(parseCheckinDraft('[1,2]'), {});
   });
 
   it('το πρόχειρο αλλάζει κατά ένα και το μηδέν βγάζει το προϊόν', () => {
-    assert.deepEqual(changeDraftCount({}, 'a', 1), { a: 1 });
-    assert.deepEqual(changeDraftCount({ a: 1, b: 2 }, 'b', 1), { a: 1, b: 3 });
-    assert.deepEqual(changeDraftCount({ a: 1, b: 2 }, 'a', -1), { b: 2 });
-    assert.deepEqual(changeDraftCount({ a: MAX_BOTTLES_PER_PRODUCT }, 'a', 1), { a: MAX_BOTTLES_PER_PRODUCT });
+    assert.deepEqual(changeDraftCount({}, 'a', 1), { a: { count: 1 } });
+    assert.deepEqual(changeDraftCount({ a: { count: 1 }, b: { count: 2 } }, 'b', 1), { a: { count: 1 }, b: { count: 3 } });
+    assert.deepEqual(changeDraftCount({ a: { count: 1 }, b: { count: 2 } }, 'a', -1), { b: { count: 2 } });
+    assert.deepEqual(changeDraftCount({ a: { count: MAX_BOTTLES_PER_PRODUCT } }, 'a', 1), { a: { count: MAX_BOTTLES_PER_PRODUCT } });
+  });
+
+  it('το μέγεθος μπαίνει με την πρώτη προσθήκη και κρατιέται στις επόμενες', () => {
+    const first = changeDraftCount({}, 'a', 1, 750);
+    assert.deepEqual(first, { a: { count: 1, size: 750 } });
+    assert.deepEqual(changeDraftCount(first, 'a', 1), { a: { count: 2, size: 750 } });
+    assert.deepEqual(changeDraftCount({ a: { count: 2, size: 750 } }, 'a', -1), { a: { count: 1, size: 750 } });
+  });
+});
+
+describe('μέγεθος συσκευασίας από τον εργάτη', () => {
+  it('δέχεται μόνο ακέραια ml μέσα στα όρια', () => {
+    for (const size of [50, 500, 750, 1000, 4000, 20000]) assert.equal(isValidPackageSize(size), true, String(size));
+    for (const size of [49, 20001, 750.5, 0, -500, NaN, '750', null, undefined]) assert.equal(isValidPackageSize(size), false, String(size));
+  });
+
+  it('τα chips είναι σε ml και όλα έγκυρα', () => {
+    assert.deepEqual([...PACKAGE_SIZE_CHIPS], [500, 750, 1000, 4000]);
+    assert.equal(PACKAGE_SIZE_CHIPS.every(isValidPackageSize), true);
+  });
+
+  it('το «Άλλο» στρογγυλεύει σε ακέραιο και απορρίπτει ό,τι είναι εκτός ορίων', () => {
+    assert.equal(parsePackageSize('750'), 750);
+    assert.equal(parsePackageSize('750.5'), 751);
+    assert.equal(parsePackageSize('750,4'), 750);
+    assert.equal(parsePackageSize(' 1000 '), 1000);
+    assert.equal(parsePackageSize('49'), null);
+    assert.equal(parsePackageSize('20001'), null);
+    assert.equal(parsePackageSize('abc'), null);
+    assert.equal(parsePackageSize(''), null);
+  });
+
+  it('τα όρια είναι ίδια με των firestore.rules', () => {
+    const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+    assert.match(rules, new RegExp(`size is int && size >= ${PACKAGE_SIZE_MIN} && size <= ${PACKAGE_SIZE_MAX}`));
+  });
+
+  it('το τελευταίο μέγεθος κρατά μόνο έγκυρες τιμές', () => {
+    assert.deepEqual(parseLastSizes('{"a":750,"b":10,"c":"500"}'), { a: 750 });
+    assert.deepEqual(parseLastSizes('όχι json'), {});
+  });
+
+  it('η ανωμαλία μετρά ml ανά προϊόν, όποιο κι αν είναι το μέγεθος', () => {
+    const [total] = summarizeBottles([bottle('a', 'p', 750, 0), bottle('b', 'p', 4000, 0.75)]);
+    assert.equal(total.consumed, 1750);
+    assert.equal(anomalyAverage(total.consumed, [400, 400, 400]), 400);
+    assert.equal(anomalyAverage(500, [400, 400, 400]), null);
+  });
+});
+
+describe('σειρά προϊόντων στο check-in', () => {
+  const product = (id: string, name: string, usageActive = false) => ({ id, name, usageActive });
+  const names = (list: Array<{ name: string }>) => list.map((p) => p.name);
+
+  it('πρώτα του έργου, μετά τα ενεργά, μετά τα υπόλοιπα, αλφαβητικά σε κάθε ομάδα', () => {
+    const { suggested, others } = groupCheckinProducts(
+      [product('1', 'Ωμέγα'), product('2', 'Βήτα', true), product('3', 'Άλφα'), product('4', 'Γάμμα', true), product('5', 'Ζήτα'), product('6', 'Δέλτα')],
+      new Set(['5', '1'])
+    );
+    assert.deepEqual(names(suggested), ['Ζήτα', 'Ωμέγα', 'Βήτα', 'Γάμμα']);
+    assert.deepEqual(names(others), ['Άλφα', 'Δέλτα']);
+  });
+
+  it('είδος του έργου που είναι και ενεργό μετρά μία φορά, στην πρώτη ομάδα', () => {
+    const { suggested, others } = groupCheckinProducts([product('1', 'Β', true), product('2', 'Α', true)], new Set(['1']));
+    assert.deepEqual(names(suggested), ['Β', 'Α']);
+    assert.deepEqual(others, []);
+  });
+});
+
+describe('μεγέθη από εργάτες', () => {
+  const b = (productId: string, size: number) => ({ productId, productName: productId, packageSizeSnapshot: size });
+
+  it('μόνο είδη χωρίς συσκευασία, το πιο συχνό μέγεθος πρώτο', () => {
+    const list = workerSizeSuggestions(
+      [b('χωρίς', 1000), b('χωρίς', 750), b('χωρίς', 750), b('με', 500), b('μηχανή', 500), b('σβησμένο', 500)],
+      [{ id: 'χωρίς', kind: 'consumable' }, { id: 'με', kind: 'consumable', packageSizeMl: 500 }, { id: 'μηχανή', kind: 'machine' }]
+    );
+    assert.deepEqual(list, [
+      { productId: 'χωρίς', productName: 'χωρίς', sizes: [{ size: 750, bottles: 2 }, { size: 1000, bottles: 1 }] },
+    ]);
+  });
+
+  it('μήνυμα απόρριψης με το όνομα και το πλήθος', () => {
+    assert.equal(rejectedBottlesMessage(['Χλωρίνη']), 'Το «Χλωρίνη» δεν αποθηκεύτηκε. Πρόσθεσέ το ξανά.');
+    assert.equal(rejectedBottlesMessage(['Χλωρίνη', 'Χλωρίνη', 'Κερί']), '3 μπουκάλια δεν αποθηκεύτηκαν (Χλωρίνη, Κερί). Πρόσθεσέ τα ξανά.');
   });
 });

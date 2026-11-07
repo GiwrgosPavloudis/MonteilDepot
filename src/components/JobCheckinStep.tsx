@@ -8,41 +8,48 @@ import { useStock } from '../context/StockContext';
 import {
   bottleToRemove,
   changeDraftCount,
+  groupCheckinProducts,
   MAX_BOTTLES_PER_PRODUCT,
   packageLabel,
   parseCheckinDraft,
+  parseLastSizes,
 } from '../lib/consumption';
 import type { CheckinDraft } from '../lib/consumption';
-import { checkinKey, readStored, writeStored } from '../lib/jobDrafts';
-import { matchesSearch } from '../lib/search';
+import { checkinKey, LAST_SIZES_KEY, readStored, writeStored } from '../lib/jobDrafts';
+import { matchesSearch, normalizeSearch } from '../lib/search';
 import type { Job, JobConsumable, JobLocation, StockItem } from '../types';
 import { JobStepHeader, StickyAction } from './JobParts';
+import { JobSizeSheet } from './JobSizeSheet';
 
 interface ProductCard {
   id: string;
   name: string;
-  packageSizeMl: number;
-  /** Λείπει αν το προϊόν απενεργοποιήθηκε ενώ υπάρχουν μπουκάλια: τότε μόνο αφαιρείται. */
+  /** Η συσκευασία του είδους· χωρίς αυτή, το μέγεθος το διαλέγει ο εργάτης. */
+  packageSizeMl?: number;
+  usageActive?: boolean;
+  /** Λείπει αν το είδος διαγράφηκε ενώ υπάρχουν μπουκάλια: τότε μόνο αφαιρείται. */
   item?: StockItem;
 }
 
 /**
- * Βήμα 1: τι παίρνει μαζί του ο εργάτης. Πριν την «Έναρξη» οι επιλογές είναι πρόχειρο στη συσκευή
- * (ανά χρήστη και έργο, χωρίς εγγραφή στη βάση). Σε εργασία που έχει ξεκινήσει, όταν γυρίσει πίσω
- * για διόρθωση, κάθε πάτημα αλλάζει κατευθείαν τα μπουκάλια της.
+ * Βήμα 1: τι παίρνει μαζί του ο εργάτης, από όλα τα αναλώσιμα. Πριν την «Έναρξη» οι επιλογές είναι
+ * πρόχειρο στη συσκευή (ανά χρήστη και έργο, χωρίς εγγραφή στη βάση). Σε εργασία που έχει ξεκινήσει,
+ * όταν γυρίσει πίσω για διόρθωση, κάθε πάτημα αλλάζει κατευθείαν τα μπουκάλια της.
  */
 export const JobCheckinStep: React.FC<{
   project: JobLocation;
   job: Job | undefined;
   bottles: JobConsumable[];
   onContinue: () => void;
-}> = ({ project, job, bottles, onContinue }) => {
-  const { currentUser } = useAuth();
+  onNewItem?: () => void;
+}> = ({ project, job, bottles, onContinue, onNewItem }) => {
+  const { currentUser, isAdmin } = useAuth();
   const { items } = useStock();
-  const { startJob, addBottle, removeBottle } = useJobs();
+  const { startJob, addBottle, removeBottle, locationHistory } = useJobs();
   const draftKey = checkinKey(currentUser?.id ?? '', project.id);
   const [draft, setDraftState] = useState<CheckinDraft>(() => parseCheckinDraft(readStored(draftKey)));
   const [search, setSearch] = useState('');
+  const [sizing, setSizing] = useState<ProductCard | null>(null);
   const started = job?.status === 'in_progress';
 
   const setDraft = (next: CheckinDraft) => {
@@ -50,29 +57,46 @@ export const JobCheckinStep: React.FC<{
     writeStored(draftKey, Object.keys(next).length ? JSON.stringify(next) : '');
   };
 
-  // Ενεργά προϊόντα + όσα έχουν ήδη μπουκάλια (ακόμη κι αν απενεργοποιήθηκαν στο μεταξύ).
+  // Όλα τα αναλώσιμα + όσα έχουν ήδη μπουκάλια (ακόμη κι αν το είδος δεν υπάρχει πια).
   const cards = useMemo(() => {
     const byId = new Map<string, ProductCard>();
     items
-      .filter((item) => item.kind === 'consumable' && item.usageActive && item.packageSizeMl)
-      .forEach((item) => byId.set(item.id, { id: item.id, name: item.name, packageSizeMl: item.packageSizeMl ?? 0, item }));
+      .filter((item) => item.kind === 'consumable')
+      .forEach((item) =>
+        byId.set(item.id, { id: item.id, name: item.name, packageSizeMl: item.packageSizeMl || undefined, usageActive: item.usageActive, item })
+      );
     bottles.forEach((bottle) => {
-      if (!byId.has(bottle.productId)) {
-        byId.set(bottle.productId, { id: bottle.productId, name: bottle.productName, packageSizeMl: bottle.packageSizeSnapshot });
-      }
+      if (!byId.has(bottle.productId)) byId.set(bottle.productId, { id: bottle.productId, name: bottle.productName });
     });
-    return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name, 'el'));
+    return Array.from(byId.values());
   }, [items, bottles]);
-  const visible = cards.filter((card) => matchesSearch(card, search));
 
-  const countOf = (card: ProductCard) =>
-    started ? bottles.filter((bottle) => bottle.productId === card.id).length : card.item ? (draft[card.id] ?? 0) : 0;
+  const bottlesOf = (card: ProductCard) => bottles.filter((bottle) => bottle.productId === card.id);
+  const countOf = (card: ProductCard) => (started ? bottlesOf(card).length : card.item ? (draft[card.id]?.count ?? 0) : 0);
   const total = cards.reduce((sum, card) => sum + countOf(card), 0);
 
-  const add = (card: ProductCard) => {
+  const usedInProject = new Set(cards.filter((card) => locationHistory(project.id, card.id).length > 0).map((card) => card.id));
+  const { suggested, others } = groupCheckinProducts(cards, usedInProject);
+  const searching = normalizeSearch(search) !== '';
+  // Χωρίς αναζήτηση ό,τι έχει επιλεγεί μένει ορατό, αλλιώς θα χανόταν μόλις σβηστεί η αναζήτηση.
+  const visible = searching
+    ? [...suggested, ...others].filter((card) => matchesSearch(card, search))
+    : [...suggested, ...others.filter((card) => countOf(card) > 0)];
+  const hasMore = !searching && others.some((card) => countOf(card) === 0);
+
+  /** Το μέγεθος που ισχύει ήδη: του είδους, αλλιώς όσο έχει διαλεχτεί σε αυτή την εργασία. */
+  const sizeOf = (card: ProductCard) =>
+    card.packageSizeMl ?? (started ? bottlesOf(card).at(-1)?.packageSizeSnapshot : draft[card.id]?.size);
+
+  const addOne = (card: ProductCard, size?: number) => {
     if (!card.item) return;
-    if (started && job) addBottle(job, card.item);
-    else setDraft(changeDraftCount(draft, card.id, 1));
+    if (started && job) addBottle(job, card.item, size ?? sizeOf(card) ?? 0);
+    else setDraft(changeDraftCount(draft, card.id, 1, size));
+  };
+
+  const add = (card: ProductCard) => {
+    if (sizeOf(card)) addOne(card);
+    else setSizing(card);
   };
 
   const remove = (card: ProductCard) => {
@@ -80,7 +104,7 @@ export const JobCheckinStep: React.FC<{
       setDraft(changeDraftCount(draft, card.id, -1));
       return;
     }
-    const bottle = bottleToRemove(bottles.filter((b) => b.productId === card.id));
+    const bottle = bottleToRemove(bottlesOf(card));
     if (bottle) removeBottle(bottle);
   };
 
@@ -89,7 +113,7 @@ export const JobCheckinStep: React.FC<{
       onContinue();
       return;
     }
-    const picks = cards.flatMap((card) => (card.item ? [{ item: card.item, count: countOf(card) }] : []));
+    const picks = cards.flatMap((card) => (card.item ? [{ item: card.item, count: countOf(card), size: draft[card.id]?.size }] : []));
     startJob(project, job, picks);
     setDraft({});
   };
@@ -113,14 +137,23 @@ export const JobCheckinStep: React.FC<{
         />
       </div>
 
-      {visible.length === 0 ? (
-        <section className="panel px-4 py-10 text-center text-[12px] text-fg-3">
-          {cards.length === 0 ? 'Δεν υπάρχουν ενεργά προϊόντα. Ζήτησε από τον Διαχειριστή να τα προσθέσει.' : 'Δεν βρέθηκε προϊόν.'}
+      {visible.length === 0 && !hasMore && (
+        <section data-checkin-empty className="panel space-y-3 px-4 py-8 text-center">
+          <p className="text-[12px] leading-5 text-fg-3">Δεν βρέθηκε. Ζήτησε από τον Διαχειριστή να το προσθέσει στο Απόθεμα.</p>
+          {isAdmin && onNewItem && (
+            <button type="button" onClick={onNewItem} className="btn btn-outline h-11 px-4">
+              <Plus className="h-4 w-4" strokeWidth={2} />
+              Νέο είδος
+            </button>
+          )}
         </section>
-      ) : (
+      )}
+
+      {visible.length > 0 && (
         <div className="space-y-2">
           {visible.map((card) => {
             const count = countOf(card);
+            const size = sizeOf(card);
             return (
               <div
                 key={card.id}
@@ -129,7 +162,7 @@ export const JobCheckinStep: React.FC<{
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-medium text-fg">{card.name}</div>
-                  <div className="mt-0.5 text-[11.5px] text-fg-3">{packageLabel(card.packageSizeMl)}</div>
+                  <div className="mt-0.5 text-[11.5px] text-fg-3">{size ? packageLabel(size) : 'Διαλέγεις μέγεθος στην προσθήκη'}</div>
                 </div>
                 {count === 0 ? (
                   <button type="button" onClick={() => add(card)} disabled={!card.item} className="btn btn-outline h-11 shrink-0 px-3">
@@ -158,13 +191,28 @@ export const JobCheckinStep: React.FC<{
         </div>
       )}
 
+      {hasMore && <p data-checkin-more className="text-center text-[12px] text-fg-2">Γράψε για να βρεις κι άλλα προϊόντα</p>}
+
       <p className="text-[11.5px] leading-5 text-fg-3">
-        Δηλώνεις μόνο τι παίρνεις. Οι ποσότητες συσκευασίας είναι ήδη στο σύστημα.
+        Διάλεξε τι παίρνεις μαζί σου. Αν ένα προϊόν δεν έχει μέγεθος, θα σε ρωτήσουμε μία φορά.
       </p>
 
       <StickyAction disabled={total === 0} onClick={proceed}>
         {started ? 'Συνέχεια' : 'Έναρξη εργασίας'} · <span className="num">{total}</span> τεμ.
       </StickyAction>
+
+      {sizing && (
+        <JobSizeSheet
+          productName={sizing.name}
+          initialSize={parseLastSizes(readStored(LAST_SIZES_KEY))[sizing.id]}
+          onClose={() => setSizing(null)}
+          onConfirm={(size) => {
+            writeStored(LAST_SIZES_KEY, JSON.stringify({ ...parseLastSizes(readStored(LAST_SIZES_KEY)), [sizing.id]: size }));
+            addOne(sizing, size);
+            setSizing(null);
+          }}
+        />
+      )}
     </>
   );
 };
