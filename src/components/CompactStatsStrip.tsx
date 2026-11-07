@@ -1,10 +1,11 @@
 import React from 'react';
 import { useStock } from '../context/StockContext';
+import { REPORT_LABEL } from '../lib/stockStatus';
 
 interface CompactStatsStripProps {
   totalCount: number;
-  lowCount: number; // Includes out of stock, matching the total deficit
-  outCount: number;
+  lowCount: number; // μόνο «Λίγο έμεινε» — κάθε είδος μετράει σε ένα μόνο φίλτρο
+  outCount: number; // μόνο «Τελείωσε»
 }
 
 export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
@@ -16,8 +17,8 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
 
   const segments = [
     { id: 'all' as const, label: 'Όλα', count: totalCount, dot: null },
-    { id: 'low' as const, label: 'Έλλειψη', count: lowCount, dot: 'bg-warn' },
-    { id: 'out' as const, label: 'Εξαντλήθηκαν', count: outCount, dot: 'bg-danger' },
+    { id: 'low' as const, label: REPORT_LABEL.low, count: lowCount, dot: 'bg-warn' },
+    { id: 'out' as const, label: REPORT_LABEL.out, count: outCount, dot: 'bg-danger' },
   ];
 
   return (

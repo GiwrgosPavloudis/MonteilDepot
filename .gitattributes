@@ -8,3 +8,6 @@
 *.ico binary
 *.woff binary
 *.woff2 binary
+
+# Τα αρχεία .cmd θέλουν CRLF για το cmd.exe
+*.cmd text eol=crlf

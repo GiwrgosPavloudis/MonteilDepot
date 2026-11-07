@@ -1,8 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { X, Edit3, Trash2, MapPin, Truck, Clock, User, ArrowRight } from 'lucide-react';
+import { X, Edit3, Trash2, MapPin, Truck, Clock, User, ArrowRight, Wrench, Undo2 } from 'lucide-react';
 
 import type { StockItem } from '../types';
 import { useStock } from '../context/StockContext';
+import { useAuth } from '../context/AuthContext';
+import {
+  describeReport,
+  describeStep,
+  formatReportTime,
+  hasOpenFault,
+  isLowStock,
+  isOrdered,
+  isOutOfStock,
+  isShortage,
+  KIND_LABEL,
+  REPORT_LABEL,
+  STEP_TONE_CLASS,
+} from '../lib/stockStatus';
 
 interface ItemDetailSheetProps {
   isOpen: boolean;
@@ -17,11 +31,14 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
   item,
   onEdit,
 }) => {
-  const { deleteItem, getMovementsForItem } = useStock();
+  const { deleteItem, getMovementsForItem, cancelReport } = useStock();
+  const { isAdmin } = useAuth();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   useEffect(() => {
     setConfirmDelete(false);
+    setConfirmCancel(false);
   }, [isOpen, item?.id]);
 
   if (!isOpen || !item) return null;
@@ -44,15 +61,15 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
           year: 'numeric',
         }) +
         ' ' +
-        d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' })
+        d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       );
     } catch {
       return '';
     }
   };
 
-  const isOut = item.quantity === 0;
-  const isLow = item.quantity > 0 && item.quantity <= item.minQuantity;
+  const isOut = isOutOfStock(item);
+  const isLow = isLowStock(item);
 
   const details: Array<{ label: string; value: string; icon?: React.ElementType }> = [
     {
@@ -63,6 +80,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
       label: 'Ελάχιστο όριο',
       value: `${item.minQuantity} ${item.unit}`,
     },
+    { label: 'Τύπος', value: KIND_LABEL[item.kind] },
     { label: 'Τοποθεσία', value: item.location, icon: MapPin },
     { label: 'Προμηθευτής', value: item.supplier || '—', icon: Truck },
   ];
@@ -95,6 +113,58 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
             <p className="text-[12.5px] leading-relaxed text-fg-2">{item.description}</p>
           ) : (
             <p className="text-[12px] italic text-fg-3">Δεν υπάρχει περιγραφή.</p>
+          )}
+
+          {/* Τρέχουσα αναφορά + «Ακύρωση αναφοράς» (μόνο Διαχειριστής — το ελέγχει και ο server). */}
+          {isAdmin && isShortage(item) && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2">
+              <div className="min-w-0">
+                <div className={`text-[11.5px] font-medium ${isOut ? 'text-danger' : 'text-warn'}`}>
+                  {isOut ? REPORT_LABEL.out : REPORT_LABEL.low}
+                  {isOrdered(item) ? ' · Παραγγέλθηκε' : ''}
+                </div>
+                {describeReport(item) && (
+                  <div className="mt-0.5 truncate text-[11px] text-fg-3">{describeReport(item)}</div>
+                )}
+              </div>
+              {confirmCancel ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button onClick={() => setConfirmCancel(false)} className="btn btn-ghost h-11">
+                    Άκυρο
+                  </button>
+                  <button
+                    onClick={() => {
+                      cancelReport(item.id);
+                      setConfirmCancel(false);
+                      onClose();
+                    }}
+                    className="btn btn-danger h-11"
+                  >
+                    Επιβεβαίωση
+                  </button>
+                </div>
+              ) : (
+                <button onClick={() => setConfirmCancel(true)} className="btn btn-outline h-11 shrink-0">
+                  <Undo2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Ακύρωση αναφοράς</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Ανοιχτή βλάβη μηχανήματος — ολόκληρη η περιγραφή (στη λίστα κόβεται στις 2 γραμμές). */}
+          {hasOpenFault(item) && (
+            <div className="rounded-md border border-line px-3 py-2">
+              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-danger">
+                <Wrench className="h-3 w-3" strokeWidth={1.75} />
+                Ανοιχτή βλάβη
+              </div>
+              <p className="mt-1 break-words text-[12.5px] leading-5 text-fg">{item.faultDescription || '—'}</p>
+              <p className="mt-0.5 text-[11px] text-fg-3">
+                {item.faultBy ? `Το δήλωσε: ${item.faultBy}` : 'Δηλώθηκε'}
+                {item.faultAt ? `, ${formatReportTime(item.faultAt)}` : ''}
+              </p>
+            </div>
           )}
 
           {/* Details */}
@@ -139,7 +209,8 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
             </span>
           </div>
 
-          {/* History */}
+          {/* History — μόνο Διαχειριστής (τα rules δεν δίνουν το Ιστορικό σε Εργάτη) */}
+          {isAdmin && (
           <div>
             <h4 className="mb-1.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3">
               Ιστορικό κινήσεων
@@ -152,6 +223,34 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
                 {itemMovements.slice(0, 10).map((m) => {
                   const isAdd = m.type === 'προσθήκη';
                   const isUse = m.type === 'χρήση';
+                  // Βήματα της πορείας έλλειψης: αναφορά → παραγγελία → παραλαβή.
+                  const step = describeStep(m);
+                  if (step) {
+                    return (
+                      <div
+                        key={m.id}
+                        className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 last:border-0"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-baseline gap-1.5">
+                            <span
+                              className={`shrink-0 text-[12px] font-semibold ${
+                                m.undone ? 'text-fg-3 line-through' : STEP_TONE_CLASS[step.tone]
+                              }`}
+                            >
+                              {step.label}
+                            </span>
+                            <span className="truncate text-[11px] text-fg-3">
+                              {m.userDisplayName}
+                              {m.note ? ` · ${m.note}` : ''}
+                              {m.undone ? ' · αναιρέθηκε' : ''}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[10.5px] text-fg-3">{formatDate(m.timestamp)}</div>
+                        </div>
+                      </div>
+                    );
+                  }
                   return (
                     <div
                       key={m.id}
@@ -189,9 +288,11 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
               </div>
             )}
           </div>
+          )}
         </div>
 
-        {/* Footer */}
+        {/* Footer — επεξεργασία/διαγραφή μόνο για Διαχειριστή */}
+        {isAdmin && (
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-surface px-4 py-3">
             <button
               onClick={() => {
@@ -224,6 +325,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
               </button>
             )}
         </div>
+        )}
       </div>
     </div>
   );

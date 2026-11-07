@@ -1,8 +1,9 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { X } from 'lucide-react';
-import type { StockItem, ItemCategory, ItemUnit } from '../types';
+import type { StockItem, ItemCategory, ItemKind, ItemUnit } from '../types';
 import { useStock } from '../context/StockContext';
 import { DEFAULT_CATEGORIES, DEFAULT_UNITS } from '../lib/categories';
+import { inferKind, KIND_LABEL } from '../lib/stockStatus';
 
 interface ItemModalProps {
   isOpen: boolean;
@@ -11,7 +12,7 @@ interface ItemModalProps {
 }
 
 export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdit }) => {
-  const { addItem, updateItem, categories } = useStock();
+  const { addItem, updateItem, categories, showLocations } = useStock();
 
   const categoryOptions = useMemo(
     () => Array.from(new Set([...categories, ...DEFAULT_CATEGORIES])),
@@ -32,13 +33,26 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
   const [minQuantity, setMinQuantity] = useState<number>(5);
   const [location, setLocation] = useState('Κεντρική αποθήκη');
   const [supplier, setSupplier] = useState('');
+  const [kind, setKind] = useState<ItemKind>('consumable');
+  const [kindTouched, setKindTouched] = useState(false);
+  // Χρήση σε εργασίες (check-in): μέγεθος συσκευασίας, που αποθηκεύεται πάντα σε ml.
+  const [usageActive, setUsageActive] = useState(false);
+  const [packageValue, setPackageValue] = useState('');
+  const [packageUnit, setPackageUnit] = useState<'ml' | 'L'>('ml');
   const [error, setError] = useState('');
 
   useEffect(() => {
+    setKindTouched(Boolean(itemToEdit));
+    const size = itemToEdit?.packageSizeMl;
+    const inLiters = Boolean(size && size >= 1000);
+    setUsageActive(itemToEdit?.usageActive === true);
+    setPackageValue(size ? String(inLiters ? size / 1000 : size) : '');
+    setPackageUnit(inLiters ? 'L' : 'ml');
     if (itemToEdit) {
       setName(itemToEdit.name);
       setDescription(itemToEdit.description || '');
       setCategory(itemToEdit.category);
+      setKind(itemToEdit.kind);
       setUnit(itemToEdit.unit);
       setQuantity(itemToEdit.quantity);
       setMinQuantity(itemToEdit.minQuantity);
@@ -47,7 +61,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
     } else {
       setName('');
       setDescription('');
-      setCategory(categoriesRef.current[0] || 'Άλλο');
+      const initialCategory = categoriesRef.current[0] || 'Άλλο';
+      setCategory(initialCategory);
+      setKind(inferKind(initialCategory));
       setUnit('τεμ.');
       setQuantity(10);
       setMinQuantity(5);
@@ -59,6 +75,14 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
 
   if (!isOpen) return null;
 
+  // Η κατηγορία «Μηχανήματα» κάνει πάντα το είδος μηχάνημα· άλλες κατηγορίες αλλάζουν τον
+  // τύπο μόνο αν ο χρήστης δεν τον έχει διαλέξει ρητά.
+  const handleCategoryChange = (value: string) => {
+    setCategory(value);
+    const inferred = inferKind(value);
+    if (inferred === 'machine' || !kindTouched) setKind(inferred);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -66,15 +90,26 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
       return;
     }
 
+    const usable = kind === 'consumable' && usageActive;
+    const packageSizeMl = Math.round(Number(packageValue.replace(',', '.')) * (packageUnit === 'L' ? 1000 : 1));
+    if (usable && !(packageSizeMl > 0)) {
+      setError('Εισάγετε το μέγεθος συσκευασίας για τη χρήση σε εργασίες.');
+      return;
+    }
+
     const payload = {
       name: name.trim(),
       description: description.trim() || undefined,
       category: category.trim() || 'Άλλο',
+      kind,
       unit: unit.trim() || 'τεμ.',
       quantity: Math.max(0, quantity),
       minQuantity: Math.max(0, minQuantity),
       location: location.trim() || 'Κεντρική αποθήκη',
       supplier: supplier.trim() || undefined,
+      usageActive: usable,
+      // Η συσκευασία μένει και όταν απενεργοποιηθεί το προϊόν, για να ξαναενεργοποιείται εύκολα.
+      packageSizeMl: packageSizeMl > 0 ? packageSizeMl : undefined,
     };
 
     if (itemToEdit) {
@@ -143,7 +178,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
                   list="item-category-options"
                   placeholder="π.χ. Υγρά"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
                   className="input"
                 />
                 <datalist id="item-category-options">
@@ -171,6 +206,68 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
               </div>
             </div>
 
+            <div>
+              <label className="label" htmlFor="item-kind">Τύπος</label>
+              <select
+                id="item-kind"
+                value={kind}
+                onChange={(e) => {
+                  setKind(e.target.value as ItemKind);
+                  setKindTouched(true);
+                }}
+                className="input"
+              >
+                <option value="consumable">{KIND_LABEL.consumable}</option>
+                <option value="machine">{KIND_LABEL.machine}</option>
+              </select>
+              <p className="mt-1 text-[11.5px] text-fg-3">
+                {kind === 'machine'
+                  ? 'Αναφορά βλάβης αντί για «Λίγο έμεινε» / «Τελείωσε». Δεν μπαίνει στην παραγγελία.'
+                  : 'Αναφορές «Λίγο έμεινε» / «Τελείωσε» και παραγγελία.'}
+              </p>
+            </div>
+
+            {kind === 'consumable' && (
+              <div className="space-y-2 rounded-lg border border-line p-3">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[13px] text-fg">
+                  <input
+                    type="checkbox"
+                    checked={usageActive}
+                    onChange={(e) => setUsageActive(e.target.checked)}
+                    className="h-5 w-5 shrink-0 accent-fg"
+                  />
+                  <span>Χρήση σε εργασίες (check-in)</span>
+                </label>
+                {usageActive && (
+                  <div>
+                    <label className="label" htmlFor="item-package-size">
+                      Μέγεθος συσκευασίας *
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="item-package-size"
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="π.χ. 750"
+                        value={packageValue}
+                        onChange={(e) => setPackageValue(e.target.value)}
+                        className="input num min-w-0 flex-1"
+                      />
+                      <select
+                        value={packageUnit}
+                        onChange={(e) => setPackageUnit(e.target.value as 'ml' | 'L')}
+                        aria-label="Μονάδα συσκευασίας"
+                        className="input w-20 shrink-0"
+                      >
+                        <option value="ml">ml</option>
+                        <option value="L">L</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="label">Ποσότητα</label>
@@ -195,16 +292,20 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
               </div>
             </div>
 
-            <div>
-              <label className="label">Τοποθεσία</label>
-              <input
-                type="text"
-                placeholder="π.χ. Κεντρική αποθήκη, Φορτηγάκι 1"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                className="input"
-              />
-            </div>
+            {/* Με μία μόνο τοποθεσία το πεδίο κρύβεται: τα νέα είδη παίρνουν την προεπιλογή και
+                τα υπάρχοντα κρατούν τη δική τους (δεν αλλάζει τίποτα στη βάση). */}
+            {showLocations && (
+              <div>
+                <label className="label">Τοποθεσία</label>
+                <input
+                  type="text"
+                  placeholder="π.χ. Κεντρική αποθήκη, Φορτηγάκι 1"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  className="input"
+                />
+              </div>
+            )}
 
             <div>
               <label className="label">Προμηθευτής</label>

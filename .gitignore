@@ -11,6 +11,13 @@ node_modules
 dist
 dist-ssr
 *.local
+functions/lib
+functions/.secret.local
+functions/.env.local
+.firebase
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
 
 # Editor directories and files
 .vscode/*
@@ -22,3 +29,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Προσωρινοί φάκελοι export των emulators (αν κοπεί ένα export)
+firebase-export-*

@@ -3,7 +3,13 @@ import { AlertTriangle, Check, Download, FileUp, Upload, X } from 'lucide-react'
 import type { PdfRowData } from '../lib/pdf';
 
 import { useStock } from '../context/StockContext';
-import { IMPORT_TEMPLATE_CSV, parseImport, pdfRowsToParsedImport } from '../lib/importFile';
+import { extractDocxTables } from '../lib/docx';
+import {
+  buildImportTemplateCsv,
+  parseImport,
+  pdfRowsToParsedImport,
+  tablesToParsedImport,
+} from '../lib/importFile';
 import { extractPdfRows } from '../lib/pdf';
 
 interface ImportModalProps {
@@ -11,12 +17,30 @@ interface ImportModalProps {
   onClose: () => void;
 }
 
-export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => {
-  const { items, importItems } = useStock();
+/** Το περιεχόμενο του αρχείου, όπως το διάβασε ο αντίστοιχος reader. */
+type ImportSource =
+  | { kind: 'text'; text: string }
+  | { kind: 'pdf'; rows: PdfRowData[] }
+  | { kind: 'docx'; tables: string[][][] };
 
-  const [rawText, setRawText] = useState('');
-  const [pdfRows, setPdfRows] = useState<PdfRowData[] | null>(null);
-  const [isPdf, setIsPdf] = useState(false);
+const SOURCE_LABEL: Record<ImportSource['kind'], string> = {
+  text: '',
+  pdf: 'PDF · ',
+  docx: 'Word · ',
+};
+
+const isPdfFile = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+
+const isDocxFile = (file: File) =>
+  file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+  /\.docx$/i.test(file.name);
+
+const isLegacyDocFile = (file: File) => file.type === 'application/msword' || /\.doc$/i.test(file.name);
+
+export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => {
+  const { items, importItems, showLocations } = useStock();
+
+  const [source, setSource] = useState<ImportSource | null>(null);
   const [fileName, setFileName] = useState('');
   const [mode, setMode] = useState<'append' | 'replace'>('append');
   const [dragging, setDragging] = useState(false);
@@ -25,21 +49,22 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
   const inputRef = useRef<HTMLInputElement>(null);
 
   const parsed = useMemo(() => {
+    if (!source) return null;
     const existing = mode === 'replace' ? [] : items.map((item) => item.name);
-    if (isPdf) {
-      if (!pdfRows) return null;
-      return pdfRowsToParsedImport(pdfRows, existing);
+    switch (source.kind) {
+      case 'pdf':
+        return pdfRowsToParsedImport(source.rows, existing);
+      case 'docx':
+        return tablesToParsedImport(source.tables, existing);
+      default:
+        return parseImport(source.text, existing);
     }
-    if (!rawText) return null;
-    return parseImport(rawText, existing);
-  }, [isPdf, pdfRows, rawText, mode, items]);
+  }, [source, mode, items]);
 
   if (!isOpen) return null;
 
   const reset = () => {
-    setRawText('');
-    setPdfRows(null);
-    setIsPdf(false);
+    setSource(null);
     setFileName('');
     setMode('append');
     setDragging(false);
@@ -54,37 +79,34 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
   };
 
   const readFile = async (file: File) => {
-    const isPdfFile = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-    if (isPdfFile) {
-      setIsBusy(true);
-      try {
-        const rows = await extractPdfRows(file);
-        setPdfRows(rows);
-        setIsPdf(true);
-        setRawText('');
-        setFileName(file.name);
-      } catch {
-        setPdfRows(null);
-        setIsPdf(false);
-        setRawText('');
-        setFileName(file.name);
-        setFileError('Δεν ήταν δυνατή η ανάγνωση του PDF. Το αρχείο μπορεί να είναι σαρωμένο ή μη αναγνώσιμο.');
-      } finally {
-        setIsBusy(false);
-      }
+    setFileName(file.name);
+    setFileError('');
+    setSource(null);
+
+    if (isLegacyDocFile(file)) {
+      setFileError(
+        'Τα παλιά αρχεία Word (.doc) δεν υποστηρίζονται. Ανοίξτε το στο Word και επιλέξτε «Αποθήκευση ως» → .docx.'
+      );
       return;
     }
 
     setIsBusy(true);
     try {
-      const text = await file.text();
-      setRawText(text);
-      setPdfRows(null);
-      setIsPdf(false);
-      setFileName(file.name);
+      if (isPdfFile(file)) {
+        setSource({ kind: 'pdf', rows: await extractPdfRows(file) });
+      } else if (isDocxFile(file)) {
+        setSource({ kind: 'docx', tables: await extractDocxTables(file) });
+      } else {
+        setSource({ kind: 'text', text: await file.text() });
+      }
     } catch {
-      setRawText('');
-      setFileName(file.name);
+      setFileError(
+        isPdfFile(file)
+          ? 'Δεν ήταν δυνατή η ανάγνωση του PDF. Το αρχείο μπορεί να είναι σαρωμένο ή μη αναγνώσιμο.'
+          : isDocxFile(file)
+            ? 'Δεν ήταν δυνατή η ανάγνωση του εγγράφου Word. Βεβαιωθείτε ότι είναι αρχείο .docx.'
+            : 'Δεν ήταν δυνατή η ανάγνωση του αρχείου.'
+      );
     } finally {
       setIsBusy(false);
     }
@@ -103,7 +125,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
   };
 
   const handleDownloadTemplate = () => {
-    const blob = new Blob([IMPORT_TEMPLATE_CSV], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([buildImportTemplateCsv(showLocations)], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -161,7 +183,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
             <input
               ref={inputRef}
               type="file"
-              accept=".csv,.txt,.json,.pdf,text/csv,application/json,application/pdf"
+              accept=".csv,.txt,.json,.pdf,.docx,.doc,text/csv,application/json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
               onChange={handleFileInput}
               className="sr-only"
             />
@@ -170,13 +192,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
               {fileName || 'Επιλέξτε αρχείο ή σύρετέ το εδώ'}
             </span>
             <span className="mt-1 text-[11px] leading-5 text-fg-3">
-              {isPdf
-                ? 'PDF · Πατήστε για να διαλέξετε άλλο αρχείο'
-                : fileName
-                  ? 'Πατήστε για να διαλέξετε άλλο αρχείο'
-                  : 'CSV, JSON ή PDF · από Excel: «Αποθήκευση ως» → CSV'}
+              {fileName
+                ? `${source ? SOURCE_LABEL[source.kind] : ''}Πατήστε για να διαλέξετε άλλο αρχείο`
+                : 'CSV, PDF, Word (.docx) ή JSON · από Excel: «Αποθήκευση ως» → CSV'}
             </span>
-            {isBusy && <span className="mt-1 text-[11px] text-fg-3">Αναγνώγηση…</span>}
+            {isBusy && <span className="mt-1 text-[11px] text-fg-3">Ανάγνωση…</span>}
           </label>
 
           {parsed?.error && (

@@ -4,11 +4,11 @@ import { Check, Package } from 'lucide-react';
 import { CODE_LENGTH, useAuth } from '../context/AuthContext';
 
 /**
- * Οθόνη πρώτης εκκίνησης: δεν υπάρχει κανένας κωδικός, οπότε ο πρώτος
- * χρήστης δημιουργεί τον δικό του και μπαίνει αμέσως.
+ * Δημιουργία κωδικού από την οθόνη σύνδεσης («Δεν έχω κωδικό»): ο χρήστης
+ * δημιουργεί όνομα + κωδικό και μπαίνει αμέσως.
  */
-export const SetupScreen: React.FC = () => {
-  const { registerFirstCode } = useAuth();
+export const RegisterScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => {
+  const { registerCode } = useAuth();
   const [label, setLabel] = useState('');
   const [code, setCode] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -29,7 +29,7 @@ export const SetupScreen: React.FC = () => {
     }
 
     setIsSaving(true);
-    const result = await registerFirstCode(label, code);
+    const result = await registerCode(label, code);
     setIsSaving(false);
 
     if (!result.success) {
@@ -45,14 +45,14 @@ export const SetupScreen: React.FC = () => {
             <Package className="h-5 w-5" strokeWidth={2} />
           </div>
           <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">StockTracer</h1>
-          <p className="mt-1 text-[11.5px] text-fg-3">Πρώτη ρύθμιση</p>
+          <p className="mt-1 text-[11.5px] text-fg-3">Νέος κωδικός</p>
         </div>
 
         <form onSubmit={handleSubmit} className="panel space-y-3.5 p-5">
           <div>
             <p className="text-[12.5px] font-medium text-fg">Δημιουργία κωδικού</p>
             <p className="mt-0.5 text-[11.5px] leading-5 text-fg-3">
-              Δεν υπάρχει ακόμη κωδικός πρόσβασης. Δημιουργήστε τον πρώτο για να ξεκινήσετε.
+              Επιλέξτε το όνομα που θα φαίνεται στο ιστορικό και έναν {CODE_LENGTH}ψήφιο κωδικό.
             </p>
           </div>
 
@@ -68,6 +68,7 @@ export const SetupScreen: React.FC = () => {
               type="text"
               required
               autoFocus
+              autoCapitalize="words"
               placeholder="π.χ. Νίκος"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
@@ -115,8 +116,17 @@ export const SetupScreen: React.FC = () => {
           </button>
         </form>
 
-        <p className="mt-4 text-center text-[10.5px] leading-5 text-fg-3">
-          Ο κωδικός χρησιμοποιείται μόνο για την είσοδο στην εφαρμογή.
+        <button
+          type="button"
+          onClick={onLogin}
+          className="btn btn-ghost mt-3 h-11 w-full text-[12px]"
+        >
+          Έχω ήδη κωδικό — Σύνδεση
+        </button>
+
+        <p className="mt-2 text-center text-[10.5px] leading-5 text-fg-3">
+          Οι νέοι κωδικοί έχουν ρόλο Εργάτη (εκτός από τον πρώτο, που γίνεται Διαχειριστής).
+          Για περισσότερα δικαιώματα απευθυνθείτε στον Διαχειριστή.
         </p>
       </div>
     </div>

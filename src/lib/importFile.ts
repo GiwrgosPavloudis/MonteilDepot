@@ -1,5 +1,6 @@
 import type { NewStockItem } from '../types';
-import type { PdfRowData } from './pdf';
+import type { PdfCell, PdfRowData } from './pdf';
+import { inferKind } from './stockStatus';
 
 export interface ParsedImport {
   error: string | null;
@@ -21,8 +22,8 @@ type Field =
   | 'supplier';
 
 const FIELD_ALIASES: Record<Field, string[]> = {
-  name: ['ονομα', 'ονομασια', 'ειδος', 'προιον', 'name', 'product', 'item', 'itemname', 'title', 'περιγραφη', 'προϊον', 'ειδος'],
-  description: ['περιγραφη', 'σχολια', 'σημειωσεις', 'description', 'notes', 'note', 'details'],
+  name: ['ονομα', 'ονομασια', 'ειδος', 'προιον', 'υλικο', 'name', 'product', 'item', 'itemname', 'title', 'περιγραφη', 'προϊον', 'ειδος'],
+  description: ['περιγραφη', 'σχολια', 'σημειωσεις', 'χρηση', 'συσκευασια', 'description', 'notes', 'note', 'details', 'usage', 'packaging'],
   category: ['κατηγορια', 'ομαδα', 'category', 'group'],
   unit: ['μοναδα', 'μοναδαμετρησης', 'μετρηση', 'unit', 'uom', 'units'],
   quantity: ['ποσοτητα', 'αποθεμα', 'τεμαχια', 'quantity', 'qty', 'stock', 'onhand', 'τρεχον', 'στοκ', 'ποσότητα'],
@@ -63,6 +64,13 @@ export const IMPORT_TEMPLATE_HEADERS = [
 
 export const IMPORT_TEMPLATE_CSV = `\uFEFF${IMPORT_TEMPLATE_HEADERS.join(';')}\r\n`;
 
+/**
+ * \u03A0\u03C1\u03CC\u03C4\u03C5\u03C0\u03BF CSV\u00B7 \u03C7\u03C9\u03C1\u03AF\u03C2 \u03C3\u03C4\u03AE\u03BB\u03B7 \u00AB\u03A4\u03BF\u03C0\u03BF\u03B8\u03B5\u03C3\u03AF\u03B1\u00BB \u03CC\u03C3\u03BF \u03C5\u03C0\u03AC\u03C1\u03C7\u03B5\u03B9 \u03BC\u03AF\u03B1 \u03BC\u03CC\u03BD\u03BF \u03C4\u03BF\u03C0\u03BF\u03B8\u03B5\u03C3\u03AF\u03B1 (\u03C4\u03B1 \u03B5\u03AF\u03B4\u03B7 \u03C0\u03B1\u03AF\u03C1\u03BD\u03BF\u03C5\u03BD \u03C4\u03B7\u03BD
+ * \u03C0\u03C1\u03BF\u03B5\u03C0\u03B9\u03BB\u03BF\u03B3\u03AE \u00AB\u039A\u03B5\u03BD\u03C4\u03C1\u03B9\u03BA\u03AE \u03B1\u03C0\u03BF\u03B8\u03AE\u03BA\u03B7\u00BB). \u0391\u03BD \u03C4\u03BF \u03B1\u03C1\u03C7\u03B5\u03AF\u03BF \u03AD\u03C7\u03B5\u03B9 \u03C3\u03C4\u03AE\u03BB\u03B7 \u03C4\u03BF\u03C0\u03BF\u03B8\u03B5\u03C3\u03AF\u03B1\u03C2, \u03B4\u03B9\u03B1\u03B2\u03AC\u03B6\u03B5\u03C4\u03B1\u03B9 \u03BA\u03B1\u03BD\u03BF\u03BD\u03B9\u03BA\u03AC.
+ */
+export const buildImportTemplateCsv = (includeLocation: boolean) =>
+  `\uFEFF${IMPORT_TEMPLATE_HEADERS.filter((h) => includeLocation || h !== '\u03A4\u03BF\u03C0\u03BF\u03B8\u03B5\u03C3\u03AF\u03B1').join(';')}\r\n`;
+
 const normalizeKey = (value: string): string =>
   value
     .replace(/\(.*?\)/g, ' ')
@@ -72,9 +80,26 @@ const normalizeKey = (value: string): string =>
     .replace(/ς/g, 'σ')
     .replace(/[^a-z0-9α-ω]/g, '');
 
+const normalizeWords = (value: string): string[] =>
+  value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/ς/g, 'σ')
+    .split(/[^a-z0-9α-ω]+/)
+    .filter(Boolean);
+
+// Στήλες που δεν είναι πεδίο είδους, π.χ. «Κωδικός είδους» ή «Α/Α». Ελέγχονται πρώτες,
+// ώστε το «είδους» να μη τις κάνει στήλη ονόματος.
+const IGNORED_HEADER_WORDS = ['κωδικοσ', 'κωδ', 'code', 'sku', 'ref', 'barcode', 'ean', 'αα', 'aa'];
+
+const isIgnoredHeader = (header: string): boolean =>
+  IGNORED_HEADER_WORDS.includes(normalizeKey(header)) ||
+  normalizeWords(header).some((word) => IGNORED_HEADER_WORDS.includes(word));
+
 const detectField = (header: string): Field | null => {
   const key = normalizeKey(header);
-  if (!key) return null;
+  if (!key || isIgnoredHeader(header)) return null;
 
   // 1. Exact match (case-insensitive via normalization)
   for (const field of Object.keys(FIELD_ALIASES) as Field[]) {
@@ -174,7 +199,10 @@ const parseNumber = (raw: string): { value: number; invalid: boolean } => {
   if (!cleaned) return { value: 0, invalid: true };
 
   let normalized = cleaned;
-  if (cleaned.includes(',') && cleaned.includes('.')) {
+  if (/^-?\d{1,3}([.,])\d{3}(\1\d{3})*$/.test(cleaned)) {
+    // «1.200» (ελληνικά) ή «1,200» (αγγλικά): διαχωριστικό χιλιάδων, όχι δεκαδικά.
+    normalized = cleaned.replace(/[.,]/g, '');
+  } else if (cleaned.includes(',') && cleaned.includes('.')) {
     normalized =
       cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')
         ? cleaned.replace(/\./g, '').replace(',', '.')
@@ -213,10 +241,13 @@ const buildItem = (
   const minQuantity = parseNumber(get('minQuantity'));
   if (minQuantity.invalid) warn(`μη έγκυρο ελάχιστο «${get('minQuantity')}» — μπήκε 0`);
 
+  const category = get('category').trim() || 'Άλλο';
   return {
     name,
     description: get('description').trim() || undefined,
-    category: get('category').trim() || 'Άλλο',
+    category,
+    // Η κατηγορία «Μηχανήματα» (π.χ. από τίτλο ενότητας PDF) κάνει το είδος μηχάνημα.
+    kind: inferKind(category),
     unit: get('unit').trim() || 'τεμ.',
     quantity: quantity.value,
     minQuantity: minQuantity.value,
@@ -225,19 +256,29 @@ const buildItem = (
   };
 };
 
-const parseCsv = (text: string, existing: Set<string>): ParsedImport => {
-  const firstLine = text.split(/\r?\n/).find((line) => line.trim() !== '') || '';
-  const table = parseDelimited(text, detectDelimiter(firstLine));
+const mapHeader = (header: string[]): Map<Field, number> => {
+  const mapping = new Map<Field, number>();
+  header.forEach((cell, index) => {
+    const field = detectField(cell);
+    if (field && !mapping.has(field)) mapping.set(field, index);
+  });
+  return mapping;
+};
 
+/**
+ * Πίνακας με κεφαλίδες στην πρώτη γραμμή (CSV ή πίνακας Word) → είδη.
+ * `rowLabel` δίνει το «Γραμμή 5» των προειδοποιήσεων για τη γραμμή δεδομένων `index`.
+ */
+const parseTable = (
+  table: string[][],
+  existing: Set<string>,
+  rowLabel: (index: number) => string
+): ParsedImport => {
   if (table.length === 0) {
     return { ...EMPTY, error: 'Το αρχείο δεν έχει δεδομένα.' };
   }
 
-  const mapping = new Map<Field, number>();
-  table[0].forEach((header, index) => {
-    const field = detectField(header);
-    if (field && !mapping.has(field)) mapping.set(field, index);
-  });
+  const mapping = mapHeader(table[0]);
 
   if (!mapping.has('name')) {
     return {
@@ -254,17 +295,7 @@ const parseCsv = (text: string, existing: Set<string>): ParsedImport => {
 
   const items: NewStockItem[] = [];
   const warnings: string[] = [];
-  const notes: string[] = [];
-
-  if (!mapping.has('category')) {
-    notes.push('Δεν βρέθηκε στήλη «Κατηγορία» — τα είδη θα μπουν στο «Άλλο».');
-  }
-  if (!mapping.has('quantity')) {
-    notes.push('Δεν βρέθηκε στήλη «Ποσότητα» — όλα θα εισαχθούν με 0.');
-  }
-  if (!mapping.has('unit')) {
-    notes.push('Δεν βρέθηκε στήλη «Μονάδα» — θα χρησιμοποιηθεί «τεμ.».');
-  }
+  const notes = missingColumnNotes(mapping);
 
   rows.forEach((row, index) => {
     const get = (field: Field) => {
@@ -273,7 +304,7 @@ const parseCsv = (text: string, existing: Set<string>): ParsedImport => {
     };
 
     const item = buildItem(get, existing, (message) => {
-      if (warnings.length < 40) warnings.push(`Γραμμή ${index + 2}: ${message}`);
+      if (warnings.length < 40) warnings.push(`${rowLabel(index)}: ${message}`);
     });
 
     if (item) items.push(item);
@@ -286,6 +317,69 @@ const parseCsv = (text: string, existing: Set<string>): ParsedImport => {
     skipped: rows.length - items.length,
     warnings,
     notes,
+  };
+};
+
+const parseCsv = (text: string, existing: Set<string>): ParsedImport => {
+  const firstLine = text.split(/\r?\n/).find((line) => line.trim() !== '') || '';
+  const table = parseDelimited(text, detectDelimiter(firstLine));
+  return parseTable(table, existing, (index) => `Γραμμή ${index + 2}`);
+};
+
+const toExistingSet = (names: Iterable<string>) =>
+  new Set(
+    Array.from(names)
+      .map((name) => name.trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+// Ο τίτλος του εγγράφου μπορεί να είναι μέσα στον πίνακα, πάνω από τις κεφαλίδες.
+const HEADER_SEARCH_ROWS = 10;
+
+/**
+ * Πίνακες εγγράφου Word → είδη. Κάθε πίνακας με κεφαλίδα «Όνομα» (σε μία από τις
+ * πρώτες γραμμές του) εισάγεται· οι υπόλοιποι αγνοούνται. Δεν υποθέτουμε σειρά στηλών.
+ */
+export const tablesToParsedImport = (
+  tables: string[][][],
+  existingNames: Iterable<string> = []
+): ParsedImport => {
+  if (tables.length === 0) {
+    return { ...EMPTY, error: 'Δεν βρέθηκε κείμενο στο έγγραφο Word.' };
+  }
+
+  const existing = toExistingSet(existingNames);
+  const results: ParsedImport[] = [];
+
+  tables.forEach((table, tableIndex) => {
+    const headerIndex = table
+      .slice(0, HEADER_SEARCH_ROWS)
+      .findIndex((row) => mapHeader(row).has('name'));
+    if (headerIndex < 0) return;
+
+    const prefix = tables.length > 1 ? `Πίνακας ${tableIndex + 1}, γραμμή` : 'Γραμμή';
+    results.push(
+      parseTable(table.slice(headerIndex), existing, (index) => `${prefix} ${headerIndex + index + 2}`)
+    );
+  });
+
+  const usable = results.filter((result) => !result.error);
+  if (usable.length === 0) {
+    return {
+      ...EMPTY,
+      error:
+        results[0]?.error ??
+        'Δεν βρέθηκε πίνακας με κεφαλίδες στο έγγραφο Word (Όνομα, Κατηγορία, Ποσότητα…).',
+    };
+  }
+
+  return {
+    error: null,
+    items: usable.flatMap((result) => result.items),
+    rows: usable.reduce((sum, result) => sum + result.rows, 0),
+    skipped: usable.reduce((sum, result) => sum + result.skipped, 0),
+    warnings: usable.flatMap((result) => result.warnings).slice(0, 40),
+    notes: Array.from(new Set(usable.flatMap((result) => result.notes))),
   };
 };
 
@@ -356,11 +450,7 @@ export const parseImport = (
     return { ...EMPTY, error: 'Το αρχείο είναι κενό.' };
   }
 
-  const existing = new Set(
-    Array.from(existingNames)
-      .map((name) => name.trim().toLowerCase())
-      .filter(Boolean)
-  );
+  const existing = toExistingSet(existingNames);
 
   if (text.startsWith('[') || text.startsWith('{')) {
     return parseJson(text, existing);
@@ -369,89 +459,415 @@ export const parseImport = (
   return parseCsv(text, existing);
 };
 
-/** Ποια στήλη ενός κεφαλίδα (π.χ. «Όνομα») αντιπροσωπεύει το πεδίο του είδους. */
-const fieldFromCell = (raw: string): Field | null => {
-  const key = normalizeKey(raw);
-  if (!key) return null;
+// ── PDF ────────────────────────────────────────────────────────────────────────
+// Το pdf.js δίνει κομμάτια κειμένου με θέση, όχι πίνακα. Το έγγραφο χωρίζεται σε
+// ενότητες: κάθε γραμμή κεφαλίδων ξεκινά πίνακα, κάθε τίτλος (μεγαλύτερη γραμματοσειρά)
+// τον κλείνει και δίνει την κατηγορία του επόμενου. Μέσα στον πίνακα οι στήλες ορίζονται
+// από τις θέσεις της κεφαλίδας και κάθε κομμάτι κειμένου πάει στη στήλη του.
 
-  const matched = (Object.keys(FIELD_ALIASES) as Field[]).find((field) =>
-    FIELD_ALIASES[field].includes(key)
-  );
-  return matched ?? null;
+// Λέξεις της ίδιας κεφαλίδας («ΚΩΔΙΚΟΣ / REF ΕΙΔΟΥΣ») απέχουν λιγότερο από αυτό.
+const HEADER_WORD_GAP = 6;
+// Κεφαλίδες σε δύο γραμμές («ΤΙΜΗ ΜΟΝ. / (€)») είναι λίγο πάνω ή κάτω από την κύρια γραμμή.
+const HEADER_LINE_SPREAD = 7;
+// Οι κεφαλίδες είναι σύντομες· ένα κελί με πολλές λέξεις είναι δεδομένα, όχι κεφαλίδα.
+const MAX_HEADER_WORDS = 4;
+// Τίτλος ενότητας: γραμματοσειρά τουλάχιστον τόσο μεγαλύτερη από το κείμενο των πινάκων.
+const HEADING_SIZE_RATIO = 1.25;
+// Κείμενο κοντά στο πάνω/κάτω άκρο της σελίδας που επαναλαμβάνεται = κεφαλίδα/υποσέλιδο σελίδας.
+const PAGE_EDGE = 30;
+
+// Γραμμές συνόλων που μπορεί να βρίσκονται μέσα ή αμέσως κάτω από τον πίνακα.
+const TOTAL_WORDS = ['συνολο', 'συνολα', 'total', 'subtotal', 'φπα', 'vat'];
+
+const isTotalsText = (text: string) => normalizeWords(text).some((word) => TOTAL_WORDS.includes(word));
+
+const isPageNumberText = (text: string) =>
+  /(^| )(σελιδα|σελ|page) \d+/.test(normalizeWords(text).join(' '));
+
+const rowText = (row: PdfRowData) => row.cells.map((cell) => cell.text).join(' ');
+
+const missingColumnNotes = (fields: { has: (field: Field) => boolean }): string[] => {
+  const notes: string[] = [];
+  if (!fields.has('category')) {
+    notes.push('Δεν βρέθηκε στήλη «Κατηγορία» — τα είδη θα μπουν στο «Άλλο».');
+  }
+  if (!fields.has('quantity')) {
+    notes.push('Δεν βρέθηκε στήλη «Ποσότητα» — όλα θα εισαχθούν με 0.');
+  }
+  if (!fields.has('unit')) {
+    notes.push('Δεν βρέθηκε στήλη «Μονάδα» — θα χρησιμοποιηθεί «τεμ.».');
+  }
+  return notes;
 };
 
-const findHeaderRow = (rows: PdfRowData[]): { row: PdfRowData; columns: { field: Field; start: number; end: number }[] } | null => {
-  const headerIndex = rows.findIndex((row) => row.cells.some((cell) => fieldFromCell(cell.text) === 'name'));
-  if (headerIndex < 0) return null;
-
-  const row = rows[headerIndex];
-  const columns: { field: Field; start: number; end: number }[] = [];
-
-  for (let i = 0; i < row.cells.length; i += 1) {
-    const cell = row.cells[i];
-    const field = fieldFromCell(cell.text);
-    if (!field) continue;
-
-    const next = row.cells[i + 1];
-    const end = next ? (cell.x + cell.width + next.x) / 2 : cell.x + cell.width + Math.max(cell.width, 10);
-    columns.push({ field, start: cell.x, end });
+const mergePhrases = (cells: PdfCell[]): PdfCell[] => {
+  const phrases: PdfCell[] = [];
+  for (const cell of [...cells].sort((a, b) => a.x - b.x)) {
+    const last = phrases[phrases.length - 1];
+    if (last && cell.x - (last.x + last.width) < HEADER_WORD_GAP) {
+      phrases[phrases.length - 1] = {
+        text: `${last.text} ${cell.text}`,
+        x: last.x,
+        width: Math.max(last.x + last.width, cell.x + cell.width) - last.x,
+        size: Math.max(last.size ?? 0, cell.size ?? 0),
+      };
+    } else {
+      phrases.push({ ...cell });
+    }
   }
+  return phrases;
+};
 
-  if (columns.length < 2) return null;
+/** Πεδίο κεφαλίδας: ακριβές όνομα ή μία από τις λέξεις της («Περιγραφή ζητούμενου υλικού»). */
+const pdfHeaderField = (text: string): { field: Field; exact: boolean } | null => {
+  const words = normalizeWords(text);
+  if (words.length === 0 || words.length > MAX_HEADER_WORDS || isIgnoredHeader(text)) return null;
+  const fields = Object.keys(FIELD_ALIASES) as Field[];
+  const key = normalizeKey(text);
+  const exact = fields.find((field) => FIELD_ALIASES[field].includes(key));
+  if (exact) return { field: exact, exact: true };
+  for (const word of words) {
+    const match = fields.find((field) => FIELD_ALIASES[field].includes(word));
+    if (match) return { field: match, exact: false };
+  }
+  return null;
+};
 
-  return { row, columns };
+interface PdfColumn {
+  field: Field | null;
+  left: number;
+  right: number;
+}
+
+/**
+ * Οι στήλες μιας κεφαλίδας, ή null αν τα κελιά δεν είναι κεφαλίδα. Χρειάζεται στήλη
+ * ονόματος και μία ακόμη αναγνωρισμένη — ή ακριβές «Προϊόν»/«Όνομα» δίπλα σε άλλες στήλες.
+ * Πολλές στήλες περιγραφής επιτρέπονται («Χρήση», «Συσκευασία») και ενώνονται.
+ */
+const headerColumns = (cells: PdfCell[]): PdfColumn[] | null => {
+  const phrases = mergePhrases(cells);
+  const seen = new Set<Field>();
+  let exactName = false;
+
+  const columns = phrases.map((phrase, index) => {
+    const prev = phrases[index - 1];
+    const next = phrases[index + 1];
+    const match = pdfHeaderField(phrase.text);
+    let field = match?.field ?? null;
+    if (field && field !== 'description' && seen.has(field)) field = null;
+    if (field) seen.add(field);
+    if (field === 'name' && match?.exact) exactName = true;
+    // Τα όρια είναι στη μέση του κενού ανάμεσα στις κεφαλίδες, ώστε να χωράνε και
+    // τιμές στοιχισμένες δεξιά ή στο κέντρο.
+    return {
+      field,
+      left: prev ? (prev.x + prev.width + phrase.x) / 2 : -Infinity,
+      right: next ? (phrase.x + phrase.width + next.x) / 2 : Infinity,
+    };
+  });
+
+  const valid = seen.has('name') && (seen.size >= 2 || (exactName && phrases.length >= 2));
+  return valid ? columns : null;
+};
+
+/** Οι γραμμές που ανήκουν στην κεφαλίδα: η ίδια και όσες απέχουν λίγο κάθετα. */
+const headerRowIndexes = (rows: PdfRowData[], headerIndex: number): number[] => {
+  const header = rows[headerIndex];
+  return rows.flatMap((row, index) =>
+    row.page === header.page && Math.abs(row.y - header.y) <= HEADER_LINE_SPREAD ? [index] : []
+  );
+};
+
+/** Αρίθμηση σελίδων, και κείμενο που επαναλαμβάνεται στις άκρες πολλών σελίδων. */
+const pageFurniture = (rows: PdfRowData[]): Set<number> => {
+  const edges = new Map<number, { top: number; bottom: number }>();
+  for (const row of rows) {
+    const edge = edges.get(row.page) ?? { top: -Infinity, bottom: Infinity };
+    edges.set(row.page, { top: Math.max(edge.top, row.y), bottom: Math.min(edge.bottom, row.y) });
+  }
+  const atEdge = (row: PdfRowData) => {
+    const edge = edges.get(row.page);
+    return Boolean(edge && (row.y >= edge.top - PAGE_EDGE || row.y <= edge.bottom + PAGE_EDGE));
+  };
+  // Τα ψηφία δεν μετράνε, ώστε «Σελίδα 1» και «Σελίδα 2» να θεωρούνται ίδιο κείμενο.
+  const keyOf = (row: PdfRowData) =>
+    normalizeWords(rowText(row))
+      .filter((word) => !/^\d+$/.test(word))
+      .join(' ');
+
+  // Κεφαλίδες πινάκων επαναλαμβάνονται συχνά στην κορυφή κάθε σελίδας· δεν είναι υποσέλιδα.
+  const isRepeatable = (row: PdfRowData) => atEdge(row) && !headerColumns(row.cells);
+
+  const pagesByKey = new Map<string, Set<number>>();
+  rows.forEach((row) => {
+    if (!isRepeatable(row)) return;
+    const pages = pagesByKey.get(keyOf(row)) ?? new Set<number>();
+    pages.add(row.page);
+    pagesByKey.set(keyOf(row), pages);
+  });
+
+  return new Set(
+    rows.flatMap((row, index) =>
+      isPageNumberText(rowText(row)) ||
+      (isRepeatable(row) && (pagesByKey.get(keyOf(row))?.size ?? 0) >= 2)
+        ? [index]
+        : []
+    )
+  );
+};
+
+/** Κείμενο τίτλου ως κατηγορία: χωρίς αρίθμηση («1. Υγρά…» → «Υγρά…»). */
+const headingCategory = (row: PdfRowData): string => {
+  const text = mergePhrases(row.cells)[0]?.text.replace(/^\s*\d+[.)]?\s+/, '').trim() ?? '';
+  return text.length >= 2 && text.length <= 60 ? text : '';
+};
+
+interface PdfPart {
+  y: number;
+  text: string;
+}
+
+interface PdfRecord {
+  page: number;
+  y: number;
+  /** Κείμενο ανά στήλη (δείκτης στο `columns` της ενότητας). */
+  parts: Map<number, PdfPart[]>;
+}
+
+interface PdfSegment {
+  columns: PdfColumn[];
+  category: string;
+  records: PdfRecord[];
+}
+
+const looksNumeric = (value: string) => /^-?\d[\d.,]*$/.test(value.trim());
+
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+};
+
+/** Τυπική απόσταση ανάμεσα σε διαδοχικές γραμμές της ίδιας σελίδας, ή null. */
+const typicalGap = (records: PdfRecord[]): number | null => {
+  const gaps = records
+    .slice(1)
+    .map((record, index) =>
+      record.page === records[index].page ? Math.abs(records[index].y - record.y) : 0
+    )
+    .filter((gap) => gap > 0);
+  return gaps.length > 0 ? median(gaps) : null;
+};
+
+const toRecord = (row: PdfRowData, columns: PdfColumn[]): PdfRecord | null => {
+  const parts = new Map<number, PdfPart[]>();
+  for (const cell of row.cells) {
+    const text = cell.text.trim();
+    const center = cell.x + cell.width / 2;
+    const index = columns.findIndex((column) => center >= column.left && center < column.right);
+    if (!text || index < 0 || !columns[index].field) continue;
+    parts.set(index, [...(parts.get(index) ?? []), { y: row.y, text }]);
+  }
+  return parts.size > 0 ? { page: row.page, y: row.y, parts } : null;
+};
+
+const mergeInto = (target: PdfRecord, source: PdfRecord) => {
+  source.parts.forEach((parts, index) => {
+    target.parts.set(index, [...(target.parts.get(index) ?? []), ...parts]);
+  });
 };
 
 /**
- * Μετατρέπει τις εξαγωγές γραμμών ενός PDF σε προδιαγνωσμένα είδη, χρησιμοποιώντας
- * τον αντίστοιχο κεφαλίδα για αντιστοίχιση στηλών. Δεν εκτελεί εισαγωγές —
- * επιστρέφει προ-προεναισθημένα drafts για προεπισκόπηση.
+ * Γραμμές PDF → είδη. Ό,τι είναι εκτός πινάκων (στοιχεία εταιρείας, εισαγωγικό κείμενο,
+ * οδηγίες, υποσέλιδα, σύνολα) αγνοείται. Κελιά σε πολλές γραμμές ενώνονται, είτε το
+ * κείμενο είναι στοιχισμένο πάνω είτε στο κέντρο. Δεν υποθέτουμε σειρά στηλών.
  */
 export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterable<string> = []): ParsedImport => {
   if (rows.length === 0) {
     return { ...EMPTY, error: 'Δεν βρέθηκε κείμενο στο αρχείο PDF.' };
   }
 
-  const header = findHeaderRow(rows);
-  if (!header) {
+  const skip = pageFurniture(rows);
+
+  // 1. Κεφαλίδες πινάκων (μαζί με τις γραμμές τους, για κεφαλίδες σε δύο γραμμές).
+  const headerAt = new Map<number, PdfColumn[]>();
+  const headerLines = new Set<number>();
+  rows.forEach((row, index) => {
+    if (skip.has(index) || headerLines.has(index) || !headerColumns(row.cells)) return;
+    const lines = headerRowIndexes(rows, index).filter((line) => !skip.has(line));
+    lines.forEach((line) => headerLines.add(line));
+    const columns = headerColumns(lines.flatMap((line) => rows[line].cells)) ?? headerColumns(row.cells);
+    if (columns) headerAt.set(index, columns);
+  });
+
+  if (headerAt.size === 0) {
     return {
       ...EMPTY,
-      error: 'Δεν βρέθηκε γραμμή κεφαλίδων στο PDF (Όνομα, Κατηγορία, Ποσότητα…).',
+      error:
+        'Δεν βρέθηκε πίνακας με κεφαλίδες στο PDF. Χρειάζεται στήλη ονόματος (π.χ. «Όνομα», «Είδος», «Προϊόν», «Περιγραφή») και τουλάχιστον μία ακόμη στήλη.',
     };
   }
 
-  const dataRows = rows.filter((_, index) => index !== rows.indexOf(header.row));
+  // 2. Μέγεθος κειμένου πινάκων, για να ξεχωρίζουν οι τίτλοι ενοτήτων.
+  const sizes = rows.flatMap((row) => row.cells.map((cell) => cell.size ?? 0)).filter((size) => size > 0);
+  const bodySize = sizes.length > 0 ? median(sizes) : 0;
+  const lineHeight = bodySize > 0 ? bodySize * 1.3 : 12;
+  const isHeading = (row: PdfRowData) =>
+    bodySize > 0 &&
+    Math.max(...row.cells.map((cell) => cell.size ?? 0)) >= bodySize * HEADING_SIZE_RATIO &&
+    mergePhrases(row.cells).length <= 2 &&
+    rowText(row).length <= 100;
+
+  // 3. Ενότητες: από κάθε κεφαλίδα μέχρι τον επόμενο τίτλο ή την επόμενη κεφαλίδα.
+  //    Ένας πίνακας συνεχίζει στην επόμενη σελίδα αν δεν μπει τίτλος ενδιάμεσα.
+  const segments: PdfSegment[] = [];
+  let current: PdfSegment | null = null;
+  let lastHeading: { index: number; category: string } | null = null;
+  let previous = -1;
+
+  rows.forEach((row, index) => {
+    if (skip.has(index)) return;
+    const columns = headerAt.get(index);
+    if (columns) {
+      // Τίτλος ακριβώς πάνω από τον πίνακα = κατηγορία των ειδών του.
+      const category = lastHeading && lastHeading.index === previous ? lastHeading.category : '';
+      current = { columns, category, records: [] };
+      segments.push(current);
+      return;
+    }
+    if (headerLines.has(index)) return;
+
+    if (isHeading(row)) {
+      current = null;
+      lastHeading = { index, category: headingCategory(row) };
+    } else if (current) {
+      const record = toRecord(row, current.columns);
+      if (record) current.records.push(record);
+    }
+    previous = index;
+  });
+
+  // 4. Κάθε ενότητα → είδη.
   const items: NewStockItem[] = [];
   const warnings: string[] = [];
+  const presentFields = new Set<Field>();
+  let total = 0;
+  // Ένα set για όλο το αρχείο, ώστε να πιάνονται και τα διπλά ονόματα μέσα στο ίδιο PDF.
+  const existing = toExistingSet(existingNames);
 
-  for (const row of dataRows) {
-    const values = new Map<Field, string>();
+  for (const segment of segments) {
+    const { columns } = segment;
+    const has = (record: PdfRecord, field: Field) =>
+      columns.some((column, index) => column.field === field && record.parts.has(index));
+    const textOf = (record: PdfRecord, field: Field) =>
+      columns
+        .flatMap((column, index) => {
+          const parts = column.field === field ? record.parts.get(index) : undefined;
+          return parts ? [[...parts].sort((a, b) => b.y - a.y).map((part) => part.text).join(' ')] : [];
+        })
+        .join(' · ');
+    const hasOther = (record: PdfRecord) =>
+      columns.some((column, index) => column.field && column.field !== 'name' && record.parts.has(index));
+    const isTotals = (record: PdfRecord) =>
+      Array.from(record.parts.values()).some((parts) => parts.some((part) => isTotalsText(part.text)));
 
-    for (const column of header.columns) {
-      const cell = row.cells.find(
-        (candidate) => candidate.x + candidate.width / 2 >= column.start && candidate.x + candidate.width / 2 < column.end
+    const hasQuantityColumn = columns.some((column) => column.field === 'quantity');
+    columns.forEach((column) => column.field && presentFields.add(column.field));
+    if (segment.category) presentFields.add('category');
+
+    // α. Κελιά σε πολλές γραμμές: σε πίνακα με κενό ανάμεσα στις γραμμές του, ό,τι
+    //    απέχει μόνο μία γραμμή κειμένου είναι συνέχεια της ίδιας γραμμής πίνακα.
+    //    Σε πυκνό πίνακα (χωρίς κενά) κάθε γραμμή είναι ξεχωριστή.
+    const spaced = segment.records.some(
+      (record, index) =>
+        index > 0 &&
+        record.page === segment.records[index - 1].page &&
+        segment.records[index - 1].y - record.y > lineHeight * 1.4
+    );
+    const records: PdfRecord[] = [];
+    let lastY = Infinity;
+    for (const record of segment.records) {
+      const prev = records[records.length - 1];
+      const bothQuantities =
+        prev && hasQuantityColumn && has(prev, 'quantity') && has(record, 'quantity');
+      if (spaced && prev && prev.page === record.page && lastY - record.y <= lineHeight * 1.15 && !bothQuantities) {
+        mergeInto(prev, record);
+        if (!has(prev, 'quantity') || has(record, 'quantity')) prev.y = record.y;
+      } else {
+        records.push(record);
+      }
+      lastY = record.y;
+    }
+
+    // β. «Γραμμή είδους»: αριθμός στην ποσότητα, ή (χωρίς στήλη ποσότητας) όνομα μαζί
+    //    με άλλο πεδίο. Γραμμές με όνομα και άλλο πεδίο αλλά κενή ποσότητα δεκτές μόνο
+    //    μέσα στον πίνακα. Γραμμές συνόλων δεν είναι ποτέ είδη.
+    const isStrong = (record: PdfRecord) =>
+      hasQuantityColumn
+        ? looksNumeric(textOf(record, 'quantity'))
+        : has(record, 'name') && hasOther(record);
+    const strong = records.filter((record) => !isTotals(record) && isStrong(record));
+    const rowGap = typicalGap(strong);
+    const tableDistance = (rowGap ?? lineHeight * 2) * 2.25;
+    const nearStrong = (record: PdfRecord) =>
+      strong.some((other) => other.page === record.page && Math.abs(other.y - record.y) <= tableDistance);
+
+    const anchors = records.filter(
+      (record) =>
+        !isTotals(record) &&
+        (isStrong(record) ||
+          (has(record, 'name') &&
+            hasOther(record) &&
+            !(hasQuantityColumn && has(record, 'quantity')) &&
+            nearStrong(record)))
+    );
+
+    // γ. Υπόλοιπα κομμάτια (π.χ. όνομα σε δεύτερη γραμμή με διαφορετική απόσταση)
+    //    πάνε στη γραμμή είδους από πάνω — ή από κάτω, αν είναι πολύ πιο κοντά
+    //    (κείμενο στοιχισμένο στο κέντρο του κελιού). Μακριά κομμάτια αγνοούνται.
+    if (anchors.length > 0) {
+      const limit = Math.min(lineHeight * 3.5, rowGap ?? Infinity);
+      const fragments = records.filter(
+        (record) => !anchors.includes(record) && !isTotals(record) && !has(record, 'quantity')
       );
-      const text = cell ? cell.text.trim() : '';
-      if (text && !values.has(column.field)) {
-        values.set(column.field, text);
+      for (const fragment of fragments) {
+        let above: PdfRecord | null = null;
+        let below: PdfRecord | null = null;
+        for (const anchor of anchors) {
+          if (anchor.page !== fragment.page) continue;
+          if (anchor.y >= fragment.y && (!above || anchor.y < above.y)) above = anchor;
+          if (anchor.y < fragment.y && (!below || anchor.y > below.y)) below = anchor;
+        }
+        const distAbove = above ? above.y - fragment.y : Infinity;
+        const distBelow = below ? fragment.y - below.y : Infinity;
+        const target = distBelow < distAbove * 0.5 ? below : above;
+        if (target && Math.min(distAbove, distBelow) <= limit && Math.abs(target.y - fragment.y) <= limit) {
+          mergeInto(target, fragment);
+        }
       }
     }
 
-    const get = (field: Field) => values.get(field) ?? '';
-    const item = buildItem(get, new Set(Array.from(existingNames).map((n) => n.trim().toLowerCase()).filter(Boolean)), (message) => {
-      if (warnings.length < 40) warnings.push(`Σελίδα ${row.page}: ${message}`);
-    });
+    // Πίνακας μόνο με ονόματα: κάθε γραμμή είναι είδος.
+    const groups = anchors.length > 0 ? anchors : records.filter((record) => has(record, 'name') && !isTotals(record));
+    total += groups.length;
 
-    if (item) items.push(item);
+    for (const record of groups) {
+      const get = (field: Field) => {
+        const value = textOf(record, field);
+        return field === 'category' && !value ? segment.category : value;
+      };
+      const item = buildItem(get, existing, (message) => {
+        if (warnings.length < 40) warnings.push(`Σελίδα ${record.page}: ${message}`);
+      });
+      if (item) items.push(item);
+    }
   }
 
   return {
     error: null,
     items,
-    rows: dataRows.length,
-    skipped: dataRows.length - items.length,
+    rows: total,
+    skipped: total - items.length,
     warnings,
-    notes: [],
+    notes: missingColumnNotes(presentFields),
   };
 };
-

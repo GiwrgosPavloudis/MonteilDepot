@@ -6,32 +6,54 @@ import { CompactStatsStrip } from './CompactStatsStrip';
 import { LowStockStrip } from './LowStockStrip';
 import { StockCard } from './StockCard';
 import { ItemDetailSheet } from './ItemDetailSheet';
-import { NumpadModal } from './NumpadModal';
 import { ItemModal } from './ItemModal';
 import { ImportModal } from './ImportModal';
 import { OrderListView } from './OrderListView';
+import { FaultsView } from './FaultsView';
+import { JobsView } from './JobsView';
 import { MovementsLogView } from './MovementsLogView';
 import { AccessCodesView } from './AccessCodesView';
+import { NotificationSettingsView } from './NotificationSettingsView';
 import { ToastContainer } from './ToastContainer';
 import { LoginScreen } from './LoginScreen';
-import { SetupScreen } from './SetupScreen';
+import { RegisterScreen } from './RegisterScreen';
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 import type { StockItem } from '../types';
-import { Boxes, Plus, FileUp } from 'lucide-react';
+import { hasOpenFault, isLowStock, isOutOfStock, isShortage, statusRank } from '../lib/stockStatus';
+import { FAVORITES_CATEGORY, matchesCategory, matchesSearch } from '../lib/search';
+import { Boxes, Check, FileUp, ListChecks, Plus, Trash2 } from 'lucide-react';
+import clsx from 'clsx';
+
+type Tab = 'stock' | 'jobs' | 'orders' | 'faults' | 'movements' | 'codes' | 'settings';
+
+const TABS: readonly Tab[] = ['stock', 'jobs', 'orders', 'faults', 'movements', 'codes', 'settings'];
+
+/** `/?tab=orders` (π.χ. από το πάτημα μιας ειδοποίησης) → καρτέλα. */
+const tabFromUrl = (url: string): Tab | null => {
+  const tab = new URL(url, window.location.origin).searchParams.get('tab');
+  return TABS.includes(tab as Tab) ? (tab as Tab) : null;
+};
 
 export const MainContent: React.FC = () => {
-  const { currentUser, codes, loading: authLoading } = useAuth();
-  const { items, filters, setExactQuantity } = useStock();
+  const { currentUser, isAdmin, loading: authLoading } = useAuth();
+  const { items, filters, deleteItems, favorites } = useStock();
 
-  const [activeTab, setActiveTab] = useState<'stock' | 'orders' | 'movements' | 'codes'>('stock');
+  const [selectedTab, setActiveTab] = useState<Tab>('stock');
+  // Ο Εργάτης βλέπει μόνο Απόθεμα και Εργασίες, ό,τι κι αν έχει μείνει επιλεγμένο (π.χ. αλλαγή ρόλου).
+  const activeTab: Tab = isAdmin || selectedTab === 'jobs' ? selectedTab : 'stock';
+
+  // Μαζική επιλογή/διαγραφή ειδών.
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  // Εκτός σύνδεσης: πρώτα η σύνδεση, με επιλογή δημιουργίας κωδικού από κάτω.
+  const [showRegister, setShowRegister] = useState(false);
 
   // Modals
   const [detailItem, setDetailItem] = useState<StockItem | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
-
-  const [numpadItem, setNumpadItem] = useState<StockItem | null>(null);
-  const [isNumpadOpen, setIsNumpadOpen] = useState(false);
 
   const [itemToEdit, setItemToEdit] = useState<StockItem | null>(null);
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
@@ -47,75 +69,60 @@ export const MainContent: React.FC = () => {
   const isInitialSortDone = useRef<boolean>(false);
   const itemsRef = useRef<StockItem[]>(items);
   itemsRef.current = items;
+  // Η σειρά της λίστας δεν ξαναϋπολογίζεται όταν ο χρήστης βάζει/βγάζει αστέρι (κανόνας 3):
+  // ένα είδος που βγαίνει από τα «Συχνά» φεύγει με την ανανέωση, όχι κάτω από το δάχτυλο.
+  const favoritesRef = useRef(favorites);
+  favoritesRef.current = favorites;
+
+  // Αναζήτηση (χωρίς τόνους/πεζά-κεφαλαία) + κατηγορία ή «Συχνά».
+  const matchesScope = (item: StockItem, favoriteIds: ReadonlySet<string>) =>
+    matchesSearch(item, filters.search) && matchesCategory(item, filters.category, favoriteIds);
 
   // 1. Calculate Warehouse-Wide Totals for Admin & Navbar (regardless of active category/search filter)
   const totalWarehouseLow = useMemo(() => {
-    return items.filter((i) => i.quantity <= i.minQuantity).length;
+    return items.filter(isShortage).length;
   }, [items]);
 
+  // Ανοιχτές βλάβες μηχανημάτων (αριθμός στην καρτέλα «Βλάβες»· δεν μετράνε στην έλλειψη).
+  const openFaultCount = useMemo(() => items.filter(hasOpenFault).length, [items]);
+
   // 2. Calculate Scoped Items for Segmented Control counts (follows selected category & search)
-  const scopedCategoryItems = useMemo(() => {
-    return items.filter((item) => {
-      if (filters.search) {
-        const q = filters.search.toLowerCase();
-        const matchName = item.name.toLowerCase().includes(q);
-        const matchLoc = item.location.toLowerCase().includes(q);
-        if (!matchName && !matchLoc) return false;
-      }
-      if (filters.category !== 'all' && item.category !== filters.category) {
-        return false;
-      }
-      return true;
-    });
-  }, [items, filters.search, filters.category]);
+  const scopedCategoryItems = items.filter((item) => matchesScope(item, favorites));
 
   const segmentedTotalCount = scopedCategoryItems.length;
-  // "Η «Έλλειψη» περιλαμβάνει και τα εξαντλημένα, ώστε ο αριθμός να συμφωνεί με το «16 είδη σε έλλειψη» παρακάτω (το «Εξαντλήθηκαν» είναι υποσύνολό της)."
-  const segmentedLowCount = scopedCategoryItems.filter((i) => i.quantity <= i.minQuantity).length;
-  const segmentedOutCount = scopedCategoryItems.filter((i) => i.quantity === 0).length;
+  // Τα φίλτρα «Λίγο έμεινε» και «Τελείωσε» δεν επικαλύπτονται: κάθε είδος μετράει σε ένα.
+  // Η μπάρα «x είδη σε έλλειψη» και η Παραγγελία μετρούν και τα δύο (totalWarehouseLow).
+  const segmentedLowCount = scopedCategoryItems.filter(isLowStock).length;
+  const segmentedOutCount = scopedCategoryItems.filter(isOutOfStock).length;
 
   // 3. Compute and Freeze Sort Order (ONLY on filter changes, explicit refresh, or initial load)
   const recalculateSortOrder = useCallback(() => {
     const currentItems = itemsRef.current;
     if (currentItems.length === 0) return;
 
-    // Filter by search, category, and status
+    // Filter by search, category («Συχνά» μετρά τα αστέρια τη στιγμή της ανανέωσης), and status
     const filtered = currentItems.filter((item) => {
-      if (filters.search) {
-        const q = filters.search.toLowerCase();
-        const matchName = item.name.toLowerCase().includes(q);
-        const matchLoc = item.location.toLowerCase().includes(q);
-        if (!matchName && !matchLoc) return false;
-      }
-      if (filters.category !== 'all' && item.category !== filters.category) {
+      if (
+        !matchesSearch(item, filters.search) ||
+        !matchesCategory(item, filters.category, favoritesRef.current)
+      ) {
         return false;
       }
       // Status filter
+      // Η κατάσταση είναι πεδίο του είδους, όχι αποτέλεσμα της ποσότητας.
       if (filters.status === 'out') {
-        return item.quantity === 0;
+        return isOutOfStock(item);
       }
       if (filters.status === 'low') {
-        return item.quantity <= item.minQuantity; // includes 0
+        return isLowStock(item);
       }
       return true;
     });
 
-    // Sort order:
-    // 1st: Out of stock (quantity === 0)
-    // 2nd: Low stock (0 < quantity <= minQuantity)
-    // 3rd: Adequate (quantity > minQuantity)
-    // Alphabetical inside each tier
-    const sorted = [...filtered].sort((a, b) => {
-      const aIsOut = a.quantity === 0 ? 1 : 0;
-      const bIsOut = b.quantity === 0 ? 1 : 0;
-      if (aIsOut !== bIsOut) return bIsOut - aIsOut;
-
-      const aIsLow = a.quantity > 0 && a.quantity <= a.minQuantity ? 1 : 0;
-      const bIsLow = b.quantity > 0 && b.quantity <= b.minQuantity ? 1 : 0;
-      if (aIsLow !== bIsLow) return bIsLow - aIsLow;
-
-      return a.name.localeCompare(b.name, 'el');
-    });
+    // Sort order: εξαντλημένα → σε έλλειψη → υπόλοιπα, αλφαβητικά μέσα σε κάθε ομάδα.
+    const sorted = [...filtered].sort(
+      (a, b) => statusRank(a) - statusRank(b) || a.name.localeCompare(b.name, 'el')
+    );
 
     setFrozenItemIds(sorted.map((i) => i.id));
   }, [filters.search, filters.category, filters.status]);
@@ -143,15 +150,9 @@ export const MainContent: React.FC = () => {
       const currentSet = new Set(prev);
       const newIds: string[] = [];
       for (const item of items) {
-        if (!currentSet.has(item.id)) {
-          // Check if it matches active search and category
-          let matches = true;
-          if (filters.category !== 'all' && item.category !== filters.category) matches = false;
-          if (filters.search) {
-            const q = filters.search.toLowerCase();
-            if (!item.name.toLowerCase().includes(q) && !item.location.toLowerCase().includes(q)) matches = false;
-          }
-          if (matches) newIds.push(item.id);
+        // Check if it matches active search and category
+        if (!currentSet.has(item.id) && matchesScope(item, favoritesRef.current)) {
+          newIds.push(item.id);
         }
       }
       if (newIds.length > 0) {
@@ -180,7 +181,40 @@ export const MainContent: React.FC = () => {
   // Κάθε νέα σύνδεση ξεκινά από το απόθεμα.
   useEffect(() => {
     setActiveTab('stock');
+    setShowRegister(false);
+    setSelecting(false);
+    setSelectedIds(new Set());
+    setConfirmBulkDelete(false);
   }, [currentUser?.id]);
+
+  const exitSelection = () => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+    setConfirmBulkDelete(false);
+  };
+
+  const changeTab = (tab: Tab) => {
+    setActiveTab(tab);
+    exitSelection();
+  };
+
+  // Πάτημα ειδοποίησης: η εφαρμογή ανοίγει στο `/?tab=orders`, ή —αν είναι ήδη ανοιχτή— ο
+  // service worker στέλνει μήνυμα `open-url`. Ο Εργάτης μένει πάντα στο Απόθεμα (activeTab).
+  useEffect(() => {
+    const initial = tabFromUrl(window.location.href);
+    if (initial) {
+      setActiveTab(initial);
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'open-url') return;
+      const tab = tabFromUrl(String(event.data.url));
+      if (tab) setActiveTab(tab);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
 
   // Πρώτη ρύθμιση ή σύνδεση με κωδικό
   if (authLoading) {
@@ -194,7 +228,11 @@ export const MainContent: React.FC = () => {
   }
 
   if (!currentUser) {
-    return codes.length === 0 ? <SetupScreen /> : <LoginScreen />;
+    return showRegister ? (
+      <RegisterScreen onLogin={() => setShowRegister(false)} />
+    ) : (
+      <LoginScreen onRegister={() => setShowRegister(true)} />
+    );
   }
 
   // Create an O(1) lookup map of items
@@ -208,14 +246,38 @@ export const MainContent: React.FC = () => {
     if (it) displayedItems.push(it);
   });
 
+  // Μετράνε μόνο τα επιλεγμένα που φαίνονται με τα τρέχοντα φίλτρα, ώστε να μη
+  // διαγραφεί κάτι που ο χρήστης δεν βλέπει.
+  const selectedVisible = displayedItems.filter((item) => selectedIds.has(item.id));
+  const allVisibleSelected =
+    displayedItems.length > 0 && selectedVisible.length === displayedItems.length;
+
+  const toggleSelect = (item: StockItem) => {
+    setConfirmBulkDelete(false);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(item.id)) next.delete(item.id);
+      else next.add(item.id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setConfirmBulkDelete(false);
+    setSelectedIds(allVisibleSelected ? new Set() : new Set(displayedItems.map((item) => item.id)));
+  };
+
+  const handleBulkDelete = async () => {
+    setIsBulkDeleting(true);
+    const ok = await deleteItems(selectedVisible.map((item) => item.id));
+    setIsBulkDeleting(false);
+    if (ok) exitSelection();
+    else setConfirmBulkDelete(false);
+  };
+
   const handleOpenDetails = (item: StockItem) => {
     setDetailItem(item);
     setIsDetailOpen(true);
-  };
-
-  const handleOpenNumpad = (item: StockItem) => {
-    setNumpadItem(item);
-    setIsNumpadOpen(true);
   };
 
   const handleOpenAddItem = () => {
@@ -234,17 +296,22 @@ export const MainContent: React.FC = () => {
 
       <Navbar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={changeTab}
         lowStockCount={totalWarehouseLow}
+        faultCount={openFaultCount}
       />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-4 safe-bottom">
         {activeTab === 'stock' && (
           <div className="space-y-3">
-            <SearchAndCategoryChips
-              onRefresh={handleManualRefresh}
-              isRefreshing={isRefreshing}
-            />
+            {/* Αναζήτηση + κατηγορίες μένουν σταθερές κάτω από το header κατά την κύλιση.
+                Το -mt-4 «τρώει» το padding του main ώστε να ακουμπά στο header. */}
+            <div className="sticky top-(--app-header-h) z-30 -mx-4 -mt-4 border-b border-line bg-canvas/95 px-4 pb-2.5 pt-3 backdrop-blur-xl">
+              <SearchAndCategoryChips
+                onRefresh={handleManualRefresh}
+                isRefreshing={isRefreshing}
+              />
+            </div>
 
             <CompactStatsStrip
               totalCount={segmentedTotalCount}
@@ -252,12 +319,43 @@ export const MainContent: React.FC = () => {
               outCount={segmentedOutCount}
             />
 
+            {/* Ο Εργάτης βλέπει μόνο το πλήθος· τον σύνδεσμο «Λίστα παραγγελίας» μόνο ο Διαχειριστής. */}
             <LowStockStrip
               totalWarehouseLowCount={totalWarehouseLow}
-              onGoToOrders={() => setActiveTab('orders')}
+              onGoToOrders={isAdmin ? () => changeTab('orders') : undefined}
             />
 
             <section className="panel overflow-hidden">
+              {selecting ? (
+                <div className="flex h-10 items-center justify-between border-b border-line pl-3 pr-1.5">
+                  <button
+                    type="button"
+                    onClick={toggleSelectAll}
+                    disabled={displayedItems.length === 0}
+                    className="flex h-8 items-center gap-2 rounded pr-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:text-fg disabled:opacity-40"
+                  >
+                    <span
+                      className={clsx(
+                        'grid h-5 w-5 place-items-center rounded border transition-colors',
+                        allVisibleSelected ? 'border-fg bg-fg text-canvas' : 'border-line-2 bg-surface-2'
+                      )}
+                    >
+                      {allVisibleSelected && <Check className="h-3.5 w-3.5" strokeWidth={2.75} />}
+                    </span>
+                    <span>
+                      Επιλογή όλων <span className="num text-fg-3">({displayedItems.length})</span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={exitSelection}
+                    className="flex h-7 items-center rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                  >
+                    Τέλος
+                  </button>
+                </div>
+              ) : (
               <div className="flex h-10 items-center justify-between border-b border-line pl-3 pr-1.5">
                 <div className="flex items-center gap-2">
                   <span className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3">
@@ -266,7 +364,20 @@ export const MainContent: React.FC = () => {
                   <span className="num text-[11px] text-fg-3">{displayedItems.length}</span>
                 </div>
 
+                {/* Ενέργειες Διαχειριστή — ο server τις απορρίπτει και για Εργάτη. */}
+                {isAdmin && (
                 <div className="flex items-center gap-1">
+                  {items.length > 0 && (
+                    <button
+                      onClick={() => setSelecting(true)}
+                      className="flex h-7 items-center gap-1 rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                      title="Επιλογή ειδών για διαγραφή"
+                    >
+                      <ListChecks className="h-3.5 w-3.5" strokeWidth={2} />
+                      <span className="hidden sm:inline">Επιλογή</span>
+                    </button>
+                  )}
+
                   <button
                     onClick={() => setIsImportOpen(true)}
                     className="flex h-7 items-center gap-1 rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
@@ -284,16 +395,20 @@ export const MainContent: React.FC = () => {
                     <span>Νέο είδος</span>
                   </button>
                 </div>
+                )}
               </div>
+              )}
 
               {items.length === 0 ? (
                 <div className="flex flex-col items-center px-4 py-16 text-center">
                   <Boxes className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.75} />
                   <p className="text-[12.5px] font-medium text-fg">Η αποθήκη είναι άδεια</p>
                   <p className="mt-1 max-w-[260px] text-[11.5px] leading-5 text-fg-3">
-                    Προσθέστε το πρώτο είδος χειροκίνητα ή ανεβάστε αρχείο CSV/JSON με όλα τα
-                    είδη μαζί.
+                    {isAdmin
+                      ? 'Προσθέστε το πρώτο είδος χειροκίνητα ή ανεβάστε αρχείο CSV, PDF ή Word με όλα τα είδη μαζί.'
+                      : 'Ο Διαχειριστής δεν έχει προσθέσει ακόμη είδη.'}
                   </p>
+                  {isAdmin && (
                   <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                     <button onClick={handleOpenAddItem} className="btn btn-primary">
                       <Plus className="h-3.5 w-3.5" strokeWidth={2} />
@@ -304,10 +419,13 @@ export const MainContent: React.FC = () => {
                       <span>Εισαγωγή από αρχείο</span>
                     </button>
                   </div>
+                  )}
                 </div>
               ) : displayedItems.length === 0 ? (
                 <div className="px-4 py-14 text-center text-[12px] text-fg-3">
-                  Δεν βρέθηκαν είδη με αυτά τα φίλτρα.
+                  {filters.category === FAVORITES_CATEGORY && !filters.search
+                    ? 'Δεν έχετε ακόμη συχνά είδη. Πατήστε το αστέρι δίπλα σε ένα είδος για να το βρίσκετε εδώ.'
+                    : 'Δεν βρέθηκαν είδη με αυτά τα φίλτρα.'}
                 </div>
               ) : (
                 <div className="divide-y divide-line">
@@ -316,30 +434,107 @@ export const MainContent: React.FC = () => {
                       key={item.id}
                       item={item}
                       onOpenDetails={handleOpenDetails}
-                      onOpenNumpad={handleOpenNumpad}
+                      selecting={selecting}
+                      selected={selectedIds.has(item.id)}
+                      onToggleSelect={toggleSelect}
                     />
                   ))}
                 </div>
               )}
             </section>
 
-            {/* Mobile-only primary action */}
-            <button
-              onClick={handleOpenAddItem}
-              className="fixed bottom-5 right-5 z-40 grid h-12 w-12 place-items-center rounded-full bg-fg text-canvas shadow-lg shadow-black/50 transition-colors hover:bg-white active:bg-fg/90 sm:hidden"
-              title="Προσθήκη νέου είδους"
-              aria-label="Προσθήκη νέου είδους"
-            >
-              <Plus className="h-5 w-5" strokeWidth={2.25} />
-            </button>
+            {selecting ? (
+              <>
+                {/* Χώρος ώστε η μπάρα να μην κρύβει την τελευταία γραμμή */}
+                <div className="h-20" aria-hidden />
+
+                <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-4 safe-bottom animate-sheet">
+                  <div className="panel mx-auto flex max-w-5xl items-center gap-2 p-2 pl-3 shadow-lg shadow-black/40">
+                    {confirmBulkDelete ? (
+                      <>
+                        <p className="min-w-0 flex-1 text-[12px] leading-4 text-fg">
+                          Διαγραφή{' '}
+                          <span className="num font-medium">{selectedVisible.length}</span>{' '}
+                          {selectedVisible.length === 1 ? 'είδους' : 'ειδών'};
+                          <span className="block text-[11px] text-fg-3">
+                            Το ιστορικό κινήσεων κρατιέται.
+                          </span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmBulkDelete(false)}
+                          disabled={isBulkDeleting}
+                          className="btn btn-ghost h-11"
+                        >
+                          Άκυρο
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleBulkDelete}
+                          disabled={isBulkDeleting}
+                          className="btn btn-danger h-11"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+                          <span>{isBulkDeleting ? 'Διαγραφή…' : 'Διαγραφή'}</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="min-w-0 flex-1 text-[12px] text-fg-2">
+                          {selectedVisible.length === 0 ? (
+                            'Επιλέξτε είδη'
+                          ) : (
+                            <>
+                              <span className="num font-medium text-fg">{selectedVisible.length}</span>{' '}
+                              {selectedVisible.length === 1 ? 'επιλεγμένο' : 'επιλεγμένα'}
+                            </>
+                          )}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmBulkDelete(true)}
+                          disabled={selectedVisible.length === 0}
+                          className="btn btn-danger h-11 disabled:opacity-40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+                          <span>Διαγραφή</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </>
+            ) : isAdmin && (
+              <>
+                {/* Χώρος στο τέλος της λίστας ώστε το «+» να μην καλύπτει τα κουμπιά
+                    αναφοράς του τελευταίου είδους (μόνο στο κινητό, όπου υπάρχει το «+»). */}
+                <div className="h-16 sm:hidden" aria-hidden />
+                {/* Mobile-only primary action */}
+                <button
+                  onClick={handleOpenAddItem}
+                  className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-5 z-40 grid h-12 w-12 place-items-center rounded-full bg-fg text-canvas shadow-lg shadow-black/50 transition-colors hover:bg-white active:bg-fg/90 sm:hidden"
+                  title="Προσθήκη νέου είδους"
+                  aria-label="Προσθήκη νέου είδους"
+                >
+                  <Plus className="h-5 w-5" strokeWidth={2.25} />
+                </button>
+              </>
+            )}
           </div>
         )}
 
-        {activeTab === 'orders' && <OrderListView />}
+        {activeTab === 'jobs' && <JobsView />}
 
-        {activeTab === 'movements' && <MovementsLogView />}
+        {/* Για Εργάτη το activeTab είναι μόνο 'stock' ή 'jobs'· ο διπλός έλεγχος είναι για ασφάλεια. */}
+        {isAdmin && activeTab === 'orders' && <OrderListView />}
 
-        {activeTab === 'codes' && <AccessCodesView />}
+        {isAdmin && activeTab === 'faults' && <FaultsView />}
+
+        {isAdmin && activeTab === 'movements' && <MovementsLogView />}
+
+        {isAdmin && activeTab === 'codes' && <AccessCodesView />}
+
+        {isAdmin && activeTab === 'settings' && <NotificationSettingsView />}
       </main>
 
       <ItemDetailSheet
@@ -347,13 +542,6 @@ export const MainContent: React.FC = () => {
         onClose={() => setIsDetailOpen(false)}
         item={detailItem}
         onEdit={handleOpenEditItem}
-      />
-
-      <NumpadModal
-        isOpen={isNumpadOpen}
-        onClose={() => setIsNumpadOpen(false)}
-        item={numpadItem}
-        onSave={(itemId, newQty) => setExactQuantity(itemId, newQty)}
       />
 
       <ItemModal

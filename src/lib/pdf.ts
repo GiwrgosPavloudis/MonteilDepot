@@ -9,6 +9,8 @@ export interface PdfCell {
   text: string;
   x: number;
   width: number;
+  /** Μέγεθος γραμματοσειράς· οι τίτλοι ενοτήτων είναι μεγαλύτεροι από το κείμενο των πινάκων. */
+  size?: number;
 }
 
 export interface PdfRowData {
@@ -24,6 +26,7 @@ interface PdfTextItem {
   x: number;
   width: number;
   y: number;
+  size: number;
 }
 
 interface PdfContentItem {
@@ -51,7 +54,9 @@ const groupItemsIntoRows = (items: PdfTextItem[], page: number): PdfRowData[] =>
     rows.push({
       page,
       y: first.y,
-      cells: [...current].sort((a, b) => a.x - b.x).map((item) => ({ text: item.text, x: item.x, width: item.width })),
+      cells: [...current]
+        .sort((a, b) => a.x - b.x)
+        .map((item) => ({ text: item.text, x: item.x, width: item.width, size: item.size })),
     });
     current = [];
   };
@@ -70,11 +75,19 @@ const groupItemsIntoRows = (items: PdfTextItem[], page: number): PdfRowData[] =>
   return rows.sort((a, b) => (a.page - b.page) || (b.y - a.y));
 };
 
+/** Τα ελάχιστα του PDFDocumentProxy που χρειαζόμαστε (ώστε να δοκιμάζεται και εκτός browser). */
+interface PdfDocumentLike {
+  numPages: number;
+  getPage: (pageNumber: number) => Promise<{ getTextContent: () => Promise<{ items: unknown[] }> }>;
+}
+
 export const extractPdfRows = async (file: File): Promise<PdfRowData[]> => {
   const pdfjs = await loadPdfJs();
   const task = pdfjs.getDocument({ data: await file.arrayBuffer(), useSystemFonts: true });
-  const doc = await task.promise;
+  return extractRowsFromDocument(await task.promise);
+};
 
+export const extractRowsFromDocument = async (doc: PdfDocumentLike): Promise<PdfRowData[]> => {
   const rows: PdfRowData[] = [];
 
   for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
@@ -87,6 +100,7 @@ export const extractPdfRows = async (file: File): Promise<PdfRowData[]> => {
         x: item.transform[4] ?? 0,
         width: item.width ?? 0,
         y: item.transform[5] ?? 0,
+        size: item.height || Math.abs(item.transform[3] ?? 0),
       }))
       .filter((item) => item.text.trim() !== '');
 

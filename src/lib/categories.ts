@@ -14,8 +14,11 @@ export const DEFAULT_UNITS = ['τεμ.', 'λίτρα', 'πακέτο', 'κιβώ
  * Σταθερή σειρά κατηγοριών: πρώτα οι γνωστές με τη συνηθισμένη τους σειρά,
  * μετά όσες προκύπτουν από τα είδη, αλφαβητικά.
  */
-export const sortCategories = (values: string[]): string[] => {
-  const unique = Array.from(new Set(values.map((v) => v.trim()).filter(Boolean)));
+export const sortCategories = (values: Array<string | null | undefined>): string[] => {
+  // Ανθεκτικό σε ελλιπή δεδομένα: ένα είδος χωρίς κατηγορία δεν πρέπει να ρίχνει την εφαρμογή.
+  const unique = Array.from(
+    new Set(values.map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean))
+  );
   const known = DEFAULT_CATEGORIES.filter((category) => unique.includes(category));
   const custom = unique
     .filter((category) => !DEFAULT_CATEGORIES.includes(category))

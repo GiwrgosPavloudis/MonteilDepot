@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:emulator": "vite --mode emulator",
+    "emulators": "npm run build --prefix functions && firebase emulators:start --project demo-stocktracer",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node --test tests/consumption.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -29,6 +32,9 @@
     "oxlint": "^1.89.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.5",
-    "vite-plugin-pwa": "^2.0.0"
+    "vite-plugin-pwa": "^2.0.0",
+    "workbox-core": "^7.4.1",
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1"
   }
 }

@@ -3,8 +3,20 @@ import { Delete, Package } from 'lucide-react';
 
 import { CODE_LENGTH, useAuth } from '../context/AuthContext';
 
-export const LoginScreen: React.FC = () => {
+// Η συσκευή θυμάται ποιος συνδέθηκε τελευταίος, ώστε να μένει μόνο ο κωδικός.
+const LAST_NAME_KEY = 'stocktracer_last_name';
+
+const readLastName = () => {
+  try {
+    return localStorage.getItem(LAST_NAME_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+
+export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }) => {
   const { loginWithCode } = useAuth();
+  const [name, setName] = useState<string>(readLastName);
   const [pin, setPin] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [isChecking, setIsChecking] = useState<boolean>(false);
@@ -17,11 +29,23 @@ export const LoginScreen: React.FC = () => {
     setError('');
 
     if (newPin.length === CODE_LENGTH) {
+      if (!name.trim()) {
+        setError('Εισάγετε πρώτα το όνομά σας.');
+        setPin('');
+        return;
+      }
+
       setIsChecking(true);
-      const res = await loginWithCode(newPin);
+      const res = await loginWithCode(name, newPin);
       setIsChecking(false);
-      if (!res.success) {
-        setError(res.message || 'Λάθος κωδικός.');
+      if (res.success) {
+        try {
+          localStorage.setItem(LAST_NAME_KEY, name.trim());
+        } catch {
+          // storage unavailable — απλώς δεν θυμόμαστε το όνομα
+        }
+      } else {
+        setError(res.message || 'Λάθος όνομα ή κωδικός.');
         setPin('');
       }
     }
@@ -50,7 +74,24 @@ export const LoginScreen: React.FC = () => {
         </div>
 
         <div className="panel p-5">
-          <p className="text-center text-[11.5px] text-fg-3">Εισάγετε τον κωδικό σας</p>
+          <label className="label" htmlFor="login-name">
+            Όνομα
+          </label>
+          <input
+            id="login-name"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="words"
+            placeholder="π.χ. Νίκος"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError('');
+            }}
+            className="input h-11"
+          />
+
+          <p className="mt-4 text-center text-[11.5px] text-fg-3">Εισάγετε τον κωδικό σας</p>
 
           {/* Code slots */}
           <div className="my-5 flex items-center justify-center gap-2.5">
@@ -65,7 +106,7 @@ export const LoginScreen: React.FC = () => {
           </div>
 
           <p
-            className={`mb-3 h-4 text-center text-[11px] font-medium ${
+            className={`mb-3 min-h-4 text-center text-[11px] font-medium ${
               error ? 'text-danger animate-shake' : 'text-fg-3'
             }`}
           >
@@ -109,7 +150,15 @@ export const LoginScreen: React.FC = () => {
           </div>
         </div>
 
-        <p className="mt-4 text-center text-[10.5px] text-fg-3">
+        <button
+          type="button"
+          onClick={onRegister}
+          className="btn btn-ghost mt-3 h-11 w-full text-[12px]"
+        >
+          Δεν έχω κωδικό — Δημιουργία
+        </button>
+
+        <p className="mt-2 text-center text-[10.5px] text-fg-3">
           Εξουσιοδοτημένο προσωπικό μόνο
         </p>
       </div>

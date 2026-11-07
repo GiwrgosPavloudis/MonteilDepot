@@ -1,0 +1,15 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Φωτογραφία-απόδειξη εργασίας: ο εργάτης γράφει μόνο στον δικό του φάκελο, μόνο εικόνες έως
+    // 10 MB, και δεν σβήνει. Ο Διαχειριστής τη βλέπει με το download URL που γράφεται στην
+    // εργασία (jobs/{id}.checkoutPhotoUrl), την οποία διαβάζουν μόνο εκείνος και ο εργάτης.
+    match /jobPhotos/{uid}/{jobId}/{file} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

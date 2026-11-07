@@ -1,9 +1,22 @@
 import { useState } from 'react';
 import { Search, ArrowRight } from 'lucide-react';
 
-import { useStock } from '../context/StockContext';
+import clsx from 'clsx';
 
-type MovementFilter = 'all' | 'προσθήκη' | 'χρήση' | 'διόρθωση';
+import { useStock } from '../context/StockContext';
+import { describeStep, STEP_TONE_CLASS } from '../lib/stockStatus';
+import type { MovementType } from '../types';
+
+type MovementFilter = 'all' | 'αναφορά' | 'παραγγελίες' | 'βλάβες' | 'προσθήκη' | 'χρήση' | 'διόρθωση';
+
+// «Παραγγελίες» = και τα δύο βήματα μετά τη δήλωση (Παραγγέλθηκε, Παρελήφθη).
+const FILTER_TYPES: Partial<Record<MovementFilter, MovementType[]>> = {
+  // «Αναφορές» = οι αναφορές και οι ακυρώσεις τους από τον Διαχειριστή.
+  αναφορά: ['αναφορά', 'ακύρωση'],
+  παραγγελίες: ['παραγγελία', 'παραλαβή', 'αφαίρεση'],
+  // «Βλάβες» = Αναφορά βλάβης + Επισκευάστηκε (μηχανήματα).
+  βλάβες: ['βλάβη', 'επισκευή'],
+};
 
 export const MovementsLogView: React.FC = () => {
   const { movements, items } = useStock();
@@ -16,7 +29,9 @@ export const MovementsLogView: React.FC = () => {
       (m.userDisplayName && m.userDisplayName.toLowerCase().includes(search.toLowerCase())) ||
       (m.note && m.note.toLowerCase().includes(search.toLowerCase()));
 
-    const matchesType = typeFilter === 'all' || m.type === typeFilter;
+    const matchesType =
+      typeFilter === 'all' ||
+      (FILTER_TYPES[typeFilter] ? FILTER_TYPES[typeFilter]!.includes(m.type) : m.type === typeFilter);
     return matchesSearch && matchesType;
   });
 
@@ -29,7 +44,7 @@ export const MovementsLogView: React.FC = () => {
           month: '2-digit',
         }) +
         ' ' +
-        d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' })
+        d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       );
     } catch {
       return '';
@@ -43,6 +58,9 @@ export const MovementsLogView: React.FC = () => {
 
   const filters: Array<{ id: MovementFilter; label: string; dot?: string }> = [
     { id: 'all', label: 'Όλες' },
+    { id: 'αναφορά', label: 'Αναφορές', dot: 'bg-danger' },
+    { id: 'παραγγελίες', label: 'Παραγγελίες', dot: 'bg-accent-2' },
+    { id: 'βλάβες', label: 'Βλάβες', dot: 'bg-danger' },
     { id: 'προσθήκη', label: 'Προσθήκες', dot: 'bg-ok' },
     { id: 'χρήση', label: 'Χρήσεις', dot: 'bg-warn' },
     { id: 'διόρθωση', label: 'Διορθώσεις', dot: 'bg-accent-2' },
@@ -106,6 +124,74 @@ export const MovementsLogView: React.FC = () => {
         ) : (
           <div className="divide-y divide-line">
             {filteredMovements.map((mov) => {
+              // Βήματα της πορείας μιας έλλειψης: αναφορά → παραγγελία → παραλαβή.
+              const step = describeStep(mov);
+              if (step) {
+                // Η περιγραφή βλάβης σε δική της γραμμή (έως δύο), όχι αποκομμένη δίπλα στον χρήστη.
+                const isFault = mov.type === 'βλάβη' || mov.type === 'επισκευή';
+                const detail =
+                  mov.type === 'παραγγελία' && mov.amount > 0
+                    ? `${mov.amount} ${getItemUnit(mov.itemId)}`
+                    : isFault
+                      ? undefined
+                      : mov.note;
+                return (
+                  <div
+                    key={mov.id}
+                    className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-2/40"
+                  >
+                    <div className="w-[5.25rem] shrink-0">
+                      <span
+                        className={clsx(
+                          'text-[11.5px] font-semibold leading-4',
+                          mov.undone ? 'text-fg-3 line-through' : STEP_TONE_CLASS[step.tone]
+                        )}
+                      >
+                        {step.label}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={clsx(
+                          'truncate text-[12.5px] font-medium',
+                          mov.undone ? 'text-fg-3 line-through' : 'text-fg'
+                        )}
+                      >
+                        {mov.itemName}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] text-fg-3">
+                        <span className="truncate">{mov.userDisplayName}</span>
+                        {detail && (
+                          <>
+                            <span className="text-line-2">·</span>
+                            <span className="truncate">{detail}</span>
+                          </>
+                        )}
+                        {mov.undone && (
+                          <>
+                            <span className="text-line-2">·</span>
+                            <span className="shrink-0 italic">Αναιρέθηκε</span>
+                          </>
+                        )}
+                      </div>
+                      {isFault && mov.note && (
+                        <div className="mt-0.5 line-clamp-2 break-words text-[11px] leading-4 text-fg-2">
+                          {mov.note}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <div className="num text-[11px] text-fg-2">{formatDate(mov.timestamp)}</div>
+                      <div className="mt-0.5 text-[10px] uppercase tracking-wide text-fg-3">
+                        {mov.type}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
               const isAdd = mov.type === 'προσθήκη';
               const isUse = mov.type === 'χρήση';
               const unit = getItemUnit(mov.itemId);
