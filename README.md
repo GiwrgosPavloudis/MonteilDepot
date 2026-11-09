@@ -399,7 +399,8 @@ npx vite --mode emulator --port 5273 --strictPort
 npx vite --port 5374 --strictPort
 ```
 
-Όταν το τερματικό 1 γράψει «All emulators ready», από τον φάκελο του έργου:
+Από τον φάκελο του έργου (το `test:e2e` περιμένει έως 2 λεπτά να ετοιμαστούν emulators, functions και
+εφαρμογές, και μετά ξεκινά):
 
 ```bash
 npm run test:e2e                 # όλα τα σενάρια (γύρω στα 5 λεπτά)
