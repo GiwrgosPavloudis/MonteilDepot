@@ -1,5 +1,5 @@
 import type { ItemKind, StockItem, StockMovement, StockStatus } from '../types';
-import { normalizeSearch } from './search';
+import { normalizeSearch } from './search.ts';
 
 /**
  * Η κατάσταση αποθέματος είναι πεδίο του είδους (`status`) που ορίζει ο χρήστης.

@@ -1,6 +1,24 @@
 import type { NewStockItem } from '../types';
 import type { PdfCell, PdfRowData } from './pdf';
-import { inferKind } from './stockStatus';
+import { inferKind } from './stockStatus.ts';
+
+/** Γραμμή του αρχείου που δεν έγινε είδος, και γιατί. */
+export interface IgnoredRow {
+  where: string;
+  text: string;
+  reason: string;
+}
+
+/** Είδος που εισάγεται, αλλά αξίζει να το δει ο χρήστης. */
+export interface SuspectName {
+  name: string;
+  reason: string;
+}
+
+export interface ImportSection {
+  title: string;
+  items: number;
+}
 
 export interface ParsedImport {
   error: string | null;
@@ -9,6 +27,10 @@ export interface ParsedImport {
   skipped: number;
   warnings: string[];
   notes: string[];
+  /** Πλήθος ειδών ανά ενότητα (κατηγορία), με τη σειρά του αρχείου. */
+  sections: ImportSection[];
+  ignored: IgnoredRow[];
+  suspect: SuspectName[];
 }
 
 type Field =
@@ -49,6 +71,41 @@ const EMPTY: ParsedImport = {
   skipped: 0,
   warnings: [],
   notes: [],
+  sections: [],
+  ignored: [],
+  suspect: [],
+};
+
+const REASON = {
+  noName: 'χωρίς όνομα',
+  duplicate: 'υπάρχει ήδη',
+  totals: 'γραμμή συνόλων',
+  outside: 'εκτός πίνακα',
+  spans: 'κείμενο εκτός στηλών',
+  ambiguous: 'ασαφές σε ποιο είδος ανήκει',
+};
+
+// Μέγεθος συσκευασίας και μετά κι άλλο κείμενο: συχνά σημάδι ότι δύο είδη ενώθηκαν σε ένα όνομα.
+const SIZE_THEN_TEXT = /\d(?:[.,]\d+)?\s*(?:ml|lt|l|kg|gr|g|λιτρα|λιτρο|κιλα|κιλο)(?![\p{L}\d]).*\p{L}/iu;
+
+const looksJoined = (name: string) =>
+  SIZE_THEN_TEXT.test(name.normalize('NFD').replace(/\p{M}/gu, ''));
+
+/** Συμπληρώνει τα παράγωγα κάθε επιτυχούς ανάγνωσης: ενότητες και ύποπτα ονόματα. */
+const withSummary = (result: ParsedImport): ParsedImport => {
+  const counts = new Map<string, number>();
+  result.items.forEach((item) => counts.set(item.category, (counts.get(item.category) ?? 0) + 1));
+  const known = new Set(result.suspect.map((entry) => entry.name));
+  return {
+    ...result,
+    sections: Array.from(counts, ([title, items]) => ({ title, items })),
+    suspect: [
+      ...result.suspect,
+      ...result.items
+        .filter((item) => !known.has(item.name) && looksJoined(item.name))
+        .map((item) => ({ name: item.name, reason: 'μοιάζει με δύο ενωμένα είδη' })),
+    ],
+  };
 };
 
 export const IMPORT_TEMPLATE_HEADERS = [
@@ -220,17 +277,18 @@ const parseNumber = (raw: string): { value: number; invalid: boolean } => {
 const buildItem = (
   get: (field: Field) => string,
   existing: Set<string>,
-  warn: (message: string) => void
+  warn: (message: string) => void,
+  skip: (text: string, reason: string) => void
 ): NewStockItem | null => {
   const name = get('name').trim();
   if (!name) {
-    warn('χωρίς όνομα — παραλείφθηκε');
+    skip('', REASON.noName);
     return null;
   }
 
   const key = name.toLowerCase();
   if (existing.has(key)) {
-    warn(`«${name}» υπάρχει ήδη — παραλείφθηκε`);
+    skip(name, REASON.duplicate);
     return null;
   }
   existing.add(key);
@@ -295,6 +353,7 @@ const parseTable = (
 
   const items: NewStockItem[] = [];
   const warnings: string[] = [];
+  const ignored: IgnoredRow[] = [];
   const notes = missingColumnNotes(mapping);
 
   rows.forEach((row, index) => {
@@ -303,21 +362,27 @@ const parseTable = (
       return column === undefined ? '' : (row[column] ?? '');
     };
 
-    const item = buildItem(get, existing, (message) => {
-      if (warnings.length < 40) warnings.push(`${rowLabel(index)}: ${message}`);
-    });
+    const item = buildItem(
+      get,
+      existing,
+      (message) => {
+        if (warnings.length < 40) warnings.push(`${rowLabel(index)}: ${message}`);
+      },
+      (text, reason) => ignored.push({ where: rowLabel(index), text: text || row.join(' ').trim(), reason })
+    );
 
     if (item) items.push(item);
   });
 
-  return {
-    error: null,
+  return withSummary({
+    ...EMPTY,
     items,
     rows: rows.length,
     skipped: rows.length - items.length,
     warnings,
     notes,
-  };
+    ignored,
+  });
 };
 
 const parseCsv = (text: string, existing: Set<string>): ParsedImport => {
@@ -373,14 +438,15 @@ export const tablesToParsedImport = (
     };
   }
 
-  return {
-    error: null,
+  return withSummary({
+    ...EMPTY,
     items: usable.flatMap((result) => result.items),
     rows: usable.reduce((sum, result) => sum + result.rows, 0),
     skipped: usable.reduce((sum, result) => sum + result.skipped, 0),
     warnings: usable.flatMap((result) => result.warnings).slice(0, 40),
     notes: Array.from(new Set(usable.flatMap((result) => result.notes))),
-  };
+    ignored: usable.flatMap((result) => result.ignored),
+  });
 };
 
 const parseJson = (text: string, existing: Set<string>): ParsedImport => {
@@ -403,10 +469,11 @@ const parseJson = (text: string, existing: Set<string>): ParsedImport => {
 
   const items: NewStockItem[] = [];
   const warnings: string[] = [];
+  const ignored: IgnoredRow[] = [];
 
   list.forEach((entry, index) => {
     if (!entry || typeof entry !== 'object') {
-      if (warnings.length < 40) warnings.push(`Εγγραφή ${index + 1}: μη έγκυρη εγγραφή`);
+      ignored.push({ where: `Εγγραφή ${index + 1}`, text: String(entry), reason: 'μη έγκυρη εγγραφή' });
       return;
     }
 
@@ -419,21 +486,26 @@ const parseJson = (text: string, existing: Set<string>): ParsedImport => {
     });
 
     const get = (field: Field) => values.get(field) ?? '';
-    const item = buildItem(get, existing, (message) => {
-      if (warnings.length < 40) warnings.push(`Εγγραφή ${index + 1}: ${message}`);
-    });
+    const item = buildItem(
+      get,
+      existing,
+      (message) => {
+        if (warnings.length < 40) warnings.push(`Εγγραφή ${index + 1}: ${message}`);
+      },
+      (text, reason) => ignored.push({ where: `Εγγραφή ${index + 1}`, text, reason })
+    );
 
     if (item) items.push(item);
   });
 
-  return {
-    error: null,
+  return withSummary({
+    ...EMPTY,
     items,
     rows: list.length,
     skipped: list.length - items.length,
     warnings,
-    notes: [],
-  };
+    ignored,
+  });
 };
 
 /**
@@ -471,13 +543,15 @@ const HEADER_WORD_GAP = 6;
 const HEADER_LINE_SPREAD = 7;
 // Οι κεφαλίδες είναι σύντομες· ένα κελί με πολλές λέξεις είναι δεδομένα, όχι κεφαλίδα.
 const MAX_HEADER_WORDS = 4;
+// Πόσο αριστερότερα από τα ονόματα του πίνακα μπορεί να αρχίζει ένα όνομα.
+const NAME_ALIGN_TOLERANCE = 6;
 // Τίτλος ενότητας: γραμματοσειρά τουλάχιστον τόσο μεγαλύτερη από το κείμενο των πινάκων.
 const HEADING_SIZE_RATIO = 1.25;
 // Κείμενο κοντά στο πάνω/κάτω άκρο της σελίδας που επαναλαμβάνεται = κεφαλίδα/υποσέλιδο σελίδας.
 const PAGE_EDGE = 30;
 
 // Γραμμές συνόλων που μπορεί να βρίσκονται μέσα ή αμέσως κάτω από τον πίνακα.
-const TOTAL_WORDS = ['συνολο', 'συνολα', 'total', 'subtotal', 'φπα', 'vat'];
+const TOTAL_WORDS = ['συνολο', 'συνολα', 'υποσυνολο', 'πληρωτεο', 'total', 'subtotal', 'φπα', 'vat'];
 
 const isTotalsText = (text: string) => normalizeWords(text).some((word) => TOTAL_WORDS.includes(word));
 
@@ -537,6 +611,8 @@ interface PdfColumn {
   field: Field | null;
   left: number;
   right: number;
+  /** Πού αρχίζει η κεφαλίδα της στήλης. */
+  start: number;
 }
 
 /**
@@ -563,6 +639,7 @@ const headerColumns = (cells: PdfCell[]): PdfColumn[] | null => {
       field,
       left: prev ? (prev.x + prev.width + phrase.x) / 2 : -Infinity,
       right: next ? (phrase.x + phrase.width + next.x) / 2 : Infinity,
+      start: phrase.x,
     };
   });
 
@@ -629,9 +706,20 @@ interface PdfPart {
 
 interface PdfRecord {
   page: number;
-  y: number;
   /** Κείμενο ανά στήλη (δείκτης στο `columns` της ενότητας). */
   parts: Map<number, PdfPart[]>;
+  /** Ψηλότερη και χαμηλότερη γραμμή (το y μεγαλώνει προς τα πάνω). */
+  top: number;
+  bottom: number;
+  text: string;
+  /** Κείμενο σε στήλη που δεν είναι πεδίο είδους (Α/Α, κωδικός, αξία). */
+  unmapped: boolean;
+  /** Κελί που περνά πάνω από ολόκληρη διπλανή στήλη: υποσημείωση, όχι κελί πίνακα. */
+  spans: boolean;
+  /** Πόσες γραμμές του PDF έδωσαν το όνομα. */
+  nameLines: number;
+  /** Πού αρχίζει το κείμενο του ονόματος, ή null αν η γραμμή δεν έχει όνομα. */
+  nameLeft: number | null;
 }
 
 interface PdfSegment {
@@ -640,46 +728,52 @@ interface PdfSegment {
   records: PdfRecord[];
 }
 
-const looksNumeric = (value: string) => /^-?\d[\d.,]*$/.test(value.trim());
-
 const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)];
 };
 
-/** Τυπική απόσταση ανάμεσα σε διαδοχικές γραμμές της ίδιας σελίδας, ή null. */
-const typicalGap = (records: PdfRecord[]): number | null => {
-  const gaps = records
-    .slice(1)
-    .map((record, index) =>
-      record.page === records[index].page ? Math.abs(records[index].y - record.y) : 0
-    )
-    .filter((gap) => gap > 0);
-  return gaps.length > 0 ? median(gaps) : null;
-};
-
 const toRecord = (row: PdfRowData, columns: PdfColumn[]): PdfRecord | null => {
   const parts = new Map<number, PdfPart[]>();
+  let unmapped = false;
+  let spans = false;
+  let nameLeft: number | null = null;
   for (const cell of row.cells) {
     const text = cell.text.trim();
+    if (!text) continue;
     const center = cell.x + cell.width / 2;
     const index = columns.findIndex((column) => center >= column.left && center < column.right);
-    if (!text || index < 0 || !columns[index].field) continue;
-    parts.set(index, [...(parts.get(index) ?? []), { y: row.y, text }]);
+    if (index < 0) continue;
+    const owner = columns.findIndex((column) => cell.x >= column.left && cell.x < column.right);
+    const afterNext = columns[Math.max(owner, 0) + 2];
+    if (afterNext && cell.x + cell.width > afterNext.start) spans = true;
+    if (columns[index].field === 'name') nameLeft = Math.min(nameLeft ?? cell.x, cell.x);
+    if (columns[index].field) parts.set(index, [...(parts.get(index) ?? []), { y: row.y, text }]);
+    else unmapped = true;
   }
-  return parts.size > 0 ? { page: row.page, y: row.y, parts } : null;
+  if (parts.size === 0 && !unmapped) return null;
+  const nameLines = columns.some((column, index) => column.field === 'name' && parts.has(index)) ? 1 : 0;
+  return { page: row.page, parts, top: row.y, bottom: row.y, text: rowText(row).trim(), unmapped, spans, nameLines, nameLeft };
 };
 
 const mergeInto = (target: PdfRecord, source: PdfRecord) => {
   source.parts.forEach((parts, index) => {
     target.parts.set(index, [...(target.parts.get(index) ?? []), ...parts]);
   });
+  target.top = Math.max(target.top, source.top);
+  target.bottom = Math.min(target.bottom, source.bottom);
+  target.unmapped = target.unmapped || source.unmapped;
+  target.nameLines += source.nameLines;
+  if (source.nameLeft !== null) target.nameLeft = Math.min(target.nameLeft ?? source.nameLeft, source.nameLeft);
+  target.text = source.top > target.bottom ? `${source.text} ${target.text}` : `${target.text} ${source.text}`;
 };
 
 /**
- * Γραμμές PDF → είδη. Ό,τι είναι εκτός πινάκων (στοιχεία εταιρείας, εισαγωγικό κείμενο,
- * οδηγίες, υποσέλιδα, σύνολα) αγνοείται. Κελιά σε πολλές γραμμές ενώνονται, είτε το
- * κείμενο είναι στοιχισμένο πάνω είτε στο κέντρο. Δεν υποθέτουμε σειρά στηλών.
+ * Γραμμές PDF → είδη. Μέσα σε πίνακα, κάθε γραμμή με κείμενο στη στήλη ονόματος είναι είδος,
+ * ακόμη κι αν οι άλλες στήλες είναι κενές. Δύο γραμμές ενώνονται μόνο αν απέχουν το πολύ μία
+ * γραμμή κειμένου και σαφώς λιγότερο από την τυπική απόσταση του πίνακα, και ποτέ δύο γραμμές
+ * που έχουν και οι δύο δεδομένα. Ό,τι δεν γίνεται είδος μπαίνει στα `ignored`, με τον λόγο του.
+ * Δεν υποθέτουμε σειρά στηλών.
  */
 export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterable<string> = []): ParsedImport => {
   if (rows.length === 0) {
@@ -723,6 +817,7 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
   let current: PdfSegment | null = null;
   let lastHeading: { index: number; category: string } | null = null;
   let previous = -1;
+  let outsideTables = 0;
 
   rows.forEach((row, index) => {
     if (skip.has(index)) return;
@@ -742,6 +837,8 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
     } else if (current) {
       const record = toRecord(row, current.columns);
       if (record) current.records.push(record);
+    } else {
+      outsideTables += 1;
     }
     previous = index;
   });
@@ -749,6 +846,8 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
   // 4. Κάθε ενότητα → είδη.
   const items: NewStockItem[] = [];
   const warnings: string[] = [];
+  const ignored: IgnoredRow[] = [];
+  const suspect: SuspectName[] = [];
   const presentFields = new Set<Field>();
   let total = 0;
   // Ένα set για όλο το αρχείο, ώστε να πιάνονται και τα διπλά ονόματα μέσα στο ίδιο PDF.
@@ -756,6 +855,7 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
 
   for (const segment of segments) {
     const { columns } = segment;
+    const itemsBefore = items.length;
     const has = (record: PdfRecord, field: Field) =>
       columns.some((column, index) => column.field === field && record.parts.has(index));
     const textOf = (record: PdfRecord, field: Field) =>
@@ -765,109 +865,190 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
           return parts ? [[...parts].sort((a, b) => b.y - a.y).map((part) => part.text).join(' ')] : [];
         })
         .join(' · ');
-    const hasOther = (record: PdfRecord) =>
+    const hasData = (record: PdfRecord) =>
+      record.unmapped ||
       columns.some((column, index) => column.field && column.field !== 'name' && record.parts.has(index));
-    const isTotals = (record: PdfRecord) =>
-      Array.from(record.parts.values()).some((parts) => parts.some((part) => isTotalsText(part.text)));
+    // full: όνομα και δεδομένα. name: μόνο όνομα. data: δεδομένα χωρίς όνομα.
+    const kindOf = (record: PdfRecord) => (!has(record, 'name') ? 'data' : hasData(record) ? 'full' : 'name');
+    const ignoredBefore = ignored.length;
+    const ignore = (record: PdfRecord, reason: string) =>
+      ignored.push({ where: `Σελίδα ${record.page}`, text: record.text, reason });
 
-    const hasQuantityColumn = columns.some((column) => column.field === 'quantity');
     columns.forEach((column) => column.field && presentFields.add(column.field));
     if (segment.category) presentFields.add('category');
 
-    // α. Κελιά σε πολλές γραμμές: σε πίνακα με κενό ανάμεσα στις γραμμές του, ό,τι
-    //    απέχει μόνο μία γραμμή κειμένου είναι συνέχεια της ίδιας γραμμής πίνακα.
-    //    Σε πυκνό πίνακα (χωρίς κενά) κάθε γραμμή είναι ξεχωριστή.
-    const spaced = segment.records.some(
-      (record, index) =>
-        index > 0 &&
-        record.page === segment.records[index - 1].page &&
-        segment.records[index - 1].y - record.y > lineHeight * 1.4
-    );
-    const records: PdfRecord[] = [];
-    let lastY = Infinity;
+    // α. Σύνολα και υποσημειώσεις. Μετά από γραμμή συνόλων, στην ίδια σελίδα, ο πίνακας
+    //    συνεχίζει μόνο με πλήρη γραμμή (υποσύνολο ανάμεσα σε ομάδες ειδών).
+    const lines: PdfRecord[] = [];
+    let totalsOnPage = -1;
     for (const record of segment.records) {
-      const prev = records[records.length - 1];
-      const bothQuantities =
-        prev && hasQuantityColumn && has(prev, 'quantity') && has(record, 'quantity');
-      if (spaced && prev && prev.page === record.page && lastY - record.y <= lineHeight * 1.15 && !bothQuantities) {
-        mergeInto(prev, record);
-        if (!has(prev, 'quantity') || has(record, 'quantity')) prev.y = record.y;
+      if (isTotalsText(record.text)) {
+        ignore(record, REASON.totals);
+        totalsOnPage = record.page;
+      } else if (record.spans) {
+        ignore(record, REASON.spans);
+      } else if (totalsOnPage === record.page && kindOf(record) !== 'full') {
+        ignore(record, REASON.outside);
       } else {
-        records.push(record);
+        totalsOnPage = -1;
+        lines.push(record);
       }
-      lastY = record.y;
     }
 
-    // β. «Γραμμή είδους»: αριθμός στην ποσότητα, ή (χωρίς στήλη ποσότητας) όνομα μαζί
-    //    με άλλο πεδίο. Γραμμές με όνομα και άλλο πεδίο αλλά κενή ποσότητα δεκτές μόνο
-    //    μέσα στον πίνακα. Γραμμές συνόλων δεν είναι ποτέ είδη.
-    const isStrong = (record: PdfRecord) =>
-      hasQuantityColumn
-        ? looksNumeric(textOf(record, 'quantity'))
-        : has(record, 'name') && hasOther(record);
-    const strong = records.filter((record) => !isTotals(record) && isStrong(record));
-    const rowGap = typicalGap(strong);
-    const tableDistance = (rowGap ?? lineHeight * 2) * 2.25;
-    const nearStrong = (record: PdfRecord) =>
-      strong.some((other) => other.page === record.page && Math.abs(other.y - record.y) <= tableDistance);
-
-    const anchors = records.filter(
-      (record) =>
-        !isTotals(record) &&
-        (isStrong(record) ||
-          (has(record, 'name') &&
-            hasOther(record) &&
-            !(hasQuantityColumn && has(record, 'quantity')) &&
-            nearStrong(record)))
+    // Γραμμή μόνο με όνομα που αρχίζει αριστερότερα από τα ονόματα του πίνακα δεν ανήκει στη
+    // στήλη τους: είναι κείμενο κάτω από τον πίνακα (π.χ. «ΟΔΗΓΙΕΣ ΠΑΡΑΔΟΣΗΣ:»).
+    const nameEdge = Math.min(
+      ...lines.flatMap((line) => (kindOf(line) === 'full' && line.nameLeft !== null ? [line.nameLeft] : []))
     );
-
-    // γ. Υπόλοιπα κομμάτια (π.χ. όνομα σε δεύτερη γραμμή με διαφορετική απόσταση)
-    //    πάνε στη γραμμή είδους από πάνω — ή από κάτω, αν είναι πολύ πιο κοντά
-    //    (κείμενο στοιχισμένο στο κέντρο του κελιού). Μακριά κομμάτια αγνοούνται.
-    if (anchors.length > 0) {
-      const limit = Math.min(lineHeight * 3.5, rowGap ?? Infinity);
-      const fragments = records.filter(
-        (record) => !anchors.includes(record) && !isTotals(record) && !has(record, 'quantity')
-      );
-      for (const fragment of fragments) {
-        let above: PdfRecord | null = null;
-        let below: PdfRecord | null = null;
-        for (const anchor of anchors) {
-          if (anchor.page !== fragment.page) continue;
-          if (anchor.y >= fragment.y && (!above || anchor.y < above.y)) above = anchor;
-          if (anchor.y < fragment.y && (!below || anchor.y > below.y)) below = anchor;
-        }
-        const distAbove = above ? above.y - fragment.y : Infinity;
-        const distBelow = below ? fragment.y - below.y : Infinity;
-        const target = distBelow < distAbove * 0.5 ? below : above;
-        if (target && Math.min(distAbove, distBelow) <= limit && Math.abs(target.y - fragment.y) <= limit) {
-          mergeInto(target, fragment);
-        }
+    for (let index = lines.length - 1; index >= 0; index -= 1) {
+      const line = lines[index];
+      // Χωρίς γραμμή που να έχει όνομα και δεδομένα μαζί (Infinity) δεν υπάρχει μέτρο σύγκρισης.
+      const misaligned = Number.isFinite(nameEdge) && line.nameLeft !== null && line.nameLeft < nameEdge - NAME_ALIGN_TOLERANCE;
+      if (kindOf(line) === 'name' && misaligned) {
+        ignore(line, REASON.outside);
+        lines.splice(index, 1);
       }
     }
 
-    // Πίνακας μόνο με ονόματα: κάθε γραμμή είναι είδος.
-    const groups = anchors.length > 0 ? anchors : records.filter((record) => has(record, 'name') && !isTotals(record));
-    total += groups.length;
+    // β. Τυπική απόσταση του πίνακα, από τις γραμμές που έχουν δεδομένα. Χωρίς αυτή δεν ενώνεται
+    //    τίποτα. Δύο γραμμές είναι «κοντά» μόνο αν απέχουν το πολύ μία γραμμή κειμένου και σαφώς
+    //    λιγότερο από την τυπική απόσταση: έτσι δύο είδη πυκνού πίνακα δεν ενώνονται ποτέ.
+    const dataLines = lines.filter((line) => kindOf(line) !== 'name');
+    const pitches = dataLines
+      .slice(1)
+      .map((line, index) => (line.page === dataLines[index].page ? dataLines[index].top - line.top : 0))
+      .filter((pitch) => pitch > 0);
+    const rowGap = pitches.length > 0 ? median(pitches) : null;
+    const gap = (upper: PdfRecord, lower: PdfRecord) =>
+      upper.page === lower.page ? upper.bottom - lower.top : Infinity;
+    const close = (upper: PdfRecord | undefined, lower: PdfRecord | undefined) =>
+      Boolean(
+        upper && lower && rowGap !== null && gap(upper, lower) <= lineHeight * 1.15 && gap(upper, lower) < rowGap * 0.75
+      );
+    /** Ο σαφώς πιο κοντινός από δύο γείτονες, ή null αν απέχουν περίπου το ίδιο. */
+    const nearer = (above: PdfRecord, line: PdfRecord, below: PdfRecord) => {
+      const up = gap(above, line);
+      const down = gap(line, below);
+      if (up < down * 0.6) return above;
+      return down < up * 0.6 ? below : null;
+    };
 
-    for (const record of groups) {
+    // γ. Όνομα σε πολλές συνεχόμενες γραμμές.
+    const units: PdfRecord[] = [];
+    for (const line of lines) {
+      const previousUnit = units[units.length - 1];
+      if (previousUnit && kindOf(previousUnit) === 'name' && kindOf(line) === 'name' && close(previousUnit, line)) {
+        mergeInto(previousUnit, line);
+      } else {
+        units.push(line);
+      }
+    }
+
+    // δ. Δεδομένα χωρίς όνομα: το όνομα είναι σε διπλανές γραμμές (στοίχιση στο κέντρο του κελιού)
+    //    ή είναι δεύτερη γραμμή κάποιου κελιού του είδους από πάνω ή από κάτω.
+    for (let index = 0; index < units.length; ) {
+      const unit = units[index];
+      if (kindOf(unit) !== 'data') {
+        index += 1;
+        continue;
+      }
+      const above = units[index - 1] as PdfRecord | undefined;
+      const below = units[index + 1] as PdfRecord | undefined;
+      const nameAbove = above && kindOf(above) === 'name' && close(above, unit);
+      const nameBelow = below && kindOf(below) === 'name' && close(unit, below);
+      if (nameAbove || nameBelow) {
+        if (nameBelow) {
+          mergeInto(unit, below);
+          units.splice(index + 1, 1);
+        }
+        if (nameAbove) {
+          mergeInto(unit, above);
+          units.splice(index - 1, 1);
+          index -= 1;
+        }
+        index += 1;
+        continue;
+      }
+      const up = above && kindOf(above) === 'full' && close(above, unit) ? above : null;
+      const down = below && kindOf(below) === 'full' && close(unit, below) ? below : null;
+      const target = up && down ? nearer(up, unit, down) : (up ?? down);
+      if (target) mergeInto(target, unit);
+      else ignore(unit, up && down ? REASON.ambiguous : REASON.noName);
+      units.splice(index, 1);
+    }
+
+    // ε. Γραμμή μόνο με όνομα: συνέχεια του είδους από πάνω ή από κάτω, αλλιώς είδος μόνη της.
+    for (let index = 0; index < units.length; ) {
+      const unit = units[index];
+      const above = units[index - 1] as PdfRecord | undefined;
+      const below = units[index + 1] as PdfRecord | undefined;
+      const up = above && kindOf(above) === 'full' && close(above, unit) ? above : null;
+      const down = below && kindOf(below) === 'full' && close(unit, below) ? below : null;
+      if (kindOf(unit) !== 'name' || (!up && !down)) {
+        index += 1;
+        continue;
+      }
+      const target = up && down ? nearer(up, unit, down) : (up ?? down);
+      if (target) mergeInto(target, unit);
+      else ignore(unit, REASON.ambiguous);
+      units.splice(index, 1);
+    }
+
+    // στ. Ό,τι απέχει πολύ από την προηγούμενη γραμμή δεν ανήκει πια στον πίνακα.
+    const tableDistance = Math.max((rowGap ?? lineHeight * 2) * 2.25, lineHeight * 3);
+    const kept: PdfRecord[] = [];
+    for (const unit of units) {
+      const last = kept[kept.length - 1];
+      if (last && gap(last, unit) !== Infinity && gap(last, unit) > tableDistance) ignore(unit, REASON.outside);
+      else kept.push(unit);
+    }
+
+    let lastItem: { record: PdfRecord; name: string } | null = null;
+    for (const record of kept) {
+      const where = `Σελίδα ${record.page}`;
       const get = (field: Field) => {
         const value = textOf(record, field);
         return field === 'category' && !value ? segment.category : value;
       };
-      const item = buildItem(get, existing, (message) => {
-        if (warnings.length < 40) warnings.push(`Σελίδα ${record.page}: ${message}`);
-      });
-      if (item) items.push(item);
+      const item = buildItem(
+        get,
+        existing,
+        (message) => {
+          if (warnings.length < 40) warnings.push(`${where}: ${message}`);
+        },
+        (text, reason) => ignored.push({ where, text: text || record.text, reason })
+      );
+      if (item) {
+        items.push(item);
+        if (record.nameLines > 1) suspect.push({ name: item.name, reason: `ενώθηκε από ${record.nameLines} γραμμές` });
+        // Δύο γραμμές με δεδομένα δεν ενώνονται ποτέ· αν όμως απέχουν όσο μια συνέχεια, το βλέπει ο χρήστης.
+        if (lastItem && kindOf(lastItem.record) === 'full' && kindOf(record) === 'full' && close(lastItem.record, record)) {
+          suspect.push({ name: item.name, reason: `ίσως συνέχεια του «${lastItem.name}»` });
+        }
+        lastItem = { record, name: item.name };
+      }
     }
+
+    total += ignored.length - ignoredBefore + items.length - itemsBefore;
   }
 
-  return {
-    error: null,
+  const notes = missingColumnNotes(presentFields);
+  if (outsideTables > 0) {
+    notes.push(
+      outsideTables === 1
+        ? 'Αγνοήθηκε 1 γραμμή κειμένου εκτός πινάκων (π.χ. στοιχεία εταιρείας, οδηγίες).'
+        : `Αγνοήθηκαν ${outsideTables} γραμμές κειμένου εκτός πινάκων (π.χ. στοιχεία εταιρείας, οδηγίες).`
+    );
+  }
+
+  return withSummary({
+    ...EMPTY,
     items,
     rows: total,
     skipped: total - items.length,
     warnings,
-    notes: missingColumnNotes(presentFields),
-  };
+    notes,
+    ignored,
+    suspect,
+  });
 };

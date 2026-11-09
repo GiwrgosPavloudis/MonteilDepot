@@ -78,6 +78,7 @@ StockTracer/
 │  └─ scripts/                   # set-role.mjs, seed-products.mjs (χειροκίνητα)
 ├─ scripts/start-local.mjs       # τοπική εκκίνηση με ένα πάτημα
 ├─ tests/consumption.test.ts     # unit tests κατανάλωσης και ανωμαλίας
+├─ tests/pdf-import.test.ts      # εισαγωγή PDF/CSV/JSON/Word, με το tests/fixtures/katalogos-dokimi.pdf
 ├─ public/                       # εικονίδια PWA
 ├─ firestore.rules, storage.rules # κανόνες ασφαλείας
 ├─ firebase.json, firebase.test.json, .firebaserc   # Firebase (κανονικό και δοκιμαστικό σετ emulators)
@@ -332,7 +333,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 
 **Προσθήκη είδους:** `MainContent` → `ItemModal` → `StockContext.addItem` → batch με το είδος και, αν η ποσότητα είναι > 0, κίνηση `προσθήκη`.
 
-**Εισαγωγή αρχείου:** `ImportModal` → `lib/pdf.ts`, `lib/docx.ts` ή κείμενο → `lib/importFile.ts` (αναγνώριση στηλών, προεπισκόπηση) → `StockContext.importItems` (Προσθήκη ή Αντικατάσταση).
+**Εισαγωγή αρχείου:** `ImportModal` → `lib/pdf.ts`, `lib/docx.ts` ή κείμενο → `lib/importFile.ts` (αναγνώριση στηλών, προεπισκόπηση με πλήθος ανά ενότητα, γραμμές που αγνοήθηκαν και ύποπτα ονόματα) → `StockContext.importItems` (Προσθήκη ή Αντικατάσταση). Στο PDF, κάθε γραμμή πίνακα με όνομα είναι ένα είδος.
 
 **Βλάβη:** `StockCard` (υποχρεωτική περιγραφή, 3–200 χαρακτήρες) → `reportFault` (είδος + κίνηση `βλάβη`) → `FaultsView` → `markRepaired` (κίνηση `επισκευή`).
 
@@ -386,7 +387,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | Διπλό κλικ στο `Εκκίνηση StockTracer.cmd` | `scripts/start-local.mjs`: emulators, εφαρμογή, browser. Δεδομένα και logs στο `%LOCALAPPDATA%\StockTracer` |
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | `oxlint` |
-| `npm test` | `node --test tests/consumption.test.ts` |
+| `npm test` | `node --test tests/consumption.test.ts tests/pdf-import.test.ts` |
 | `npm run preview` | Προεπισκόπηση του build |
 | `npm run build --prefix functions` | Build των functions |
 | `npm run set-role --prefix functions -- "<όνομα>" admin` | Αλλαγή ρόλου |
@@ -441,7 +442,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 - Το όριο «Μηχανήματα» στα rules καλύπτει ρητή λίστα γραφών της κατηγορίας, για είδη χωρίς `kind`.
 - Όρια φόρτωσης: Ιστορικό 150 κινήσεις, Διαχειριστής 500 εργασίες και 3000 μπουκάλια. Παλαιότερα δεν μετρούν στην αναφορά κατανάλωσης.
 - Δεν υπάρχει error boundary.
-- Tests μόνο για κατανάλωση και ανωμαλία (`tests/consumption.test.ts`).
+- Tests μόνο για κατανάλωση, ανωμαλία και εισαγωγή αρχείων (`tests/`).
 - Σε local mode οι ρόλοι ισχύουν μόνο στο UI.
 
 **Μικρές ασυνέπειες σε σχόλια:**

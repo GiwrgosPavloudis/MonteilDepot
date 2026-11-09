@@ -3,6 +3,7 @@
 
 # Binary αρχεία
 *.png binary
+*.pdf binary
 *.jpg binary
 *.jpeg binary
 *.ico binary

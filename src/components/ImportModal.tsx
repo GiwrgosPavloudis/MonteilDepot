@@ -223,20 +223,61 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
                     : `${parsed.items.length} είδη έτοιμα`}
                 </span>
                 <span className="num text-[11px] text-fg-3">
-                  {parsed.rows} {parsed.rows === 1 ? 'γραμμή' : 'γραμμές'} στο αρχείο
+                  από {parsed.rows} {parsed.rows === 1 ? 'γραμμή' : 'γραμμές'}
                 </span>
                 {parsed.skipped > 0 && (
-                  <span className="num text-[11px] text-warn">
-                    {parsed.skipped} {parsed.skipped === 1 ? 'παραλείφθηκε' : 'παραλείφθηκαν'}
+                  <span data-import-skipped className="num text-[11px] font-medium text-warn">
+                    {parsed.skipped} {parsed.skipped === 1 ? 'αγνοήθηκε' : 'αγνοήθηκαν'}
                   </span>
                 )}
               </div>
+
+              {parsed.sections.length > 0 && (
+                <ul data-import-sections className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-fg-2">
+                  {parsed.sections.map((section) => (
+                    <li key={section.title}>
+                      {section.title}: <span className="num font-medium text-fg">{section.items}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
 
               {parsed.notes.map((note) => (
                 <p key={note} className="text-[11px] leading-5 text-fg-3">
                   {note}
                 </p>
               ))}
+
+              {parsed.suspect.length > 0 && (
+                <div data-import-suspect className="rounded-md border border-warn/25 bg-warn/5 px-2.5 py-2">
+                  <p className="flex items-center gap-1.5 text-[11px] font-medium text-warn">
+                    <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={2} />
+                    Ελέγξτε αυτά τα ονόματα ({parsed.suspect.length})
+                  </p>
+                  <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-[11px] leading-5 text-fg-2">
+                    {parsed.suspect.map((entry) => (
+                      <li key={entry.name} className="break-words">
+                        {entry.name} <span className="text-fg-3">· {entry.reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {parsed.ignored.length > 0 && (
+                <div data-import-ignored className="rounded-md border border-line px-2.5 py-2">
+                  <p className="text-[11px] font-medium text-fg-2">
+                    Γραμμές που αγνοήθηκαν ({parsed.ignored.length})
+                  </p>
+                  <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-[11px] leading-5 text-fg-3">
+                    {parsed.ignored.map((entry, index) => (
+                      <li key={`${entry.where}-${index}`} className="break-words">
+                        <span className="text-fg-2">{entry.text || '(κενό)'}</span> · {entry.reason} · {entry.where}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {parsed.warnings.length > 0 && (
                 <div className="rounded-md border border-warn/25 bg-warn/5 px-2.5 py-2">
