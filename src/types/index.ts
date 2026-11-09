@@ -19,6 +19,9 @@ export type StockStatus = 'none' | 'low' | 'out';
  */
 export type ItemKind = 'consumable' | 'machine';
 
+/** Τρόπος μέτρησης στις εργασίες (`lib/measure.ts`). Χωρίς τιμή: `liquid`. */
+export type MeasureMode = 'liquid' | 'piece' | 'equipment';
+
 export interface StockItem {
   id: string;
   name: string; // short name, e.g. "Χλωρίνη Ultra 4L"
@@ -55,6 +58,7 @@ export interface StockItem {
   /** Μέγεθος συσκευασίας σε ml. Με `usageActive` το είδος εμφανίζεται στο check-in των εργασιών. */
   packageSizeMl?: number;
   usageActive?: boolean;
+  measureMode?: MeasureMode;
   updatedAt: string | number;
   updatedBy: string; // label of the access code used
   /** Μόνο στο UI (δεν αποθηκεύεται): υπάρχει αλλαγή που δεν έχει φτάσει ακόμη στον server. */
@@ -185,6 +189,8 @@ export interface JobCost {
     price: number | null;
     packageSizeMl: number | null;
     cost: number | null;
+    /** Μόνο σε τεμάχια: `consumed` = πόσα τελείωσαν. */
+    measure?: 'piece';
   }>;
 }
 
@@ -196,12 +202,14 @@ export interface JobConsumable {
   locationId: string;
   productId: string;
   productName: string;
-  /** Μέγεθος συσκευασίας σε ml τη στιγμή του check-in. */
+  /** Μέγεθος συσκευασίας σε ml τη στιγμή του check-in. Στα τεμάχια 0. */
   packageSizeSnapshot: number;
-  /** 1, 0.75, 0.5, 0.25, 0 — null μέχρι το check-out. */
+  /** 1, 0.75, 0.5, 0.25, 0 — null μέχρι το check-out. Στα τεμάχια: 1 επέστρεψε, 0 τελείωσε. */
   remainingFraction: number | null;
-  /** ml: packageSizeSnapshot × (1 − remainingFraction). */
+  /** ml: packageSizeSnapshot × (1 − remainingFraction). Στα τεμάχια: 1 αν τελείωσε, αλλιώς 0. */
   consumedAmount: number | null;
+  /** Μόνο σε τεμάχια. Χωρίς αυτό είναι μπουκάλι, άρα οι παλιές εργασίες δεν αλλάζουν. */
+  measureMode?: 'piece';
   createdAt: number;
   /** Μόνο στο UI: δεν το έχει επιβεβαιώσει ακόμη ο server (Firestore `hasPendingWrites`). */
   pending?: boolean;

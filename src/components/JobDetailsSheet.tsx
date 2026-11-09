@@ -72,7 +72,7 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
               <p className="text-[12px] text-fg-3">Δεν έχει γίνει ακόμη check-in.</p>
             )}
             {(job.incompleteBottles ?? 0) > 0 && (
-              <p className="text-[12px] text-warn">Υποβλήθηκε με {job.incompleteBottles} μπουκάλια χωρίς τιμή.</p>
+              <p className="text-[12px] text-warn">Υποβλήθηκε με {job.incompleteBottles} είδη χωρίς απάντηση.</p>
             )}
 
             {hasPhoto && (

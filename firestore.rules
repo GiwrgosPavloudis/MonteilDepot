@@ -283,15 +283,21 @@ service cloud.firestore {
     }
 
     // Είδος με συσκευασία: ακριβώς αυτή. Είδος χωρίς συσκευασία: ό,τι διάλεξε ο εργάτης, 50–20000 ml
-    // (ίδια όρια στο `isValidPackageSize` του client). Όχι σε μηχανήματα.
+    // (ίδια όρια στο `isValidPackageSize` του client). Όχι σε μηχανήματα. Τρόπος μέτρησης: χωρίς πεδίο
+    // είναι Υγρό. Το τεμάχιο γράφει `measureMode: 'piece'` και μέγεθος 0, ο εξοπλισμός δεν μπαίνει.
     function isValidBottleSize(data) {
       let item = get(/databases/$(database)/documents/items/$(data.productId)).data;
       let known = item.get('packageSizeMl', 0);
       let hasKnown = known is number && known > 0;
       let size = data.packageSizeSnapshot;
+      let mode = item.get('measureMode', 'liquid');
       return !isMachine(item)
-        && ((hasKnown && size == known)
-          || (!hasKnown && size is int && size >= 50 && size <= 20000));
+        && mode != 'equipment'
+        && (mode == 'piece'
+          ? (data.get('measureMode', '') == 'piece' && size == 0)
+          : (!('measureMode' in data)
+            && ((hasKnown && size == known)
+              || (!hasKnown && size is int && size >= 50 && size <= 20000))));
     }
 
     // Ένα έγγραφο ανά μπουκάλι, με το μέγεθος συσκευασίας εκείνη τη στιγμή. Μέχρι την υποβολή ο
@@ -299,7 +305,7 @@ service cloud.firestore {
     match /jobConsumables/{bottleId} {
       allow read: if isAdmin() || (isMember() && resource.data.workerId == request.auth.uid);
       allow create: if isMember()
-        && request.resource.data.keys().hasOnly(['jobId', 'workerId', 'locationId', 'productId', 'productName', 'packageSizeSnapshot', 'remainingFraction', 'consumedAmount', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['jobId', 'workerId', 'locationId', 'productId', 'productName', 'packageSizeSnapshot', 'remainingFraction', 'consumedAmount', 'createdAt', 'measureMode'])
         && request.resource.data.workerId == request.auth.uid
         && request.resource.data.remainingFraction == null
         && request.resource.data.consumedAmount == null
@@ -311,8 +317,11 @@ service cloud.firestore {
         && resource.data.workerId == request.auth.uid
         && get(jobPath(resource.data.jobId)).data.status == 'in_progress'
         && changesOnly(['remainingFraction', 'consumedAmount', 'updatedAt'])
-        && request.resource.data.remainingFraction in [0, 0.25, 0.5, 0.75, 1]
-        && request.resource.data.consumedAmount == resource.data.packageSizeSnapshot * (1 - request.resource.data.remainingFraction);
+        && (resource.data.get('measureMode', '') == 'piece'
+          ? (request.resource.data.remainingFraction in [0, 1]
+            && request.resource.data.consumedAmount == 1 - request.resource.data.remainingFraction)
+          : (request.resource.data.remainingFraction in [0, 0.25, 0.5, 0.75, 1]
+            && request.resource.data.consumedAmount == resource.data.packageSizeSnapshot * (1 - request.resource.data.remainingFraction)));
       allow delete: if isMember()
         && resource.data.workerId == request.auth.uid
         && get(jobPath(resource.data.jobId)).data.status == 'in_progress';

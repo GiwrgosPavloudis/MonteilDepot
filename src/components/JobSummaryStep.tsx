@@ -4,7 +4,7 @@ import { AlertTriangle, Check, CloudOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
-import { anomalyAverage, costOfProducts, formatAmount, formatDuration, summarizeBottles } from '../lib/consumption';
+import { anomalyAverage, costOfProducts, formatAmount, formatDuration, liquidTotals, summarizeBottles } from '../lib/consumption';
 import { noteKey, readStored, writeStored } from '../lib/jobDrafts';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { Job, JobConsumable } from '../types';
@@ -32,7 +32,7 @@ export const JobSummaryStep: React.FC<{
 
   // Ο μέσος όρος έρχεται από το `locationStats`, που το διαβάζει κάθε ρόλος· χωρίς αρκετό ιστορικό
   // το `anomalyAverage` δίνει null και η κάρτα δεν εμφανίζεται.
-  const warnings = summarizeBottles(bottles).flatMap((total) => {
+  const warnings = liquidTotals(summarizeBottles(bottles)).flatMap((total) => {
     const average = anomalyAverage(total.consumed, locationHistory(job.locationId, total.productId, job.id));
     return average === null ? [] : [{ ...total, average }];
   });

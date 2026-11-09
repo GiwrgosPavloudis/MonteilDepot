@@ -31,9 +31,15 @@ import {
   parseLastSizes,
   parsePackageSize,
   periodBounds,
+  consumedFor,
   finishedLabel,
+  liquidTotals,
+  pieceText,
+  productCost,
   rejectedBottlesMessage,
   returningCount,
+  returningText,
+  usageOf,
   sortBottles,
   summarizeBottles,
   workerSizeSuggestions,
@@ -43,9 +49,11 @@ import {
   applyTotals,
   bottleCost as serverBottleCost,
   costOfProducts as serverCostOfProducts,
+  productCost as serverProductCost,
   JOB_CONFIG as SERVER_CONFIG,
   totalsByProduct,
 } from '../functions/src/jobs-logic.ts';
+import { inferMeasureMode, parseMeasureMode } from '../src/lib/measure.ts';
 
 const bottle = (id: string, productId: string, size: number, remaining: number | null) => ({
   id,
@@ -67,6 +75,147 @@ describe('κατανάλωση μπουκαλιού', () => {
   it('δέχεται μόνο 0, ¼, ½, ¾, 1', () => {
     [0, 0.25, 0.5, 0.75, 1].forEach((value) => assert.equal(isValidFraction(value), true));
     [0.1, 0.3, -1, 2, null, '0.5', undefined].forEach((value) => assert.equal(isValidFraction(value), false));
+  });
+});
+
+describe('τρόπος μέτρησης', () => {
+  it('αρχική τιμή: εξοπλισμός, τεμάχιο ή υγρό', () => {
+    const cases: Array<[string, string, number | undefined, string]> = [
+      ['Κάδος με ρόδες', 'Σακούλες', 240000, 'equipment'],
+      ['Κουβάς με στίφτη', 'Σκούπες', 25000, 'equipment'],
+      ['Σκούπα χειρός', 'Σκούπες', undefined, 'equipment'],
+      ['Σφουγγαρίστρα με κρόσσι', 'Σκούπες', undefined, 'equipment'],
+      ['Τηλεσκοπικό κοντάρι', 'Τζάμια', undefined, 'equipment'],
+      ['Σκάλα αλουμινίου', 'Βοηθητικά', undefined, 'equipment'],
+      ['Καρότσι καθαριότητας', 'Βοηθητικά', undefined, 'equipment'],
+      ['Βούρτσα χειρός', 'Πανιά', undefined, 'equipment'],
+      ['Κενές φιάλες ψεκασμού', 'Βοηθητικά', 750, 'equipment'],
+      ['Θήκη χαρτιού ή σαπουνιού', 'Χαρτικά', undefined, 'equipment'],
+      ['Απολυμαντικά μαντηλάκια', 'Απολυμαντικά', undefined, 'piece'],
+      ['Βιομηχανικό ρολό', 'Χαρτικά', 3000, 'piece'],
+      ['Αποσμητικά λεκάνης', 'Χαρτικά', undefined, 'piece'],
+      ['Μικρές σακούλες κάδων', 'Σακούλες', undefined, 'piece'],
+      ['Καλύμματα παπουτσιών', 'Προστασία', undefined, 'piece'],
+      ['Σφουγγάρια μελαμίνης', 'Πανιά', undefined, 'piece'],
+      ['Γάντια νιτριλίου', 'Προστασία', undefined, 'piece'],
+      ['Χλωρίνη', 'Απολυμαντικά', 4000, 'liquid'],
+      ['Κρεμοσάπουνο', 'Χαρτικά', 4000, 'liquid'],
+      ['Νέο προϊόν', 'Υγρά και απορρυπαντικά καθαρισμού', undefined, 'liquid'],
+      ['Υγρό τζαμιών', 'Άλλο', undefined, 'liquid'],
+      ['Κάτι άλλο', 'Άλλο', 500, 'liquid'],
+      ['Κάτι άλλο', 'Άλλο', undefined, 'piece'],
+    ];
+    cases.forEach(([name, category, packageSizeMl, expected]) => assert.equal(inferMeasureMode({ name, category, packageSizeMl }), expected, name));
+  });
+
+  it('χωρίς πεδίο ή με άγνωστη τιμή: Υγρό, όπως στα rules', () => {
+    assert.equal(parseMeasureMode(undefined), 'liquid');
+    assert.equal(parseMeasureMode('κάτι'), 'liquid');
+    assert.equal(parseMeasureMode('piece'), 'piece');
+    assert.equal(parseMeasureMode('equipment'), 'equipment');
+  });
+});
+
+describe('τεμάχια σε εργασία', () => {
+  const piece = (id: string, productId: string, remaining: number | null) => ({
+    ...bottle(id, productId, 0, remaining),
+    measureMode: 'piece' as const,
+    consumedAmount: remaining === null ? null : 1 - remaining,
+  });
+
+  it('τελείωσε = 1, επέστρεψε = 0', () => {
+    assert.equal(consumedFor(piece('a', 'p', 0), 0), 1);
+    assert.equal(consumedFor(piece('a', 'p', 1), 1), 0);
+    assert.equal(consumedFor(bottle('a', 'p', 1000, 0.5), 0.5), 500);
+  });
+
+  it('τα σύνολα γράφουν τεμ. και τελείωσε/επέστρεψε, ποτέ ml', () => {
+    const [total] = summarizeBottles([piece('a', 'p', 0), piece('b', 'p', 1), piece('c', 'p', 1)]);
+    assert.deepEqual({ measure: total.measure, consumed: total.consumed, finished: total.finished, returning: total.returning }, { measure: 'piece', consumed: 1, finished: 1, returning: 2 });
+    assert.equal(pieceText(total), '1 τεμ. τελείωσε · 2 τεμ. επέστρεψαν');
+    assert.equal(pieceText({ bottles: 2, finished: 2, returning: 0 }), '2 τεμ. τελείωσαν');
+    assert.equal(pieceText({ bottles: 1, finished: 0, returning: 1 }), '1 τεμ. επέστρεψε');
+    assert.equal(pieceText({ bottles: 3, finished: 0, returning: 0 }), '3 τεμ.');
+  });
+
+  it('το «Επιστρέφουν» μετρά χωριστά μπουκάλια και τεμάχια', () => {
+    assert.equal(returningText([bottle('a', 'x', 1000, 0.5), piece('b', 'p', 1), piece('c', 'p', 0)]), '1 μπουκάλι · 1 τεμ.');
+    assert.equal(returningText([piece('b', 'p', 1), piece('c', 'q', 1)]), '2 τεμ.');
+    assert.equal(returningText([bottle('a', 'x', 1000, 0.5), bottle('b', 'x', 1000, 0.5)]), '2 μπουκάλια');
+    assert.equal(returningText([bottle('a', 'x', 1000, 0), piece('b', 'p', 1)]), '0 μπουκάλια · 1 τεμ.');
+  });
+
+  it('η ετικέτα γράφει «Τεμάχιο i/n»', () => {
+    const labels = bottleLabels([piece('a', 'p', null), piece('b', 'p', null)]);
+    assert.equal(labels.get('a'), 'Τεμάχιο 1/2');
+    assert.equal(labels.get('b'), 'Τεμάχιο 2/2');
+  });
+
+  it('η αναφορά ενώνει ml και τεμάχια', () => {
+    const rows = [{ ...bottle('a', 'x', 1000, 0.5), consumedAmount: 500 }, piece('b', 'p', 0), piece('c', 'p', 1)];
+    assert.equal(usageOf(rows).text, '500 ml · 1 τεμ. τελείωσε · 1 τεμ. επέστρεψε');
+    assert.equal(usageOf([piece('b', 'p', 0)]).text, '1 τεμ. τελείωσε');
+  });
+
+  it('κόστος: ολόκληρη η τιμή αν τελείωσε, 0 αν όχι, null χωρίς τιμή', () => {
+    assert.equal(productCost(2, 5, undefined, 'piece'), 10);
+    assert.equal(productCost(0, 5, undefined, 'piece'), 0);
+    assert.equal(productCost(0, undefined, undefined, 'piece'), 0);
+    assert.equal(productCost(1, undefined, undefined, 'piece'), null);
+    assert.equal(productCost(500, 2, 1000), 1);
+  });
+
+  it('client και server υπολογίζουν ακριβώς το ίδιο', () => {
+    const bottles = [
+      { ...bottle('a', 'x', 1000, 0.5), consumedAmount: 500 },
+      piece('b', 'p', 0),
+      piece('c', 'p', 1),
+      piece('d', 'q', 0),
+      piece('e', 'r', 1),
+    ];
+    const prices = { x: 2, p: 5, r: 9 };
+    const sizes = { x: 1000 };
+    const client = summarizeBottles(bottles).map(({ productId, productName, consumed, measure }) => ({ productId, productName, consumed, measure }));
+    const server = totalsByProduct(bottles);
+    const byId = (rows: Array<{ productId: string }>) => [...rows].sort((a, b) => a.productId.localeCompare(b.productId));
+    assert.deepEqual(byId(server).map((row) => [row.productId, row.consumed]), byId(client).map((row) => [row.productId, row.consumed]));
+    const fromClient = costOfProducts(client, prices, sizes);
+    assert.deepEqual(byId(serverCostOfProducts(server, prices, sizes).products), byId(fromClient.products));
+    assert.equal(fromClient.costTotal, 1 + 5 + 0);
+    assert.equal(fromClient.uncosted, 1);
+    [[1, 5, undefined, 'piece'], [0, 5, undefined, 'piece'], [1, undefined, undefined, 'piece'], [500, 2, 1000, undefined]].forEach((args) => {
+      const [consumed, price, size, measure] = args as [number, number | undefined, number | undefined, string | undefined];
+      assert.equal(serverProductCost(consumed, price, size, measure), productCost(consumed, price, size, measure));
+    });
+  });
+
+  it('η ανωμαλία και το ιστορικό αφορούν μόνο τα υγρά', () => {
+    const totals = totalsByProduct([
+      { productId: 'x', productName: 'Χ', consumedAmount: 900 },
+      { productId: 'p', productName: 'Π', consumedAmount: 1, measureMode: 'piece' },
+    ]);
+    const { anomalies, history } = applyTotals(totals, { x: [100, 100, 100], p: [0, 0, 0] });
+    assert.deepEqual(anomalies.map((a) => a.productId), ['x']);
+    assert.deepEqual(history.p, [0, 0, 0]);
+    assert.equal(history.x.length, 4);
+    assert.equal(liquidTotals(summarizeBottles([piece('a', 'p', 0), bottle('b', 'x', 1000, 0)])).length, 1);
+    const jobs = [{ id: 'j', locationId: 'L', status: 'submitted', checkoutAt: 1 }];
+    assert.deepEqual(historyFromJobs(jobs, [{ jobId: 'j', productId: 'p', consumedAmount: 1, measureMode: 'piece' }], 'L', 'p'), []);
+  });
+
+  it('«Μεγέθη από εργάτες»: μόνο υγρά χωρίς μέγεθος', () => {
+    const rows = [
+      { productId: 'x', productName: 'Χ', packageSizeSnapshot: 750 },
+      { productId: 'p', productName: 'Π', packageSizeSnapshot: 750 },
+      { productId: 'e', productName: 'Ε', packageSizeSnapshot: 750 },
+      { productId: 'x', productName: 'Χ', packageSizeSnapshot: 0, measureMode: 'piece' },
+    ];
+    const items = [
+      { id: 'x', kind: 'consumable' },
+      { id: 'p', kind: 'consumable', measureMode: 'piece' },
+      { id: 'e', kind: 'consumable', measureMode: 'equipment' },
+    ];
+    assert.deepEqual(workerSizeSuggestions(rows, items), [{ productId: 'x', productName: 'Χ', sizes: [{ size: 750, bottles: 1 }] }]);
   });
 });
 

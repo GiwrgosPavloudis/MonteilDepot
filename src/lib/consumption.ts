@@ -3,6 +3,8 @@
  * `tests/consumption.test.ts`. Το ίδιο όριο ανωμαλίας υπάρχει στον server
  * (`functions/src/jobs-logic.ts`), που γράφει την οριστική ένδειξη στην εργασία.
  */
+import { parseMeasureMode } from './measure.ts';
+
 export const JOB_CONFIG = {
   /** Αν η «Ολοκλήρωση» θέλει φωτογραφία (ίδια τιμή στο functions/src/jobs-logic.ts). */
   requireCheckoutPhoto: false,
@@ -45,11 +47,20 @@ interface BottleLike {
   productName: string;
   packageSizeSnapshot: number;
   remainingFraction: number | null;
+  measureMode?: 'piece';
 }
+
+export const isPieceBottle = (bottle: { measureMode?: string }): boolean => bottle.measureMode === 'piece';
+
+/** Κατανάλωση ανάλογα με τον τύπο: ml στα μπουκάλια, 1 ή 0 στα τεμάχια. */
+export const consumedFor = (bottle: { measureMode?: string; packageSizeSnapshot: number }, remainingFraction: number): number =>
+  isPieceBottle(bottle) ? 1 - remainingFraction : consumedAmount(bottle.packageSizeSnapshot, remainingFraction);
 
 export interface ProductSummary {
   productId: string;
   productName: string;
+  measure: 'liquid' | 'piece';
+  /** ml στα μπουκάλια, πόσα τελείωσαν στα τεμάχια. */
   consumed: number;
   bottles: number;
   /** Μπουκάλια που επιστρέφουν στην αποθήκη (έμεινε κάτι μέσα). */
@@ -62,9 +73,12 @@ export interface ProductSummary {
 export const summarizeBottles = (bottles: BottleLike[]): ProductSummary[] => {
   const byProduct = new Map<string, ProductSummary>();
   bottles.forEach((bottle) => {
-    const entry = byProduct.get(bottle.productId) ?? {
+    const measure = isPieceBottle(bottle) ? 'piece' : 'liquid';
+    const key = `${bottle.productId}:${measure}`;
+    const entry = byProduct.get(key) ?? {
       productId: bottle.productId,
       productName: bottle.productName,
+      measure,
       consumed: 0,
       bottles: 0,
       returning: 0,
@@ -72,11 +86,11 @@ export const summarizeBottles = (bottles: BottleLike[]): ProductSummary[] => {
     };
     entry.bottles += 1;
     if (bottle.remainingFraction !== null) {
-      entry.consumed += consumedAmount(bottle.packageSizeSnapshot, bottle.remainingFraction);
+      entry.consumed += consumedFor(bottle, bottle.remainingFraction);
       if (bottle.remainingFraction > 0) entry.returning += 1;
       else entry.finished += 1;
     }
-    byProduct.set(bottle.productId, entry);
+    byProduct.set(key, entry);
   });
   return Array.from(byProduct.values()).sort((a, b) => a.productName.localeCompare(b.productName, 'el'));
 };
@@ -88,7 +102,32 @@ export const finishedLabel = ({ bottles, finished }: Pick<ProductSummary, 'bottl
   return finished === 1 ? 'το 1 τελείωσε' : `τα ${finished} τελείωσαν`;
 };
 
-/** «Μπουκάλι 2/3» όταν υπάρχουν πολλά από το ίδιο προϊόν, αλλιώς τίποτα. */
+/** «1 τεμ. τελείωσε · 2 τεμ. επέστρεψαν». Χωρίς απαντήσεις ακόμη: «3 τεμ.». */
+export const pieceText = ({ bottles, finished, returning }: Pick<ProductSummary, 'bottles' | 'finished' | 'returning'>): string => {
+  const parts = [
+    finished > 0 ? `${finished} τεμ. ${finished === 1 ? 'τελείωσε' : 'τελείωσαν'}` : '',
+    returning > 0 ? `${returning} τεμ. ${returning === 1 ? 'επέστρεψε' : 'επέστρεψαν'}` : '',
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : `${bottles} τεμ.`;
+};
+
+/** Όσα αφορούν μόνο τα υγρά: η ανωμαλία δεν μετρά τεμάχια. */
+export const liquidTotals = <T extends { measure?: string }>(totals: T[]): T[] => totals.filter((total) => total.measure !== 'piece');
+
+/** Κατανάλωση μιας ομάδας για την αναφορά: «1,5 L · 2 τεμ. τελείωσαν». `rank` για ταξινόμηση. */
+export const usageOf = (
+  bottles: Array<BottleLike & { consumedAmount: number | null }>
+): { text: string; rank: number } => {
+  const liquids = bottles.filter((bottle) => !isPieceBottle(bottle));
+  const pieces = bottles.filter(isPieceBottle);
+  const ml = liquids.reduce((sum, bottle) => sum + (bottle.consumedAmount ?? consumedAmount(bottle.packageSizeSnapshot, bottle.remainingFraction ?? 1)), 0);
+  const finished = pieces.filter((bottle) => bottle.remainingFraction === 0).length;
+  const returning = pieces.filter((bottle) => bottle.remainingFraction !== null && bottle.remainingFraction > 0).length;
+  const parts = [liquids.length > 0 ? formatAmount(ml) : '', pieces.length > 0 ? pieceText({ bottles: pieces.length, finished, returning }) : ''];
+  return { text: parts.filter(Boolean).join(' · '), rank: ml + finished };
+};
+
+/** «Μπουκάλι 2/3» ή «Τεμάχιο 2/3» όταν υπάρχουν πολλά από το ίδιο προϊόν, αλλιώς τίποτα. */
 export const bottleLabels = (bottles: BottleLike[]): Map<string, string | null> => {
   const totals = new Map<string, number>();
   bottles.forEach((b) => totals.set(b.productId, (totals.get(b.productId) ?? 0) + 1));
@@ -98,7 +137,7 @@ export const bottleLabels = (bottles: BottleLike[]): Map<string, string | null> 
     const index = (seen.get(bottle.productId) ?? 0) + 1;
     seen.set(bottle.productId, index);
     const total = totals.get(bottle.productId) ?? 1;
-    labels.set(bottle.id, total > 1 ? `Μπουκάλι ${index}/${total}` : null);
+    labels.set(bottle.id, total > 1 ? `${isPieceBottle(bottle) ? 'Τεμάχιο' : 'Μπουκάλι'} ${index}/${total}` : null);
   });
   return labels;
 };
@@ -140,6 +179,21 @@ export const sortBottles = <T extends BottleLike & { createdAt: number }>(bottle
 export const bottleCost = (consumed: number | null, price: number | undefined, packageSizeMl: number | undefined): number | null =>
   consumed === null || !price || price <= 0 || !packageSizeMl || packageSizeMl <= 0 ? null : (consumed * price) / packageSizeMl;
 
+/**
+ * Κόστος προϊόντος. Τεμάχιο: ολόκληρη η τιμή για όσα τελείωσαν, 0 αν δεν τελείωσε κανένα, null αν
+ * τελείωσε και δεν έχει τιμή. Ίδια λογική στο functions/src/jobs-logic.ts (το ελέγχει το test).
+ */
+export const productCost = (
+  consumed: number,
+  price: number | undefined,
+  packageSizeMl: number | undefined,
+  measure?: string
+): number | null => {
+  if (measure !== 'piece') return bottleCost(consumed, price, packageSizeMl);
+  if (consumed === 0) return 0;
+  return price && price > 0 ? consumed * price : null;
+};
+
 export interface ProductCost {
   productId: string;
   productName: string;
@@ -147,6 +201,7 @@ export interface ProductCost {
   price: number | null;
   packageSizeMl: number | null;
   cost: number | null;
+  measure?: 'piece';
 }
 
 export interface CostSummary {
@@ -158,17 +213,18 @@ export interface CostSummary {
 }
 
 export const costOfProducts = (
-  totals: Array<{ productId: string; productName: string; consumed: number }>,
+  totals: Array<{ productId: string; productName: string; consumed: number; measure?: string }>,
   prices: Readonly<Record<string, number>>,
   sizes: Readonly<Record<string, number | undefined>>
 ): CostSummary => {
-  const products = totals.map(({ productId, productName, consumed }) => ({
+  const products = totals.map(({ productId, productName, consumed, measure }) => ({
     productId,
     productName,
     consumed,
     price: prices[productId] ?? null,
-    packageSizeMl: sizes[productId] ?? null,
-    cost: bottleCost(consumed, prices[productId], sizes[productId]),
+    packageSizeMl: measure === 'piece' ? null : (sizes[productId] ?? null),
+    cost: productCost(consumed, prices[productId], sizes[productId], measure),
+    ...(measure === 'piece' ? { measure: 'piece' as const } : {}),
   }));
   const known = products.filter((product) => product.cost !== null);
   return {
@@ -195,9 +251,19 @@ export const periodBounds = (from: string, to: string): { start: number; end: nu
   return { start: from ? day(from).getTime() : -Infinity, end: end ? end.getTime() : Infinity };
 };
 
-/** Πόσα μπουκάλια επιστρέφουν στην αποθήκη (έχουν κάτι μέσα). */
+/** Πόσα μπουκάλια επιστρέφουν στην αποθήκη (έχουν κάτι μέσα). Τα τεμάχια μετρούν χωριστά. */
 export const returningCount = (bottles: BottleLike[]): number =>
-  bottles.filter((bottle) => bottle.remainingFraction !== null && bottle.remainingFraction > 0).length;
+  bottles.filter((bottle) => !isPieceBottle(bottle) && bottle.remainingFraction !== null && bottle.remainingFraction > 0).length;
+
+/** «2 μπουκάλια · 3 τεμ.»: κάθε είδος μετρά χωριστά και φαίνεται μόνο αν υπάρχει στην εργασία. */
+export const returningText = (bottles: BottleLike[]): string => {
+  const pieces = bottles.filter(isPieceBottle);
+  const back = returningCount(bottles);
+  const parts: string[] = [];
+  if (pieces.length < bottles.length || bottles.length === 0) parts.push(`${back} ${back === 1 ? 'μπουκάλι' : 'μπουκάλια'}`);
+  if (pieces.length > 0) parts.push(`${pieces.filter((piece) => piece.remainingFraction === 1).length} τεμ.`);
+  return parts.join(' · ');
+};
 
 /** Διόρθωση: φεύγει πρώτα μπουκάλι χωρίς τιμή, αλλιώς το τελευταίο. */
 export const bottleToRemove = <T extends BottleLike>(bottles: T[]): T | undefined =>
@@ -325,13 +391,15 @@ export interface WorkerSizeSuggestion {
 
 /** «Μεγέθη από εργάτες»: είδη που εξακολουθούν χωρίς συσκευασία, με τα μεγέθη που δηλώθηκαν. */
 export const workerSizeSuggestions = (
-  bottles: Array<{ productId: string; productName: string; packageSizeSnapshot: number }>,
-  items: Array<{ id: string; kind?: string; packageSizeMl?: number }>
+  bottles: Array<{ productId: string; productName: string; packageSizeSnapshot: number; measureMode?: string }>,
+  items: Array<{ id: string; kind?: string; packageSizeMl?: number; measureMode?: string }>
 ): WorkerSizeSuggestion[] => {
-  const unsized = new Set(items.filter((item) => item.kind === 'consumable' && !item.packageSizeMl).map((item) => item.id));
+  const unsized = new Set(
+    items.filter((item) => item.kind === 'consumable' && !item.packageSizeMl && parseMeasureMode(item.measureMode) === 'liquid').map((item) => item.id)
+  );
   const byProduct = new Map<string, { productName: string; sizes: Map<number, number> }>();
   bottles
-    .filter((bottle) => unsized.has(bottle.productId))
+    .filter((bottle) => !isPieceBottle(bottle) && unsized.has(bottle.productId))
     .forEach((bottle) => {
       const entry = byProduct.get(bottle.productId) ?? { productName: bottle.productName, sizes: new Map<number, number>() };
       entry.sizes.set(bottle.packageSizeSnapshot, (entry.sizes.get(bottle.packageSizeSnapshot) ?? 0) + 1);
@@ -374,7 +442,7 @@ export const anomalyAverage = (consumed: number, history: number[], config = JOB
  */
 export const historyFromJobs = (
   jobs: Array<{ id: string; locationId: string; status: string; checkoutAt?: number }>,
-  bottles: Array<{ jobId: string; productId: string; consumedAmount: number | null }>,
+  bottles: Array<{ jobId: string; productId: string; consumedAmount: number | null; measureMode?: string }>,
   locationId: string,
   productId: string,
   excludeJobId?: string
@@ -383,6 +451,6 @@ export const historyFromJobs = (
     .filter((job) => job.locationId === locationId && job.status === 'submitted' && job.id !== excludeJobId)
     .sort((a, b) => (a.checkoutAt ?? 0) - (b.checkoutAt ?? 0))
     .flatMap((job) => {
-      const own = bottles.filter((b) => b.jobId === job.id && b.productId === productId);
+      const own = bottles.filter((b) => b.jobId === job.id && b.productId === productId && !isPieceBottle(b));
       return own.length ? [own.reduce((sum, b) => sum + (b.consumedAmount ?? 0), 0)] : [];
     });

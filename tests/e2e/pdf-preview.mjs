@@ -57,13 +57,14 @@ check('Χωρίς οριζόντια κύλιση', (await page.evaluate(() => d
 await page.getByRole('button', { name: /^Εισαγωγή \d+/ }).click();
 const toast = page.locator('[role="status"], [role="alert"]', { hasText: 'πήραν τιμή' }).first();
 await toast.waitFor({ timeout: 8000 });
-check('Το τελικό μήνυμα', /Εισήχθησαν 14 είδη\. 12 είδη πήραν τιμή, 8 μέγεθος, 6 χωρίς κόστος/.test(await toast.innerText()), await toast.innerText());
+check('Το τελικό μήνυμα', /Εισήχθησαν 14 είδη\. 12 είδη πήραν τιμή, 8 μέγεθος, 3 χωρίς κόστος/.test(await toast.innerText()), await toast.innerText());
 await page.waitForTimeout(800);
 const stored = await page.evaluate(() => ({
   items: JSON.parse(localStorage.getItem('stocktracer_items_v4') || '[]'),
   prices: JSON.parse(localStorage.getItem('stocktracer_item_prices_v1') || '{}'),
 }));
 check('14 είδη αποθηκεύτηκαν, 12 τιμές', stored.items.length === 14 && Object.keys(stored.prices).length === 12);
+check('Κάθε είδος πήρε τρόπο μέτρησης', stored.items.every((item) => ['liquid', 'piece', 'equipment'].includes(item.measureMode)), stored.items.map((item) => item.measureMode).join());
 check('Η τιμή δεν γράφτηκε στο είδος', stored.items.every((item) => item.price === undefined && item.sizeFromKg === undefined));
 
 await browser.close();

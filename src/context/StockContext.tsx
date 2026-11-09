@@ -34,6 +34,7 @@ import {
   REPORT_LABEL,
 } from '../lib/stockStatus';
 import { FAVORITES_CATEGORY, normalizeSearch } from '../lib/search';
+import { parseMeasureMode } from '../lib/measure';
 import type { ImportDraft, ImportUpdate } from '../lib/importFile';
 import { useAuth } from './AuthContext';
 
@@ -449,6 +450,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             kind: parseKind(d.kind, d.category),
             packageSizeMl: typeof d.packageSizeMl === 'number' ? d.packageSizeMl : undefined,
             usageActive: d.usageActive === true,
+            measureMode: parseMeasureMode(d.measureMode),
             faultDescription: typeof d.faultDescription === 'string' ? d.faultDescription : undefined,
             faultBy: typeof d.faultBy === 'string' ? d.faultBy : undefined,
             faultAt: d.faultAt?.toMillis ? d.faultAt.toMillis() : (typeof d.faultAt === 'number' ? d.faultAt : undefined),
@@ -1114,7 +1116,11 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ...created,
       ...applied.map(({ item }) => ({ ...item, packageSizeMl: item.packageSizeMl ?? sizes.get(item.id) })),
     ];
-    const withoutCost = touched.filter((item) => item.kind === 'consumable' && !(nextPrices[item.id] && item.packageSizeMl)).length;
+    // Το τεμάχιο θέλει μόνο τιμή. Ο εξοπλισμός δεν μπαίνει σε εργασίες, άρα δεν του λείπει κόστος.
+    const withoutCost = touched.filter((item) => {
+      const mode = parseMeasureMode(item.measureMode);
+      return item.kind === 'consumable' && mode !== 'equipment' && !(nextPrices[item.id] && (mode === 'piece' || item.packageSizeMl));
+    }).length;
     const importedLabel = created.length === 0 ? '' : created.length === 1 ? 'Εισήχθη 1 είδος. ' : `Εισήχθησαν ${created.length} είδη. `;
     showToast(`${importedLabel}${priced} είδη πήραν τιμή, ${sized} μέγεθος, ${withoutCost} χωρίς κόστος`);
 

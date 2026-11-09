@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
-import { consumedAmount, formatAmount, formatCost, JOB_STATUS_LABEL, periodBounds, summarizeBottles, workerSizeSuggestions } from '../lib/consumption';
+import { formatAmount, formatCost, JOB_STATUS_LABEL, periodBounds, summarizeBottles, usageOf, workerSizeSuggestions } from '../lib/consumption';
 import { formatReportTime } from '../lib/stockStatus';
 import type { Job, JobConsumable } from '../types';
 import { JobDetailsSheet } from './JobDetailsSheet';
@@ -222,11 +222,12 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
   const costTotal = costRows.some((row) => row.priced) ? costRows.reduce((sum, row) => sum + row.amount, 0) : null;
   const costUncosted = costRows.reduce((sum, row) => sum + row.uncosted, 0);
 
-  const consumedOf = (b: JobConsumable) => b.consumedAmount ?? consumedAmount(b.packageSizeSnapshot, b.remainingFraction ?? 1);
   const groupBy = (keyOf: (b: JobConsumable) => string) => {
-    const totals = new Map<string, number>();
-    bottles.forEach((b) => totals.set(keyOf(b), (totals.get(keyOf(b)) ?? 0) + consumedOf(b)));
-    return Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
+    const totals = new Map<string, JobConsumable[]>();
+    bottles.forEach((b) => totals.set(keyOf(b), [...(totals.get(keyOf(b)) ?? []), b]));
+    return Array.from(totals.entries())
+      .map(([name, rows]) => [name, usageOf(rows)] as const)
+      .sort((a, b) => b[1].rank - a[1].rank);
   };
 
   const workerSizes = workerSizeSuggestions(everyBottle, items);
@@ -343,7 +344,7 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
                 {rows.map(([name, total]) => (
                   <div key={name} className="flex items-center justify-between gap-3 px-3 py-2">
                     <span className="min-w-0 truncate text-[13px] text-fg-2">{name}</span>
-                    <span className="num shrink-0 text-[13px] font-medium text-fg">{formatAmount(total)}</span>
+                    <span className="num shrink-0 text-right text-[13px] font-medium text-fg">{total.text}</span>
                   </div>
                 ))}
               </div>

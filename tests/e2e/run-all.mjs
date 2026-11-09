@@ -20,6 +20,7 @@ const READY_TIMEOUT_MS = 120_000;
 const SUITES = [
   { name: 'registration' },
   { name: 'job-costs' },
+  { name: 'measure-modes' },
   { name: 'jobs-steps', clear: true },
   { name: 'jobs-sizes' },
   { name: 'job-details' },

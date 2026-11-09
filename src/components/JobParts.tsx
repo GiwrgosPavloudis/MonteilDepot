@@ -7,9 +7,11 @@ import {
   finishedLabel,
   formatAmount,
   formatCost,
+  isPieceBottle,
   packageLabel,
+  pieceText,
   REMAINING_OPTIONS,
-  returningCount,
+  returningText,
   summarizeBottles,
 } from '../lib/consumption';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
@@ -26,6 +28,49 @@ export const BottleCard: React.FC<{
 }> = ({ bottle, label, onRemaining }) => {
   const online = useOnlineStatus();
   const value = bottle.remainingFraction;
+  if (isPieceBottle(bottle)) {
+    return (
+      <div data-bottle={bottle.productName} data-piece className={clsx('panel space-y-2 p-3', value === null && 'border-dashed! border-line-2!')}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="truncate text-[13px] font-medium text-fg">{bottle.productName}</div>
+            <div className="mt-0.5 text-[11.5px] text-fg-3">τεμ.</div>
+          </div>
+          {label && <span className="num shrink-0 text-[11.5px] text-fg-3">{label}</span>}
+        </div>
+        <p id={`piece-${bottle.id}`} className="text-[12px] text-fg-2">Τελείωσε;</p>
+        <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-labelledby={`piece-${bottle.id}`}>
+          {([{ value: 0, label: 'Ναι' }, { value: 1, label: 'Όχι' }] as const).map((option) => {
+            const active = value === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={!onRemaining}
+                onClick={() => onRemaining?.(option.value)}
+                className={clsx(
+                  'h-12 min-w-0 rounded-md border text-[12px] font-medium transition-colors',
+                  active && 'border-accent bg-accent text-white',
+                  !active && onRemaining && 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
+                  !active && !onRemaining && 'border-line bg-surface-2 text-fg-3'
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+        {value === null ? (
+          <p className="text-[11.5px] text-fg-3">Δεν έχει επιλεγεί ακόμα</p>
+        ) : (
+          <p className="text-[11.5px] font-medium text-ok">{value === 0 ? 'Τελείωσε' : 'Επέστρεψε στην αποθήκη'}</p>
+        )}
+        {bottle.pending && !online && <p className="text-[11.5px] text-warn">Δεν έχει αποθηκευτεί ακόμη</p>}
+      </div>
+    );
+  }
   return (
     <div data-bottle={bottle.productName} className={clsx('panel space-y-2 p-3', value === null && 'border-dashed! border-line-2!')}>
       <div className="flex items-start justify-between gap-2">
@@ -81,17 +126,24 @@ export const ProductTotals: React.FC<{
   <div className="divide-y divide-line">
     {summarizeBottles(bottles).map((total) => {
       const finished = showFinished ? finishedLabel(total) : null;
+      const piece = total.measure === 'piece';
       return (
-        <div key={total.productId} data-total={total.productName} className="flex items-center justify-between gap-3 px-3 py-2.5">
+        <div key={`${total.productId}:${total.measure}`} data-total={total.productName} className="flex items-center justify-between gap-3 px-3 py-2.5">
           <div className="min-w-0">
             <div className="truncate text-[13px] font-medium text-fg">{total.productName}</div>
             <div className="num mt-0.5 text-[11.5px] text-fg-3">
-              {total.bottles} {total.bottles === 1 ? 'μπουκάλι' : 'μπουκάλια'}
-              {finished && <span data-finished className="text-fg-2"> · {finished}</span>}
+              {piece ? (
+                <span data-piece-outcome>{pieceText(total)}</span>
+              ) : (
+                <>
+                  {total.bottles} {total.bottles === 1 ? 'μπουκάλι' : 'μπουκάλια'}
+                  {finished && <span data-finished className="text-fg-2"> · {finished}</span>}
+                </>
+              )}
             </div>
           </div>
           <span className="shrink-0 text-right">
-            <span className="num block text-[14px] font-semibold text-fg">{formatAmount(total.consumed)}</span>
+            {!piece && <span className="num block text-[14px] font-semibold text-fg">{formatAmount(total.consumed)}</span>}
             {costs && (
               <span data-product-cost className="num block text-[11.5px] text-fg-2">
                 {formatCost(costs.products.find((product) => product.productId === total.productId)?.cost)}
@@ -112,13 +164,11 @@ export const JobTotals: React.FC<{
   bottles: JobConsumable[];
   costs?: TotalsCosts;
 }> = ({ bottles, costs }) => {
-  const returning = returningCount(bottles);
   return (
     <section className="panel overflow-hidden">
       <ProductTotals bottles={bottles} costs={costs} />
       <p className="border-t border-line px-3 py-2.5 text-[12px] text-fg-2">
-        Επιστρέφουν στην αποθήκη: <span className="num font-medium text-fg">{returning}</span>{' '}
-        {returning === 1 ? 'μπουκάλι' : 'μπουκάλια'}
+        Επιστρέφουν στην αποθήκη: <span className="num font-medium text-fg">{returningText(bottles)}</span>
       </p>
       {costs && <CostTotal costTotal={costs.costTotal} uncosted={costs.uncosted} />}
     </section>

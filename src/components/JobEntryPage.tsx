@@ -4,7 +4,7 @@ import clsx from 'clsx';
 
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
-import { isCheckoutReady, jobStep, returningCount, sortBottles, summarizeBottles } from '../lib/consumption';
+import { isCheckoutReady, jobStep, returningText, sortBottles, summarizeBottles } from '../lib/consumption';
 import type { JobStepOverride } from '../lib/consumption';
 import { projectKey, readStored, writeStored } from '../lib/jobDrafts';
 import { normalizeSearch } from '../lib/search';
@@ -138,7 +138,6 @@ const LastSubmissionCard: React.FC<{
 }> = ({ job, bottles, onDetails }) => {
   const [open, setOpen] = useState(false);
   const products = summarizeBottles(bottles).length;
-  const returning = returningCount(bottles);
   const meta = [
     job.checkoutAt ? formatReportTime(job.checkoutAt) : '',
     products > 0 ? `${products} ${products === 1 ? 'προϊόν' : 'προϊόντα'}` : '',
@@ -159,8 +158,7 @@ const LastSubmissionCard: React.FC<{
           {meta && <span className="num mt-0.5 block truncate text-[11.5px] text-fg-3">{meta}</span>}
           {products > 0 && (
             <span className="mt-1 block text-[12px] text-fg-2">
-              Επιστρέφουν στην αποθήκη: <span className="num font-medium text-fg">{returning}</span>{' '}
-              {returning === 1 ? 'μπουκάλι' : 'μπουκάλια'}
+              Επιστρέφουν στην αποθήκη: <span className="num font-medium text-fg">{returningText(bottles)}</span>
             </span>
           )}
         </span>

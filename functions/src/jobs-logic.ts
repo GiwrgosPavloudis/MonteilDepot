@@ -13,12 +13,16 @@ export interface BottleRow {
   productId: string;
   productName: string;
   consumedAmount: number | null;
+  measureMode?: 'piece';
 }
 
 export interface ProductTotal {
   productId: string;
   productName: string;
+  /** ml στα μπουκάλια, πόσα τελείωσαν στα τεμάχια. */
   consumed: number;
+  /** Μόνο σε τεμάχια. */
+  measure?: 'piece';
 }
 
 export interface JobAnomaly extends ProductTotal {
@@ -29,13 +33,16 @@ export interface JobAnomaly extends ProductTotal {
 export const totalsByProduct = (bottles: BottleRow[]): ProductTotal[] => {
   const totals = new Map<string, ProductTotal>();
   bottles.forEach((bottle) => {
-    const entry = totals.get(bottle.productId) ?? {
+    const piece = bottle.measureMode === 'piece';
+    const key = `${bottle.productId}:${piece ? 'piece' : 'liquid'}`;
+    const entry = totals.get(key) ?? {
       productId: bottle.productId,
       productName: bottle.productName,
       consumed: 0,
+      ...(piece ? { measure: 'piece' as const } : {}),
     };
     entry.consumed += bottle.consumedAmount ?? 0;
-    totals.set(bottle.productId, entry);
+    totals.set(key, entry);
   });
   return Array.from(totals.values());
 };
@@ -43,6 +50,18 @@ export const totalsByProduct = (bottles: BottleRow[]): ProductTotal[] => {
 /** Ίδια λογική με το src/lib/consumption.ts. Οι τιμές είναι χωρίς ΦΠΑ. */
 export const bottleCost = (consumed: number | null, price: number | undefined, packageSizeMl: number | undefined): number | null =>
   consumed === null || !price || price <= 0 || !packageSizeMl || packageSizeMl <= 0 ? null : (consumed * price) / packageSizeMl;
+
+/** Ίδια λογική με το src/lib/consumption.ts: το τεμάχιο χρεώνεται ολόκληρο μόνο αν τελείωσε. */
+export const productCost = (
+  consumed: number,
+  price: number | undefined,
+  packageSizeMl: number | undefined,
+  measure?: string
+): number | null => {
+  if (measure !== 'piece') return bottleCost(consumed, price, packageSizeMl);
+  if (consumed === 0) return 0;
+  return price && price > 0 ? consumed * price : null;
+};
 
 export interface ProductCost extends ProductTotal {
   price: number | null;
@@ -55,13 +74,14 @@ export const costOfProducts = (
   prices: Readonly<Record<string, number>>,
   sizes: Readonly<Record<string, number | undefined>>
 ): { products: ProductCost[]; costTotal: number | null; uncosted: number } => {
-  const products = totals.map(({ productId, productName, consumed }) => ({
+  const products = totals.map(({ productId, productName, consumed, measure }) => ({
     productId,
     productName,
     consumed,
     price: prices[productId] ?? null,
-    packageSizeMl: sizes[productId] ?? null,
-    cost: bottleCost(consumed, prices[productId], sizes[productId]),
+    packageSizeMl: measure === 'piece' ? null : (sizes[productId] ?? null),
+    cost: productCost(consumed, prices[productId], sizes[productId], measure),
+    ...(measure === 'piece' ? { measure: 'piece' as const } : {}),
   }));
   const known = products.filter((product) => product.cost !== null);
   return {
@@ -85,7 +105,8 @@ export const applyTotals = (
 ): { anomalies: JobAnomaly[]; history: Record<string, number[]> } => {
   const next = { ...history };
   const anomalies: JobAnomaly[] = [];
-  totals.forEach((total) => {
+  // Η ανωμαλία και το ιστορικό αφορούν μόνο τα υγρά.
+  totals.filter((total) => total.measure !== 'piece').forEach((total) => {
     const past = history[total.productId] ?? [];
     const average = anomalyAverage(total.consumed, past);
     if (average !== null) anomalies.push({ ...total, average });

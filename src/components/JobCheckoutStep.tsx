@@ -3,7 +3,7 @@ import { Camera, CloudOff } from 'lucide-react';
 
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
-import { bottleLabels, isCheckoutReady } from '../lib/consumption';
+import { bottleLabels, isCheckoutReady, isPieceBottle } from '../lib/consumption';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { Job, JobConsumable } from '../types';
 import { BottleCard, JobStepHeader, StickyAction } from './JobParts';
@@ -26,6 +26,8 @@ export const JobCheckoutStep: React.FC<{
 
   const labels = bottleLabels(bottles);
   const ready = bottles.filter((bottle) => bottle.remainingFraction !== null).length;
+  const pieces = bottles.filter(isPieceBottle).length;
+  const onlyPieces = pieces > 0 && pieces === bottles.length;
   const hasPhoto = Boolean(job.checkoutPhotoUrl || job.photoPending);
 
   const handlePhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -48,8 +50,8 @@ export const JobCheckoutStep: React.FC<{
     <>
       <JobStepHeader
         indicator="Βήμα 2 από 2 · Check-out"
-        title="Πόσο έμεινε;"
-        subtitle="Πάτα ένα κουμπί για κάθε μπουκάλι"
+        title={onlyPieces ? 'Τι τελείωσε;' : 'Πόσο έμεινε;'}
+        subtitle={`Πάτα ένα κουμπί για κάθε ${onlyPieces ? 'τεμάχιο' : pieces > 0 ? 'μπουκάλι και τεμάχιο' : 'μπουκάλι'}`}
         onBack={onBack}
       />
 

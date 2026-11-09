@@ -66,6 +66,7 @@ src/
 functions/src/index.ts       # Cloud Functions: έλεγχος κωδικών, custom tokens, rate limit
 functions/scripts/set-role.mjs # αλλαγή ρόλου κωδικού (emulator ή παραγωγή)
 functions/scripts/seed-products.mjs # αρχικά προϊόντα εργασιών (μόνο χειροκίνητα)
+functions/scripts/set-measure-modes.mjs # εφάπαξ «Τρόπος μέτρησης» σε υπάρχοντα είδη (--dry-run)
 firestore.rules              # security rules (ρόλοι, εργασίες)
 storage.rules                # φωτογραφίες εργασιών
 tests/                       # unit tests (npm test)
@@ -414,6 +415,19 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
    - **Οθόνες, μόνο Διαχειριστής, με την ένδειξη «χωρίς ΦΠΑ»:** Σύνοψη (τρέχουσες τιμές), Λεπτομέρειες
      (snapshot), Κατανάλωση (σύνολο, ανά έργο, ανά εργάτη· Από/Έως φιλτράρει όλη την οθόνη εκτός από τα
      «Μεγέθη από εργάτες»). Local mode: `stocktracer_item_prices_v1`, `jobCosts` μέσα στο `stocktracer_jobs_v1`.
+6ε. **Τρόπος μέτρησης (απόφαση του χρήστη, 9/11/2026).** `items.measureMode`: `liquid` (Υγρό), `piece` (Τεμάχιο),
+   `equipment` (Εξοπλισμός). Χωρίς πεδίο = Υγρό, σε client και rules (`parseMeasureMode`, `lib/measure.ts`).
+   - **Αρχική τιμή:** `inferMeasureMode` (όνομα, κατηγορία, μέγεθος), ίδια σε φόρμα, εισαγωγή και
+     `set-measure-modes` (εφάπαξ, με `--dry-run`). Δεν αντικαθιστά τιμή που υπάρχει.
+   - **Τεμάχιο:** έγγραφο `jobConsumables` με `measureMode: 'piece'`, `packageSizeSnapshot: 0`,
+     `remainingFraction` 1 (επέστρεψε) ή 0 (τελείωσε), `consumedAmount` = 1 − remainingFraction. Τα rules το
+     επιβάλλουν. Στις οθόνες «τεμ.» και «τελείωσε / επέστρεψε», ποτέ «μπουκάλι» ή ml. Το «Επιστρέφουν» μετρά
+     χωριστά (`returningText`).
+   - **Παλιές εργασίες:** ο τύπος κρίνεται από το έγγραφο του μπουκαλιού, όχι από το είδος. Μη διαβάσεις το
+     `items.measureMode` για εργασία που έχει ξεκινήσει.
+   - **Κόστος:** `productCost`, ίδιο σε `lib/consumption.ts` και `functions/src/jobs-logic.ts` (το ελέγχει το
+     test): ολόκληρη η τιμή για όσα τελείωσαν, 0 αν κανένα, null αν τελείωσε χωρίς τιμή.
+   - **Μόνο υγρά:** ανωμαλία, `locationStats`, «Μεγέθη από εργάτες». Ο εξοπλισμός δεν εμφανίζεται στο βήμα 1.
 7. **Οι κατηγορίες είναι παράγωγο των ειδών.** Δεν υπάρχει κλειστή λίστα: το
    `categories` του `StockContext` υπολογίζεται από τα `items` (γνωστές πρώτα, μετά
    αλφαβητικά — `sortCategories`). Μην ξαναφέρεις σταθερό array κατηγοριών στα components.

@@ -1,10 +1,11 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { X } from 'lucide-react';
-import type { StockItem, ItemCategory, ItemKind, ItemUnit } from '../types';
+import type { StockItem, ItemCategory, ItemKind, ItemUnit, MeasureMode } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 import { DEFAULT_CATEGORIES, DEFAULT_UNITS } from '../lib/categories';
 import { parsePrice } from '../lib/importFile';
+import { inferMeasureMode, MEASURE_LABEL, parseMeasureMode } from '../lib/measure';
 import { inferKind, KIND_LABEL } from '../lib/stockStatus';
 
 interface ItemModalProps {
@@ -46,10 +47,13 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
   const [usageActive, setUsageActive] = useState(false);
   const [packageValue, setPackageValue] = useState('');
   const [packageUnit, setPackageUnit] = useState<'ml' | 'L'>('ml');
+  // Ό,τι διάλεξε ο χρήστης. Σε νέο είδος, μέχρι να διαλέξει, προκύπτει από το όνομα και την κατηγορία.
+  const [measureEdit, setMeasureEdit] = useState<MeasureMode | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setKindTouched(Boolean(itemToEdit));
+    setMeasureEdit(itemToEdit ? parseMeasureMode(itemToEdit.measureMode) : null);
     const size = itemToEdit?.packageSizeMl;
     const inLiters = Boolean(size && size >= 1000);
     setUsageActive(itemToEdit?.usageActive === true);
@@ -83,6 +87,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
 
   if (!isOpen) return null;
 
+  const parsedPackageSize = Math.round(Number(packageValue.replace(',', '.')) * (packageUnit === 'L' ? 1000 : 1));
+  const measureMode = measureEdit ?? inferMeasureMode({ name, category, packageSizeMl: parsedPackageSize > 0 ? parsedPackageSize : undefined });
+  const isLiquid = measureMode === 'liquid';
+
   // Η κατηγορία «Μηχανήματα» κάνει πάντα το είδος μηχάνημα· άλλες κατηγορίες αλλάζουν τον
   // τύπο μόνο αν ο χρήστης δεν τον έχει διαλέξει ρητά.
   const handleCategoryChange = (value: string) => {
@@ -98,9 +106,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
       return;
     }
 
-    const usable = kind === 'consumable' && usageActive;
-    const packageSizeMl = Math.round(Number(packageValue.replace(',', '.')) * (packageUnit === 'L' ? 1000 : 1));
-    if (usable && !(packageSizeMl > 0)) {
+    const usable = kind === 'consumable' && usageActive && measureMode !== 'equipment';
+    const packageSizeMl = parsedPackageSize;
+    if (usable && isLiquid && !(packageSizeMl > 0)) {
       setError('Εισάγετε το μέγεθος συσκευασίας για τη χρήση σε εργασίες.');
       return;
     }
@@ -122,6 +130,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
       location: location.trim() || 'Κεντρική αποθήκη',
       supplier: supplier.trim() || undefined,
       usageActive: usable,
+      measureMode,
       // Η συσκευασία μένει και όταν απενεργοποιηθεί το προϊόν, για να ξαναενεργοποιείται εύκολα.
       packageSizeMl: packageSizeMl > 0 ? packageSizeMl : undefined,
     };
@@ -240,6 +249,27 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
             </div>
 
             {kind === 'consumable' && (
+              <div>
+                <label className="label" htmlFor="item-measure">Τρόπος μέτρησης</label>
+                <select
+                  id="item-measure"
+                  value={measureMode}
+                  onChange={(e) => setMeasureEdit(e.target.value as MeasureMode)}
+                  className="input"
+                >
+                  {(Object.keys(MEASURE_LABEL) as MeasureMode[]).map((mode) => (
+                    <option key={mode} value={mode}>{MEASURE_LABEL[mode]}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11.5px] text-fg-3">
+                  {measureMode === 'liquid' && 'Μέγεθος σε ml και «Πόσο έμεινε» στην εργασία.'}
+                  {measureMode === 'piece' && 'Στην εργασία μόνο «Τελείωσε;». Αν ναι, χρεώνεται ολόκληρη η τιμή.'}
+                  {measureMode === 'equipment' && 'Δεν εμφανίζεται στην καταχώρηση εργασιών.'}
+                </p>
+              </div>
+            )}
+
+            {kind === 'consumable' && measureMode !== 'equipment' && (
               <div className="space-y-2 rounded-lg border border-line p-3">
                 <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[13px] text-fg">
                   <input
@@ -250,7 +280,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
                   />
                   <span>Χρήση σε εργασίες (check-in)</span>
                 </label>
-                {usageActive && (
+                {usageActive && isLiquid && (
                   <div>
                     <label className="label" htmlFor="item-package-size">
                       Μέγεθος συσκευασίας *

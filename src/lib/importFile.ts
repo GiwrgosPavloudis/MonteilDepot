@@ -1,5 +1,6 @@
 import type { NewStockItem } from '../types';
 import type { PdfCell, PdfRowData } from './pdf';
+import { inferMeasureMode } from './measure.ts';
 import { normalizeSearch } from './search.ts';
 import { inferKind } from './stockStatus.ts';
 
@@ -450,6 +451,7 @@ const buildItem = (
     location: get('location').trim() || 'Κεντρική αποθήκη',
     supplier: get('supplier').trim() || undefined,
     packageSizeMl: size.ml,
+    measureMode: kind === 'consumable' ? inferMeasureMode({ name, category, packageSizeMl: size.ml }) : undefined,
     price: price.value,
     sizeFromKg: size.ml !== undefined && size.fromKg ? true : undefined,
   };

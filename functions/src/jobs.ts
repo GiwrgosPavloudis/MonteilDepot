@@ -27,6 +27,7 @@ export const onJobSubmitted = onDocumentUpdated('jobs/{jobId}', async (event) =>
     productId: String(doc.get('productId')),
     productName: String(doc.get('productName') ?? ''),
     consumedAmount: typeof doc.get('consumedAmount') === 'number' ? doc.get('consumedAmount') : null,
+    ...(doc.get('measureMode') === 'piece' ? { measureMode: 'piece' as const } : {}),
   }));
   const incompleteBottles = bottles.filter((bottle) => bottle.consumedAmount === null).length;
   const totals = totalsByProduct(bottles);

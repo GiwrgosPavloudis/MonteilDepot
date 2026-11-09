@@ -12,7 +12,8 @@
     "deploy": "firebase deploy --only functions",
     "logs": "firebase functions:log",
     "set-role": "node scripts/set-role.mjs",
-    "seed-products": "node scripts/seed-products.mjs"
+    "seed-products": "node scripts/seed-products.mjs",
+    "set-measure-modes": "node scripts/set-measure-modes.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.4.0",

@@ -18,7 +18,8 @@ import type { DocumentData, DocumentSnapshot } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 
 import { db, isFirebaseConfigured, storage } from '../lib/firebase';
-import { anomalyAverage, consumedAmount, costOfProducts, historyFromJobs, rejectedBottlesMessage, summarizeBottles } from '../lib/consumption';
+import { anomalyAverage, consumedFor, costOfProducts, historyFromJobs, liquidTotals, rejectedBottlesMessage, summarizeBottles } from '../lib/consumption';
+import { parseMeasureMode } from '../lib/measure';
 import { compressPhoto, deleteLocalPhoto, loadLocalPhoto, savePhotoLocally } from '../lib/jobPhotos';
 import { normalizeSearch } from '../lib/search';
 import type { AccessCode, Job, JobAnomaly, JobConsumable, JobCost, JobLocation, StockItem } from '../types';
@@ -144,6 +145,7 @@ const toBottle = (snap: DocumentSnapshot<DocumentData>): JobConsumable => {
     packageSizeSnapshot: Number(d.packageSizeSnapshot ?? 0),
     remainingFraction: typeof d.remainingFraction === 'number' ? d.remainingFraction : null,
     consumedAmount: typeof d.consumedAmount === 'number' ? d.consumedAmount : null,
+    measureMode: d.measureMode === 'piece' ? 'piece' : undefined,
     createdAt: millis(d.createdAt) ?? 0,
     pending: snap.metadata.hasPendingWrites,
   };
@@ -388,7 +390,10 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Η συσκευασία του είδους υπερισχύει πάντα του μεγέθους που διάλεξε ο εργάτης (το ελέγχουν τα rules).
-  const bottleSize = (item: StockItem, chosen?: number) => item.packageSizeMl || chosen || 0;
+  const isPieceItem = (item: StockItem) => parseMeasureMode(item.measureMode) === 'piece';
+  const bottleSize = (item: StockItem, chosen?: number) => (isPieceItem(item) ? 0 : item.packageSizeMl || chosen || 0);
+  /** Το τεμάχιο δεν έχει μέγεθος· ο εξοπλισμός δεν μπαίνει ποτέ σε εργασία. */
+  const canAdd = (item: StockItem, size: number) => isPieceItem(item) || (parseMeasureMode(item.measureMode) === 'liquid' && size > 0);
 
   const bottleFields = (locationId: string, item: StockItem, size: number) => ({
     workerId: uid ?? '',
@@ -398,11 +403,12 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     packageSizeSnapshot: size,
     remainingFraction: null,
     consumedAmount: null,
+    ...(isPieceItem(item) ? { measureMode: 'piece' as const } : {}),
   });
 
   const startJob: JobsContextType['startJob'] = (project, job, picks) => {
     if (!uid || !currentUser) return;
-    const valid = picks.filter((pick) => pick.count > 0 && bottleSize(pick.item, pick.size) > 0);
+    const valid = picks.filter((pick) => pick.count > 0 && canAdd(pick.item, bottleSize(pick.item, pick.size)));
     if (valid.length === 0) return;
     const newJob = {
       locationId: project.id,
@@ -469,7 +475,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const addBottle: JobsContextType['addBottle'] = (job, item, size) => {
     const packageSize = bottleSize(item, size);
-    if (!uid || packageSize <= 0) return;
+    if (!uid || !canAdd(item, packageSize)) return;
     if (!remoteDb) {
       commitLocal({
         consumables: [
@@ -496,7 +502,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const setRemaining: JobsContextType['setRemaining'] = (bottle, remainingFraction) => {
-    const consumed = consumedAmount(bottle.packageSizeSnapshot, remainingFraction);
+    const consumed = consumedFor(bottle, remainingFraction);
     if (!remoteDb) {
       commitLocal({
         consumables: localRef.current.consumables.map((b) =>
@@ -561,7 +567,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const label = 'Η εργασία υποβλήθηκε';
     if (!remoteDb) {
       // Χωρίς server, τα σύνολα και την ανωμαλία τα υπολογίζει η συσκευή.
-      const anomalies = summarizeBottles(localRef.current.consumables.filter((b) => b.jobId === job.id)).flatMap((total) => {
+      const anomalies = liquidTotals(summarizeBottles(localRef.current.consumables.filter((b) => b.jobId === job.id))).flatMap((total) => {
         const average = anomalyAverage(total.consumed, locationHistory(job.locationId, total.productId, job.id));
         return average === null
           ? []
