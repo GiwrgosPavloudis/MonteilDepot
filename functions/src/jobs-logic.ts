@@ -40,6 +40,37 @@ export const totalsByProduct = (bottles: BottleRow[]): ProductTotal[] => {
   return Array.from(totals.values());
 };
 
+/** Ίδια λογική με το src/lib/consumption.ts. Οι τιμές είναι χωρίς ΦΠΑ. */
+export const bottleCost = (consumed: number | null, price: number | undefined, packageSizeMl: number | undefined): number | null =>
+  consumed === null || !price || price <= 0 || !packageSizeMl || packageSizeMl <= 0 ? null : (consumed * price) / packageSizeMl;
+
+export interface ProductCost extends ProductTotal {
+  price: number | null;
+  packageSizeMl: number | null;
+  cost: number | null;
+}
+
+export const costOfProducts = (
+  totals: ProductTotal[],
+  prices: Readonly<Record<string, number>>,
+  sizes: Readonly<Record<string, number | undefined>>
+): { products: ProductCost[]; costTotal: number | null; uncosted: number } => {
+  const products = totals.map(({ productId, productName, consumed }) => ({
+    productId,
+    productName,
+    consumed,
+    price: prices[productId] ?? null,
+    packageSizeMl: sizes[productId] ?? null,
+    cost: bottleCost(consumed, prices[productId], sizes[productId]),
+  }));
+  const known = products.filter((product) => product.cost !== null);
+  return {
+    products,
+    costTotal: known.length > 0 ? known.reduce((sum, product) => sum + (product.cost ?? 0), 0) : null,
+    uncosted: products.length - known.length,
+  };
+};
+
 export const anomalyAverage = (consumed: number, history: number[]): number | null => {
   const recent = history.slice(-JOB_CONFIG.anomalyHistorySize);
   if (recent.length < JOB_CONFIG.anomalyMinJobs) return null;

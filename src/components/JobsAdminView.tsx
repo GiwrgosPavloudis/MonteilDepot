@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
-import { consumedAmount, formatAmount, JOB_STATUS_LABEL, summarizeBottles, workerSizeSuggestions } from '../lib/consumption';
+import { consumedAmount, formatAmount, formatCost, JOB_STATUS_LABEL, periodBounds, summarizeBottles, workerSizeSuggestions } from '../lib/consumption';
 import { formatReportTime } from '../lib/stockStatus';
 import type { Job, JobConsumable } from '../types';
 import { JobDetailsSheet } from './JobDetailsSheet';
@@ -168,20 +168,23 @@ const LocationsSection: React.FC = () => {
 
 /** Αναφορά: κατανάλωση ανά προϊόν, έργο, εργάτη, και οι εργασίες με ένδειξη. */
 const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }) => {
-  const { jobs, consumables, locations } = useJobs();
-  const { items, updateItem } = useStock();
+  const { jobs, consumables, locations, jobCosts } = useJobs();
+  const { items, updateItem, itemPrices } = useStock();
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [locationId, setLocationId] = useState('all');
   const [workerId, setWorkerId] = useState('all');
   const [productId, setProductId] = useState('all');
 
-  const submitted = useMemo(() => new Map(jobs.filter((j) => j.status === 'submitted').map((j) => [j.id, j])), [jobs]);
-  const allBottles = useMemo(() => consumables.filter((b) => submitted.has(b.jobId)), [consumables, submitted]);
+  const { start, end } = periodBounds(dateFrom, dateTo);
+  const inPeriod = (ms: number | undefined) => ms !== undefined && ms >= start && ms < end;
+  const allSubmitted = useMemo(() => new Map(jobs.filter((j) => j.status === 'submitted').map((j) => [j.id, j])), [jobs]);
+  const submitted = new Map(Array.from(allSubmitted).filter(([, job]) => inPeriod(job.checkoutAt)));
+  const everyBottle = useMemo(() => consumables.filter((b) => allSubmitted.has(b.jobId)), [consumables, allSubmitted]);
+  const allBottles = everyBottle.filter((b) => submitted.has(b.jobId));
 
-  const workers = useMemo(
-    () => Array.from(new Map(Array.from(submitted.values()).map((j) => [j.workerId, j.workerName])).entries()),
-    [submitted]
-  );
-  const products = useMemo(() => summarizeBottles(allBottles), [allBottles]);
+  const workers = Array.from(new Map(Array.from(submitted.values()).map((j) => [j.workerId, j.workerName])).entries());
+  const products = summarizeBottles(allBottles);
 
   const bottles = allBottles.filter(
     (b) =>
@@ -192,6 +195,33 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
   const shownJobIds = new Set(bottles.map((b) => b.jobId));
   const flagged = Array.from(submitted.values()).filter((job) => job.anomaly && shownJobIds.has(job.id));
 
+  // Κόστος από τα snapshots της υποβολής, με τα ίδια φίλτρα. Φιλτραρισμένο προϊόν: μόνο το δικό του.
+  const costRows = Object.values(jobCosts).flatMap((cost) => {
+    const inFilters =
+      inPeriod(cost.checkoutAt) &&
+      (locationId === 'all' || cost.locationId === locationId) &&
+      (workerId === 'all' || cost.workerId === workerId);
+    if (!inFilters) return [];
+    const products = productId === 'all' ? cost.products : cost.products.filter((product) => product.productId === productId);
+    if (products.length === 0) return [];
+    const uncosted = products.filter((product) => product.cost === null).length;
+    return [{ cost, amount: products.reduce((sum, product) => sum + (product.cost ?? 0), 0), uncosted, priced: uncosted < products.length }];
+  });
+  const groupCosts = (nameOf: (cost: (typeof costRows)[number]['cost']) => string) => {
+    const totals = new Map<string, { amount: number | null; uncosted: number }>();
+    costRows.forEach(({ cost, amount, uncosted, priced }) => {
+      const entry = totals.get(nameOf(cost)) ?? { amount: null, uncosted: 0 };
+      totals.set(nameOf(cost), { amount: priced ? (entry.amount ?? 0) + amount : entry.amount, uncosted: entry.uncosted + uncosted });
+    });
+    return Array.from(totals.entries()).sort((a, b) => (b[1].amount ?? 0) - (a[1].amount ?? 0));
+  };
+  const costGroups = [
+    { title: 'Κόστος ανά έργο', rows: groupCosts((cost) => cost.locationName) },
+    { title: 'Κόστος ανά εργάτη', rows: groupCosts((cost) => cost.workerName) },
+  ];
+  const costTotal = costRows.some((row) => row.priced) ? costRows.reduce((sum, row) => sum + row.amount, 0) : null;
+  const costUncosted = costRows.reduce((sum, row) => sum + row.uncosted, 0);
+
   const consumedOf = (b: JobConsumable) => b.consumedAmount ?? consumedAmount(b.packageSizeSnapshot, b.remainingFraction ?? 1);
   const groupBy = (keyOf: (b: JobConsumable) => string) => {
     const totals = new Map<string, number>();
@@ -199,7 +229,7 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
     return Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
   };
 
-  const workerSizes = workerSizeSuggestions(allBottles, items);
+  const workerSizes = workerSizeSuggestions(everyBottle, items);
 
   const groups = [
     { title: 'Ανά προϊόν', rows: groupBy((b) => b.productName) },
@@ -209,6 +239,17 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
 
   return (
     <>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="label" htmlFor="usage-from">Από</label>
+          <input id="usage-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="input num h-11" />
+        </div>
+        <div>
+          <label className="label" htmlFor="usage-to">Έως</label>
+          <input id="usage-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="input num h-11" />
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <select aria-label="Φίλτρο έργου" value={locationId} onChange={(e) => setLocationId(e.target.value)} className="input h-11">
           <option value="all">Όλα τα έργα</option>
@@ -239,6 +280,11 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
             {workerSizes.map(({ productId, productName, sizes }) => (
               <div key={productId} data-worker-size={productName} className="space-y-2 px-3 py-2.5">
                 <div className="truncate text-[13px] font-medium text-fg">{productName}</div>
+                {itemPrices[productId] !== undefined && (
+                  <p data-worker-size-warning className="text-[11.5px] leading-5 text-warn">
+                    Η τιμή του καταλόγου πρέπει να αντιστοιχεί σε αυτό το μέγεθος
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-2">
                   {sizes.map(({ size, bottles: count }) => (
                     <button
@@ -261,6 +307,33 @@ const UsageSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails }
         <section className="panel px-4 py-14 text-center text-[12px] text-fg-3">Δεν υπάρχει κατανάλωση ακόμη.</section>
       ) : (
         <>
+          <section data-usage-cost-total className="panel flex items-baseline justify-between gap-3 px-3 py-2.5">
+            <span className="text-[12px] text-fg-2">Κόστος υλικών χωρίς ΦΠΑ</span>
+            <span className="num shrink-0 text-right text-[14px] font-semibold text-fg">
+              {formatCost(costTotal)}
+              {costTotal !== null && costUncosted > 0 && (
+                <span className="text-[11.5px] font-normal text-warn"> · χωρίς {costUncosted}</span>
+              )}
+            </span>
+          </section>
+
+          {costGroups.map(({ title, rows }) => (
+            <section key={title} data-usage-cost={title} className="panel overflow-hidden">
+              <div className="flex h-9 items-center border-b border-line px-3 text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3">
+                {title}
+              </div>
+              <div className="divide-y divide-line">
+                {rows.map(([name, total]) => (
+                  <div key={name} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <span className="min-w-0 truncate text-[13px] text-fg-2">{name}</span>
+                    <span className="num shrink-0 text-[13px] font-medium text-fg">{formatCost(total.amount)}</span>
+                  </div>
+                ))}
+                {rows.length === 0 && <p className="px-3 py-2 text-[12px] text-fg-3">—</p>}
+              </div>
+            </section>
+          ))}
+
           {groups.map(({ title, rows }) => (
             <section key={title} data-usage={title} className="panel overflow-hidden">
               <div className="flex h-9 items-center border-b border-line px-3 text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3">

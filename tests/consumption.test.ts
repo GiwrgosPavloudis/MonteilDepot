@@ -6,10 +6,13 @@ import { describe, it } from 'node:test';
 import {
   anomalyAverage,
   bottleLabels,
+  bottleCost,
   bottleToRemove,
   changeDraftCount,
   consumedAmount,
+  costOfProducts,
   formatAmount,
+  formatCost,
   formatDuration,
   formatJobPeriod,
   groupCheckinProducts,
@@ -27,6 +30,7 @@ import {
   parseCheckinDraft,
   parseLastSizes,
   parsePackageSize,
+  periodBounds,
   rejectedBottlesMessage,
   returningCount,
   sortBottles,
@@ -36,6 +40,8 @@ import {
 import {
   anomalyAverage as serverAnomalyAverage,
   applyTotals,
+  bottleCost as serverBottleCost,
+  costOfProducts as serverCostOfProducts,
   JOB_CONFIG as SERVER_CONFIG,
   totalsByProduct,
 } from '../functions/src/jobs-logic.ts';
@@ -315,6 +321,71 @@ describe('σειρά προϊόντων στο check-in', () => {
     assert.deepEqual(names(used), ['Β']);
     assert.deepEqual(names(active), ['Α']);
     assert.deepEqual(others, []);
+  });
+});
+
+describe('κόστος υλικών', () => {
+  it('κόστος = ποσότητα × τιμή / επίσημο μέγεθος', () => {
+    assert.equal(bottleCost(1000, 2.4, 1000), 2.4);
+    assert.equal(bottleCost(375, 2.4, 750), 1.2);
+    assert.equal(bottleCost(0, 2.4, 1000), 0);
+  });
+
+  it('χωρίς τιμή ή επίσημο μέγεθος: null', () => {
+    assert.equal(bottleCost(500, undefined, 1000), null);
+    assert.equal(bottleCost(500, 0, 1000), null);
+    assert.equal(bottleCost(500, 2.4, undefined), null);
+    assert.equal(bottleCost(500, 2.4, 0), null);
+    assert.equal(bottleCost(null, 2.4, 1000), null);
+  });
+
+  it('ο server υπολογίζει ακριβώς το ίδιο', () => {
+    const totals = [
+      { productId: 'a', productName: 'Α', consumed: 1125 },
+      { productId: 'b', productName: 'Β', consumed: 333 },
+      { productId: 'c', productName: 'Γ', consumed: 100 },
+      { productId: 'd', productName: 'Δ', consumed: 50 },
+    ];
+    const prices = { a: 2.4, b: 3.33, d: 1 };
+    const sizes = { a: 750, b: 1000, c: 500 };
+    assert.deepEqual(costOfProducts(totals, prices, sizes), serverCostOfProducts(totals, prices, sizes));
+    assert.equal(serverBottleCost(375, 2.4, 750), bottleCost(375, 2.4, 750));
+  });
+
+  it('το σύνολο αθροίζει όσα υπολογίζονται και μετρά τα υπόλοιπα', () => {
+    const totals = [
+      { productId: 'a', productName: 'Α', consumed: 1000 },
+      { productId: 'b', productName: 'Β', consumed: 500 },
+      { productId: 'c', productName: 'Γ', consumed: 500 },
+    ];
+    const result = costOfProducts(totals, { a: 2, b: 4 }, { a: 1000, b: 1000 });
+    assert.equal(result.costTotal, 4);
+    assert.equal(result.uncosted, 1);
+    assert.equal(result.products[2].cost, null);
+  });
+
+  it('χωρίς κανένα υπολογίσιμο προϊόν το σύνολο είναι null, όχι 0', () => {
+    const result = costOfProducts([{ productId: 'a', productName: 'Α', consumed: 1 }], {}, {});
+    assert.equal(result.costTotal, null);
+    assert.equal(result.uncosted, 1);
+  });
+
+  it('στρογγυλοποίηση μόνο στην εμφάνιση', () => {
+    assert.equal(bottleCost(1, 1, 3), 1 / 3);
+    assert.equal(formatCost(1 / 3), '0,33 €');
+    assert.equal(formatCost(1.2), '1,20 €');
+    assert.equal(formatCost(1234.5), '1.234,50 €');
+    assert.equal(formatCost(0), '0,00 €');
+    assert.equal(formatCost(null), '—');
+    assert.equal(formatCost(undefined), '—');
+  });
+
+  it('περίοδος: το «Έως» μετρά ολόκληρη την ημέρα', () => {
+    const { start, end } = periodBounds('2026-11-02', '2026-11-03');
+    assert.equal(start, new Date(2026, 10, 2).getTime());
+    assert.equal(end, new Date(2026, 10, 4).getTime());
+    assert.equal(new Date(2026, 10, 3, 23, 59).getTime() < end, true);
+    assert.deepEqual(periodBounds('', ''), { start: -Infinity, end: Infinity });
   });
 });
 

@@ -11,6 +11,7 @@ import {
   tablesToParsedImport,
 } from '../lib/importFile';
 import { extractPdfRows } from '../lib/pdf';
+import { formatAmount, formatCost } from '../lib/consumption';
 
 interface ImportModalProps {
   isOpen: boolean;
@@ -46,6 +47,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
   const [dragging, setDragging] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [fileError, setFileError] = useState('');
+  // Διορθώσεις μεγέθους (ml) ανά είδος· κενό σημαίνει χωρίς μέγεθος.
+  const [sizeEdits, setSizeEdits] = useState<Record<string, string>>({});
   const inputRef = useRef<HTMLInputElement>(null);
 
   const parsed = useMemo(() => {
@@ -70,6 +73,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
     setDragging(false);
     setIsBusy(false);
     setFileError('');
+    setSizeEdits({});
     if (inputRef.current) inputRef.current.value = '';
   };
 
@@ -82,6 +86,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
     setFileName(file.name);
     setFileError('');
     setSource(null);
+    setSizeEdits({});
 
     if (isLegacyDocFile(file)) {
       setFileError(
@@ -136,19 +141,40 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
     URL.revokeObjectURL(url);
   };
 
+  const validSize = (text: string) => text.trim() === '' || (/^\d+$/.test(text.trim()) && Number(text) > 0);
+  const hasInvalidSize = Object.values(sizeEdits).some((text) => !validSize(text));
+  const sizeOf = (name: string, parsedSize: number | undefined) => {
+    const edit = sizeEdits[name];
+    if (edit === undefined) return parsedSize;
+    return edit.trim() === '' ? undefined : Number(edit);
+  };
+
   const handleImport = async () => {
-    if (!parsed || parsed.items.length === 0) return;
+    if (!parsed || parsed.items.length + parsed.updates.length === 0 || hasInvalidSize) return;
     setIsBusy(true);
-    await importItems(parsed.items, mode === 'replace');
+    await importItems(
+      parsed.items.map((item) => ({ ...item, packageSizeMl: sizeOf(item.name, item.packageSizeMl) })),
+      mode === 'replace',
+      parsed.updates.map((update) => ({ ...update, packageSizeMl: sizeOf(update.name, update.packageSizeMl) }))
+    );
     setIsBusy(false);
     handleClose();
   };
 
-  const canImport = Boolean(parsed && !parsed.error && parsed.items.length > 0) && !isBusy;
+  const rowCount = parsed ? parsed.items.length + parsed.updates.length : 0;
+  const canImport = Boolean(parsed && !parsed.error && rowCount > 0) && !isBusy && !hasInvalidSize;
   const importLabel =
-    parsed && parsed.items.length === 1
-      ? 'Εισαγωγή 1 είδους'
-      : `Εισαγωγή ${parsed?.items.length ?? 0} ειδών`;
+    parsed && parsed.items.length === 0 && parsed.updates.length > 0
+      ? `Ενημέρωση ${parsed.updates.length} ${parsed.updates.length === 1 ? 'είδους' : 'ειδών'}`
+      : parsed && parsed.items.length === 1
+        ? 'Εισαγωγή 1 είδους'
+        : `Εισαγωγή ${parsed?.items.length ?? 0} ειδών`;
+  const previewRows = parsed
+    ? [
+        ...parsed.items.map((item) => ({ name: item.name, price: item.price, size: item.packageSizeMl, fromKg: item.sizeFromKg, existing: false })),
+        ...parsed.updates.map((update) => ({ name: update.name, price: update.price, size: update.packageSizeMl, fromKg: update.sizeFromKg, existing: true })),
+      ]
+    : [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-fade sm:items-center sm:p-4">
@@ -228,6 +254,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
                 {parsed.skipped > 0 && (
                   <span data-import-skipped className="num text-[11px] font-medium text-warn">
                     {parsed.skipped} {parsed.skipped === 1 ? 'αγνοήθηκε' : 'αγνοήθηκαν'}
+                  </span>
+                )}
+                {parsed.updates.length > 0 && (
+                  <span data-import-updates className="num text-[11px] font-medium text-fg-2">
+                    {parsed.updates.length} υπάρχοντα ενημερώνονται
                   </span>
                 )}
               </div>
@@ -319,33 +350,40 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
               )}
 
               {/* Preview */}
-              {parsed.items.length > 0 && (
+              {previewRows.length > 0 && (
                 <div className="overflow-hidden rounded-md border border-line">
                   <div className="flex h-8 items-center gap-3 border-b border-line bg-surface-2/40 px-2.5 text-[10px] font-medium uppercase tracking-[0.08em] text-fg-3">
-                    <span className="flex-1">Είδος</span>
-                    <span className="hidden w-24 sm:block">Κατηγορία</span>
-                    <span className="w-16 text-right">Ποσότητα</span>
+                    <span className="flex-1">Είδος · τιμή χωρίς ΦΠΑ</span>
+                    <span className="w-24 text-right">Μέγεθος (ml)</span>
                   </div>
-                  <div className="divide-y divide-line">
-                    {parsed.items.slice(0, 4).map((item) => (
-                      <div key={item.name} className="flex items-center gap-3 px-2.5 py-1.5">
-                        <span className="min-w-0 flex-1 truncate text-[12px] text-fg">
-                          {item.name}
-                        </span>
-                        <span className="hidden w-24 truncate text-[11px] text-fg-3 sm:block">
-                          {item.category}
-                        </span>
-                        <span className="num w-16 shrink-0 text-right text-[11.5px] text-fg-2">
-                          {item.quantity} {item.unit}
-                        </span>
-                      </div>
-                    ))}
+                  <div className="max-h-72 divide-y divide-line overflow-y-auto">
+                    {previewRows.map((row) => {
+                      const edited = sizeEdits[row.name] !== undefined;
+                      const text = edited ? sizeEdits[row.name] : row.size === undefined ? '' : String(row.size);
+                      return (
+                        <div key={row.name} data-import-row={row.name} className="flex items-center gap-3 px-2.5 py-1.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[12px] text-fg">{row.name}</div>
+                            <div className="num text-[11px] text-fg-3">
+                              <span data-import-price>{formatCost(row.price)}</span>
+                              {row.existing && <span> · υπάρχει ήδη</span>}
+                              {row.size !== undefined && !edited && <span> · {formatAmount(row.size)}</span>}
+                              {row.fromKg && !edited && <span data-import-from-kg className="text-warn"> · από kg</span>}
+                            </div>
+                          </div>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            aria-label={`Μέγεθος σε ml: ${row.name}`}
+                            value={text}
+                            onChange={(e) => setSizeEdits((current) => ({ ...current, [row.name]: e.target.value }))}
+                            className={`input num h-11 w-24 shrink-0 text-right ${validSize(text) ? '' : 'border-danger!'}`}
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
-                  {parsed.items.length > 4 && (
-                    <div className="border-t border-line px-2.5 py-1.5 text-[11px] text-fg-3">
-                      και {parsed.items.length - 4} ακόμη…
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -379,7 +417,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
 
                 <p className="text-[11px] leading-5 text-fg-3">
                   {mode === 'append'
-                    ? 'Τα νέα είδη προστίθενται στα υπάρχοντα. Όσα έχουν ίδιο όνομα παραλείπονται.'
+                    ? 'Τα νέα είδη προστίθενται στα υπάρχοντα. Όσα έχουν ίδιο όνομα δεν ξαναμπαίνουν, αλλά παίρνουν την τιμή του αρχείου, και το μέγεθος αν δεν έχουν.'
                     : 'Τα υπάρχοντα είδη διαγράφονται και μένουν μόνο όσα περιέχει το αρχείο.'}
                 </p>
 

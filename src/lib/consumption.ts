@@ -122,6 +122,68 @@ export const sortBottles = <T extends BottleLike & { createdAt: number }>(bottle
     (a, b) => a.productName.localeCompare(b.productName, 'el') || a.createdAt - b.createdAt || a.id.localeCompare(b.id)
   );
 
+/**
+ * Κόστος σε €: ποσότητα × τιμή / επίσημο μέγεθος. Null αν λείπει τιμή ή επίσημο μέγεθος. Οι τιμές
+ * είναι χωρίς ΦΠΑ. Ίδια λογική στο functions/src/jobs-logic.ts (το ελέγχει το test).
+ */
+export const bottleCost = (consumed: number | null, price: number | undefined, packageSizeMl: number | undefined): number | null =>
+  consumed === null || !price || price <= 0 || !packageSizeMl || packageSizeMl <= 0 ? null : (consumed * price) / packageSizeMl;
+
+export interface ProductCost {
+  productId: string;
+  productName: string;
+  consumed: number;
+  price: number | null;
+  packageSizeMl: number | null;
+  cost: number | null;
+}
+
+export interface CostSummary {
+  products: ProductCost[];
+  /** Το άθροισμα όσων υπολογίστηκαν· null αν δεν υπολογίστηκε κανένα. */
+  costTotal: number | null;
+  /** Προϊόντα χωρίς κόστος (λείπει τιμή ή επίσημο μέγεθος). */
+  uncosted: number;
+}
+
+export const costOfProducts = (
+  totals: Array<{ productId: string; productName: string; consumed: number }>,
+  prices: Readonly<Record<string, number>>,
+  sizes: Readonly<Record<string, number | undefined>>
+): CostSummary => {
+  const products = totals.map(({ productId, productName, consumed }) => ({
+    productId,
+    productName,
+    consumed,
+    price: prices[productId] ?? null,
+    packageSizeMl: sizes[productId] ?? null,
+    cost: bottleCost(consumed, prices[productId], sizes[productId]),
+  }));
+  const known = products.filter((product) => product.cost !== null);
+  return {
+    products,
+    costTotal: known.length > 0 ? known.reduce((sum, product) => sum + (product.cost ?? 0), 0) : null,
+    uncosted: products.length - known.length,
+  };
+};
+
+/** «1,20 €», «1.234,50 €», και «—» όταν δεν υπάρχει κόστος. Στρογγυλοποίηση μόνο εδώ. */
+export const formatCost = (cost: number | null | undefined): string =>
+  cost === null || cost === undefined
+    ? '—'
+    : `${cost.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+
+/** Από/Έως (yyyy-mm-dd, ώρα συσκευής) → όρια σε ms. Το «Έως» μετρά ολόκληρη την ημέρα. */
+export const periodBounds = (from: string, to: string): { start: number; end: number } => {
+  const day = (value: string) => {
+    const [year, month, date] = value.split('-').map(Number);
+    return new Date(year, month - 1, date);
+  };
+  const end = to ? day(to) : null;
+  if (end) end.setDate(end.getDate() + 1);
+  return { start: from ? day(from).getTime() : -Infinity, end: end ? end.getTime() : Infinity };
+};
+
 /** Πόσα μπουκάλια επιστρέφουν στην αποθήκη (έχουν κάτι μέσα). */
 export const returningCount = (bottles: BottleLike[]): number =>
   bottles.filter((bottle) => bottle.remainingFraction !== null && bottle.remainingFraction > 0).length;

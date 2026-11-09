@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, CloudOff } from 'lucide-react';
 
+import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
-import { anomalyAverage, formatAmount, formatDuration, summarizeBottles } from '../lib/consumption';
+import { useStock } from '../context/StockContext';
+import { anomalyAverage, costOfProducts, formatAmount, formatDuration, summarizeBottles } from '../lib/consumption';
 import { noteKey, readStored, writeStored } from '../lib/jobDrafts';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { Job, JobConsumable } from '../types';
@@ -17,6 +19,8 @@ export const JobSummaryStep: React.FC<{
   onBack: () => void;
 }> = ({ job, bottles, onBack }) => {
   const { submitJob, locationHistory } = useJobs();
+  const { isAdmin } = useAuth();
+  const { items, itemPrices } = useStock();
   const online = useOnlineStatus();
   const [note, setNote] = useState(() => readStored(noteKey(job.id)));
   const [now, setNow] = useState(() => Date.now());
@@ -34,6 +38,10 @@ export const JobSummaryStep: React.FC<{
   });
 
   const hasPhoto = Boolean(job.checkoutPhotoUrl || job.photoPending);
+  // Μόνο Διαχειριστής, με τις τρέχουσες τιμές: το οριστικό κόστος το γράφει ο server με την υποβολή.
+  const costs = isAdmin
+    ? costOfProducts(summarizeBottles(bottles), itemPrices, Object.fromEntries(items.map((item) => [item.id, item.packageSizeMl])))
+    : undefined;
 
   return (
     <>
@@ -44,7 +52,7 @@ export const JobSummaryStep: React.FC<{
         onBack={onBack}
       />
 
-      <JobTotals bottles={bottles} />
+      <JobTotals bottles={bottles} costs={costs} />
 
       {warnings.map((warning) => (
         <div key={warning.productId} role="status" data-anomaly={warning.productName} className="rounded-lg border border-warn/50 bg-warn/10 px-3 py-2.5">

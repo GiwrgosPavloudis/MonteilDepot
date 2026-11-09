@@ -168,6 +168,26 @@ export interface Job {
   incompleteBottles?: number;
 }
 
+/** Κόστος υποβληθείσας εργασίας, με τις τιμές εκείνης της στιγμής. Μόνο για Διαχειριστή. */
+export interface JobCost {
+  jobId: string;
+  workerId: string;
+  workerName: string;
+  locationId: string;
+  locationName: string;
+  checkoutAt: number;
+  costTotal: number | null;
+  uncosted: number;
+  products: Array<{
+    productId: string;
+    productName: string;
+    consumed: number;
+    price: number | null;
+    packageSizeMl: number | null;
+    cost: number | null;
+  }>;
+}
+
 /** Ένα φυσικό μπουκάλι σε μία εργασία. Τα `*Snapshot`/`productName` δεν αλλάζουν με το είδος. */
 export interface JobConsumable {
   id: string;

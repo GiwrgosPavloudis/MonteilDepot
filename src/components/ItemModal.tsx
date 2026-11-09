@@ -1,8 +1,10 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { StockItem, ItemCategory, ItemKind, ItemUnit } from '../types';
+import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 import { DEFAULT_CATEGORIES, DEFAULT_UNITS } from '../lib/categories';
+import { parsePrice } from '../lib/importFile';
 import { inferKind, KIND_LABEL } from '../lib/stockStatus';
 
 interface ItemModalProps {
@@ -12,7 +14,9 @@ interface ItemModalProps {
 }
 
 export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdit }) => {
-  const { addItem, updateItem, categories, showLocations } = useStock();
+  const { addItem, updateItem, categories, showLocations, itemPrices, setItemPrice } = useStock();
+  const { isAdmin } = useAuth();
+  const [priceText, setPriceText] = useState('');
 
   const categoryOptions = useMemo(
     () => Array.from(new Set([...categories, ...DEFAULT_CATEGORIES])),
@@ -46,6 +50,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
     const size = itemToEdit?.packageSizeMl;
     const inLiters = Boolean(size && size >= 1000);
     setUsageActive(itemToEdit?.usageActive === true);
+    const currentPrice = itemToEdit ? itemPrices[itemToEdit.id] : undefined;
+    setPriceText(currentPrice === undefined ? '' : String(currentPrice).replace('.', ','));
     setPackageValue(size ? String(inLiters ? size / 1000 : size) : '');
     setPackageUnit(inLiters ? 'L' : 'ml');
     if (itemToEdit) {
@@ -97,6 +103,12 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
       return;
     }
 
+    const price = parsePrice(priceText);
+    if (price.invalid) {
+      setError('Η τιμή δεν είναι έγκυρη. Γράψτε π.χ. 2,40.');
+      return;
+    }
+
     const payload = {
       name: name.trim(),
       description: description.trim() || undefined,
@@ -112,11 +124,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
       packageSizeMl: packageSizeMl > 0 ? packageSizeMl : undefined,
     };
 
-    if (itemToEdit) {
-      await updateItem(itemToEdit.id, payload);
-    } else {
-      await addItem(payload);
-    }
+    const savedId = itemToEdit ? itemToEdit.id : await addItem(payload);
+    if (itemToEdit) await updateItem(itemToEdit.id, payload);
+    if (savedId && isAdmin) await setItemPrice(savedId, price.value);
 
     onClose();
   };
@@ -265,6 +275,23 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {isAdmin && (
+              <div>
+                <label className="label" htmlFor="item-price">Τιμή (€)</label>
+                <input
+                  id="item-price"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="π.χ. 2,40"
+                  value={priceText}
+                  onChange={(e) => setPriceText(e.target.value)}
+                  className="input num"
+                />
+                <p className="mt-1 text-[11.5px] text-fg-3">Χωρίς ΦΠΑ, ανά συσκευασία. Τη βλέπει μόνο ο Διαχειριστής.</p>
               </div>
             )}
 

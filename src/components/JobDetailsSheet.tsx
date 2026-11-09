@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 
+import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
 import { bottleLabels, formatJobPeriod, JOB_STATUS_LABEL, sortBottles } from '../lib/consumption';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
@@ -14,7 +15,8 @@ import { JobPhoto } from './JobPhoto';
  * χωρίς σύνδεση από την cache της Firestore.
  */
 export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ job, onClose }) => {
-  const { consumables } = useJobs();
+  const { consumables, jobCosts } = useJobs();
+  const { isAdmin } = useAuth();
   const online = useOnlineStatus();
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -23,6 +25,10 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
   const hasPhoto = Boolean(job.checkoutPhotoUrl || job.photoPending);
 
   const period = formatJobPeriod(job.checkinAt, job.checkoutAt);
+  // Το snapshot της υποβολής. Παλιά εργασία χωρίς snapshot: «—», όχι κόστος με τις σημερινές τιμές.
+  const costs = !isAdmin || job.status !== 'submitted'
+    ? undefined
+    : (jobCosts[job.id] ?? { products: [], costTotal: null, uncosted: 0 });
 
   return (
     <>
@@ -60,7 +66,7 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
                 {bottles.map((bottle) => (
                   <BottleCard key={bottle.id} bottle={bottle} label={labels.get(bottle.id)} />
                 ))}
-                <JobTotals bottles={bottles} />
+                <JobTotals bottles={bottles} costs={costs} />
               </>
             ) : (
               <p className="text-[12px] text-fg-3">Δεν έχει γίνει ακόμη check-in.</p>

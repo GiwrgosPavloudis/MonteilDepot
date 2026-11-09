@@ -7,7 +7,7 @@
  */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 
-import { applyTotals, JOB_CONFIG, totalsByProduct } from './jobs-logic.js';
+import { applyTotals, costOfProducts, JOB_CONFIG, totalsByProduct } from './jobs-logic.js';
 import type { BottleRow } from './jobs-logic.js';
 import { db } from './shared.js';
 
@@ -32,12 +32,37 @@ export const onJobSubmitted = onDocumentUpdated('jobs/{jobId}', async (event) =>
   const totals = totalsByProduct(bottles);
   const missingPhoto = JOB_CONFIG.requireCheckoutPhoto && !after.checkoutPhotoUrl && !after.photoPending;
 
+  const productIds = totals.map((total) => total.productId);
+
   await db.runTransaction(async (tx) => {
-    const stats = await tx.get(statsRef);
+    const [stats, itemSnaps, priceSnaps] = await Promise.all([
+      tx.get(statsRef),
+      productIds.length > 0 ? tx.getAll(...productIds.map((id) => db.doc(`items/${id}`))) : Promise.resolve([]),
+      productIds.length > 0 ? tx.getAll(...productIds.map((id) => db.doc(`itemPrices/${id}`))) : Promise.resolve([]),
+    ]);
     const jobIds: string[] = stats.get('jobIds') ?? [];
     if (jobIds.includes(jobId)) return;
     const { anomalies, history } = applyTotals(totals, stats.get('products') ?? {});
     tx.set(statsRef, { products: history, jobIds: [...jobIds, jobId].slice(-MAX_TRACKED_JOBS) });
+    // Snapshot με τις τιμές αυτής της στιγμής, σε δική του συλλογή: την εργασία τη διαβάζει και ο Εργάτης.
+    const numberField = (snap: { get: (field: string) => unknown }, field: string) => {
+      const value = snap.get(field);
+      return typeof value === 'number' ? value : undefined;
+    };
+    const prices = Object.fromEntries(priceSnaps.flatMap((snap) => {
+      const price = numberField(snap, 'price');
+      return price === undefined ? [] : [[snap.id, price]];
+    }));
+    const sizes = Object.fromEntries(itemSnaps.map((snap) => [snap.id, numberField(snap, 'packageSizeMl')]));
+    tx.set(db.doc(`jobCosts/${jobId}`), {
+      jobId,
+      workerId: after.workerId,
+      workerName: after.workerName,
+      locationId: after.locationId,
+      locationName: after.locationName,
+      checkoutAt: after.checkoutAt,
+      ...costOfProducts(totals, prices, sizes),
+    });
     tx.update(jobRef, {
       totals,
       anomalies,

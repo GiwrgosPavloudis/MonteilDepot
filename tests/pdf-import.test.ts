@@ -6,7 +6,14 @@ import { before, describe, it } from 'node:test';
 
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
-import { parseImport, pdfRowsToParsedImport, tablesToParsedImport } from '../src/lib/importFile.ts';
+import {
+  extractPackageSizeMl,
+  IMPORT_TEMPLATE_HEADERS,
+  parseImport,
+  parsePrice,
+  pdfRowsToParsedImport,
+  tablesToParsedImport,
+} from '../src/lib/importFile.ts';
 import type { ParsedImport } from '../src/lib/importFile.ts';
 import { extractRowsFromDocument } from '../src/lib/pdf.ts';
 import type { PdfRowData } from '../src/lib/pdf.ts';
@@ -45,6 +52,32 @@ describe('PDF: δοκιμαστικός κατάλογος', () => {
       result.items.map((item) => [item.name, item.category]),
       EXPECTED
     );
+  });
+
+  it('τιμές χωρίς τη στήλη αξίας, και μεγέθη από όνομα ή στήλη', () => {
+    assert.deepEqual(
+      result.items.map((item) => [item.price, item.packageSizeMl, item.sizeFromKg]),
+      [
+        [1.2, 750, undefined],
+        [2.4, 1000, undefined],
+        [3.15, 1000, undefined],
+        [12.9, 4000, undefined],
+        [18.5, 5000, true],
+        [1234.5, 20000, undefined],
+        [1.85, 500, undefined],
+        [9.9, 10000, undefined],
+        [6, undefined, undefined],
+        [undefined, undefined, undefined],
+        [3.6, undefined, undefined],
+        [21, undefined, undefined],
+        [4.75, undefined, undefined],
+        [undefined, undefined, undefined],
+      ]
+    );
+  });
+
+  it('τιμή που δεν είναι αριθμός: χωρίς τιμή, με προειδοποίηση', () => {
+    assert.equal(result.warnings.some((warning) => warning.includes('κατόπιν ζήτησης')), true);
   });
 
   it('πλήθος ανά ενότητα', () => {
@@ -274,6 +307,184 @@ describe('PDF: συνέχεια κελιών σε πολλές στήλες', ()
       line(670, [cell('Y-1', 40), cell('Χλωρίνη', 160), cell('5', 300)]),
     ]);
     assert.deepEqual(result.items.map((entry) => entry.name), ['Χλωρίνη']);
+  });
+});
+
+describe('τιμή στην εισαγωγή', () => {
+  it('ελληνική και αγγλική μορφή', () => {
+    const cases: Array<[string, number]> = [
+      ['2,40', 2.4],
+      ['2,40 €', 2.4],
+      ['€ 2,40', 2.4],
+      ['1.234,50', 1234.5],
+      ['1.234,50 €', 1234.5],
+      ['1,234.50', 1234.5],
+      ['2.40', 2.4],
+      ['1.200', 1200],
+      ['1.200.000,50', NaN],
+      ['7', 7],
+    ];
+    for (const [text, expected] of cases.slice(0, -2)) assert.equal(parsePrice(text).value, expected, text);
+    assert.equal(parsePrice('7').value, 7);
+    assert.equal(parsePrice('1.200.000,50').invalid, true);
+  });
+
+  it('κενό ή μηδέν: χωρίς τιμή. Κείμενο: μη έγκυρη', () => {
+    assert.deepEqual(parsePrice(''), { value: undefined, invalid: false });
+    assert.deepEqual(parsePrice('0,00'), { value: undefined, invalid: false });
+    assert.deepEqual(parsePrice('κατόπιν ζήτησης'), { value: undefined, invalid: true });
+  });
+
+  const csv = (header: string, value: string) => parseImport(`Όνομα;${header}\nΧλωρίνη;${value}\n`);
+
+  it('αναγνωρίζει τις στήλες τιμής', () => {
+    for (const header of ['Τιμή', 'Τιμή μονάδας', 'Τιμή μον.', 'ΤΙΜΗ (€)', '€', 'Price', 'Unit price', 'Τιμή χωρίς ΦΠΑ', 'Τιμή προ ΦΠΑ']) {
+      assert.equal(csv(header, '2,40').items[0].price, 2.4, header);
+    }
+  });
+
+  it('η «Τιμή μονάδας» δεν γίνεται στήλη μονάδας', () => {
+    assert.equal(csv('Τιμή μονάδας', '2,40').items[0].unit, 'τεμ.');
+  });
+
+  it('αξία και σύνολο δεν είναι τιμή', () => {
+    for (const header of ['Αξία', 'Αξία (€)', 'Σύνολο €', 'Συνολική τιμή', 'Total price']) {
+      assert.equal(csv(header, '12,00').items[0].price, undefined, header);
+    }
+  });
+
+  it('μόνη στήλη «με ΦΠΑ»: δεν εισάγεται, με προειδοποίηση', () => {
+    for (const header of ['Τιμή με ΦΠΑ', 'Τελική', 'Τελική τιμή', 'Price incl. VAT']) {
+      const result = csv(header, '2,98');
+      assert.equal(result.items[0].price, undefined, header);
+      assert.match(result.warnings[0], /με ΦΠΑ και δεν εισήχθη/, header);
+    }
+  });
+
+  it('στήλη χωρίς και με ΦΠΑ μαζί: παίρνει τη χωρίς, χωρίς προειδοποίηση', () => {
+    const result = parseImport('Όνομα;Τιμή με ΦΠΑ;Τιμή χωρίς ΦΠΑ\nΧλωρίνη;2,98;2,40\n');
+    assert.equal(result.items[0].price, 2.4);
+    assert.deepEqual(result.warnings, []);
+  });
+
+  it('JSON: ο αριθμός 1.234 είναι δεκαδικός, όχι χιλιάδες', () => {
+    assert.equal(parseImport(JSON.stringify([{ name: 'Α', price: 1.234 }])).items[0].price, 1.234);
+  });
+
+  it('PDF: «Τιμή με ΦΠΑ» ως μόνη στήλη δεν εισάγεται, με προειδοποίηση', () => {
+    const header = line(700, [cell('Όνομα', 80), cell('Τιμή με ΦΠΑ', 300)]);
+    const result = pdfRowsToParsedImport([header, line(670, [cell('Χλωρίνη', 80), cell('2,98', 300)])]);
+    assert.equal(result.items[0].price, undefined);
+    assert.match(result.warnings[0], /με ΦΠΑ/);
+  });
+
+  it('το πρότυπο CSV έχει τιμή και μέγεθος, και ξαναδιαβάζεται', () => {
+    assert.equal(IMPORT_TEMPLATE_HEADERS.includes('Τιμή (€)'), true);
+    assert.equal(IMPORT_TEMPLATE_HEADERS.includes('Μέγεθος'), true);
+    const row = IMPORT_TEMPLATE_HEADERS.map((header) => ({ Όνομα: 'Α', 'Τιμή (€)': '2,40', Μέγεθος: '750 ml' })[header] ?? '');
+    const result = parseImport(`${IMPORT_TEMPLATE_HEADERS.join(';')}\n${row.join(';')}\n`);
+    assert.equal(result.items[0].price, 2.4);
+    assert.equal(result.items[0].packageSizeMl, 750);
+  });
+});
+
+describe('μέγεθος συσκευασίας από τον κατάλογο', () => {
+  it('από το όνομα', () => {
+    const cases: Array<[string, number]> = [
+      ['Χλωρίνη 750ml', 750],
+      ['Υγρό 1L', 1000],
+      ['Υγρό 1 lt', 1000],
+      ['Υγρό 1,5 L', 1500],
+      ['Υγρό 0.75L', 750],
+      ['Απολυμαντικό 4 λίτρα', 4000],
+      ['Απολυμαντικό 1 λίτρο', 1000],
+      ['Απορρυπαντικό 4x5L', 20000],
+      ['Απορρυπαντικό 4 x 5 L', 20000],
+      ['Σκόνη 5kg', 5000],
+      ['Σκόνη 5 κιλά', 5000],
+    ];
+    for (const [name, expected] of cases) assert.equal(extractPackageSizeMl('', name).ml, expected, name);
+  });
+
+  it('τα κιλά σημειώνονται', () => {
+    assert.equal(extractPackageSizeMl('', 'Σκόνη 5kg').fromKg, true);
+    assert.equal(extractPackageSizeMl('', 'Υγρό 5L').fromKg, false);
+  });
+
+  it('κενό όταν είναι ασαφές ή δεν είναι όγκος', () => {
+    for (const name of ['Σετ 500ml + 1L', 'Χαρτί 8 τεμ.', 'Καλώδιο 100m', 'Κερί 500gr', 'Κερί 500 g', 'Κερί 500 γρ', 'Γάντια Μ', 'Κουτί 100x100x50mm']) {
+      assert.equal(extractPackageSizeMl('', name).ml, undefined, name);
+    }
+  });
+
+  it('η στήλη υπερισχύει του ονόματος', () => {
+    assert.equal(extractPackageSizeMl('Φιάλη 500 ml', 'Υγρό 1L').ml, 500);
+  });
+
+  it('στήλη με ασαφές μέγεθος: κενό, δεν πέφτει στο όνομα', () => {
+    assert.equal(extractPackageSizeMl('1 L, 5 L', 'Υγρό 1L').ml, undefined);
+    assert.equal(extractPackageSizeMl('500 gr', 'Υγρό 1L').ml, undefined);
+  });
+
+  it('στήλη χωρίς ένδειξη όγκου: κοιτά το όνομα', () => {
+    assert.equal(extractPackageSizeMl('Τεμάχιο', 'Υγρό 1L').ml, 1000);
+  });
+
+  it('από στήλες CSV, χωρίς να αλλάζει το usageActive', () => {
+    for (const header of ['Συσκευασία', 'Μέγεθος', 'Περιεκτικότητα']) {
+      const item = parseImport(`Όνομα;${header}\nΥγρό;750 ml\n`).items[0];
+      assert.equal(item.packageSizeMl, 750, header);
+      assert.equal(item.usageActive, undefined, header);
+    }
+  });
+
+  it('η «Συσκευασία» μένει και στην περιγραφή', () => {
+    assert.equal(parseImport('Όνομα;Συσκευασία\nΥγρό;Φιάλη 750 ml\n').items[0].description, 'Φιάλη 750 ml');
+  });
+
+  it('μηχάνημα: χωρίς μέγεθος', () => {
+    assert.equal(parseImport('Όνομα;Κατηγορία\nΣκούπα 5L;Μηχανήματα\n').items[0].packageSizeMl, undefined);
+  });
+});
+
+describe('αντιστοίχιση ονομάτων στην Προσθήκη', () => {
+  const file = 'Όνομα;Τιμή\nΧΛΩΡΙΝΗ   ΠΑΧΥΡΡΕΥΣΤΗ;2,40\n';
+
+  it('χωρίς τόνους, πεζά/κεφαλαία και διπλά κενά: ενημέρωση, όχι νέο είδος', () => {
+    const result = parseImport(file, ['Χλωρίνη παχύρρευστη']);
+    assert.deepEqual(result.items, []);
+    assert.deepEqual(result.updates.map((update) => [update.name, update.price]), [['ΧΛΩΡΙΝΗ   ΠΑΧΥΡΡΕΥΣΤΗ', 2.4]]);
+    assert.deepEqual(result.ignored, []);
+    assert.equal(result.skipped, 0);
+  });
+
+  it('όνομα που ταιριάζει με πολλά είδη: κανένα δεν παίρνει τιμή και φαίνεται στα ύποπτα', () => {
+    const result = parseImport(file, ['Χλωρίνη παχύρρευστη', 'χλωρινη  παχυρρευστη']);
+    assert.deepEqual(result.updates, []);
+    assert.deepEqual(result.items, []);
+    assert.equal(result.suspect[0].reason, 'ταιριάζει με πολλά υπάρχοντα είδη — δεν πήρε τιμή');
+    assert.equal(result.ignored[0].reason, 'ταιριάζει με πολλά είδη');
+  });
+
+  it('το ίδιο όνομα δύο φορές στο αρχείο: το δεύτερο αγνοείται', () => {
+    const result = parseImport('Όνομα;Τιμή\nΧλωρίνη;2\nΧΛΩΡΙΝΗ;3\n');
+    assert.deepEqual(result.items.map((item) => item.price), [2]);
+    assert.equal(result.ignored[0].reason, 'υπάρχει ήδη');
+  });
+
+  it('υπάρχον είδος χωρίς τιμή και μέγεθος στο αρχείο: απλώς αγνοείται', () => {
+    const result = parseImport('Όνομα;Ποσότητα\nΧλωρίνη;3\n', ['χλωρινη']);
+    assert.deepEqual(result.updates, []);
+    assert.equal(result.ignored[0].reason, 'υπάρχει ήδη');
+  });
+
+  it('PDF: ίδια αντιστοίχιση, και οι ενημερώσεις μετρούν στις γραμμές', () => {
+    const header = line(700, [cell('Όνομα', 80), cell('Τιμή', 300)]);
+    const result = pdfRowsToParsedImport([header, line(670, [cell('χλωρινη', 80), cell('2,40', 300)]), line(640, [cell('Νέο', 80), cell('1,00', 300)])], ['Χλωρίνη']);
+    assert.deepEqual(result.items.map((item) => item.name), ['Νέο']);
+    assert.equal(result.updates[0].price, 2.4);
+    assert.equal(result.rows, 2);
+    assert.equal(result.skipped, 0);
   });
 });
 

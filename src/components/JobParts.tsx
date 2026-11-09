@@ -5,13 +5,14 @@ import clsx from 'clsx';
 import {
   consumedAmount,
   formatAmount,
+  formatCost,
   packageLabel,
   REMAINING_OPTIONS,
   returningCount,
   summarizeBottles,
 } from '../lib/consumption';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
-import type { JobConsumable } from '../types';
+import type { JobConsumable, JobCost } from '../types';
 
 /**
  * Κάρτα μπουκαλιού: προϊόν, μέγεθος, «Μπουκάλι i/n», υπόλοιπο και κατανάλωση. Με `onRemaining`
@@ -68,7 +69,14 @@ export const BottleCard: React.FC<{
   );
 };
 
-export const JobTotals: React.FC<{ bottles: JobConsumable[] }> = ({ bottles }) => {
+/**
+ * Σύνολα ανά προϊόν. Με `costs` (μόνο Διαχειριστής) δείχνει και το κόστος χωρίς ΦΠΑ. Ο Εργάτης
+ * δεν το περνά ποτέ, και τα rules δεν του δίνουν τις τιμές.
+ */
+export const JobTotals: React.FC<{
+  bottles: JobConsumable[];
+  costs?: { products: JobCost['products']; costTotal: number | null; uncosted: number };
+}> = ({ bottles, costs }) => {
   const returning = returningCount(bottles);
   return (
     <section className="panel overflow-hidden">
@@ -81,7 +89,14 @@ export const JobTotals: React.FC<{ bottles: JobConsumable[] }> = ({ bottles }) =
                 {total.bottles} {total.bottles === 1 ? 'μπουκάλι' : 'μπουκάλια'}
               </div>
             </div>
-            <span className="num shrink-0 text-[14px] font-semibold text-fg">{formatAmount(total.consumed)}</span>
+            <span className="shrink-0 text-right">
+              <span className="num block text-[14px] font-semibold text-fg">{formatAmount(total.consumed)}</span>
+              {costs && (
+                <span data-product-cost className="num block text-[11.5px] text-fg-2">
+                  {formatCost(costs.products.find((product) => product.productId === total.productId)?.cost)}
+                </span>
+              )}
+            </span>
           </div>
         ))}
       </div>
@@ -89,9 +104,23 @@ export const JobTotals: React.FC<{ bottles: JobConsumable[] }> = ({ bottles }) =
         Επιστρέφουν στην αποθήκη: <span className="num font-medium text-fg">{returning}</span>{' '}
         {returning === 1 ? 'μπουκάλι' : 'μπουκάλια'}
       </p>
+      {costs && <CostTotal costTotal={costs.costTotal} uncosted={costs.uncosted} />}
     </section>
   );
 };
+
+/** «Κόστος υλικών χωρίς ΦΠΑ: 12,40 € · χωρίς 2 προϊόντα», ώστε ένα μερικό σύνολο να φαίνεται μερικό. */
+export const CostTotal: React.FC<{ costTotal: number | null; uncosted: number }> = ({ costTotal, uncosted }) => (
+  <p data-job-cost className="flex items-baseline justify-between gap-3 border-t border-line px-3 py-2.5 text-[12px] text-fg-2">
+    <span>Κόστος υλικών χωρίς ΦΠΑ</span>
+    <span className="num shrink-0 text-right font-semibold text-fg">
+      {formatCost(costTotal)}
+      {costTotal !== null && uncosted > 0 && (
+        <span className="font-normal text-warn"> · χωρίς {uncosted} {uncosted === 1 ? 'προϊόν' : 'προϊόντα'}</span>
+      )}
+    </span>
+  </p>
+);
 
 /** Η οριστική ένδειξη του server, στις λεπτομέρειες εργασίας του Διαχειριστή. */
 export const AnomalyCard: React.FC<{ productName: string; consumed: number; average: number }> = ({

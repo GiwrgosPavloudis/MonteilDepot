@@ -18,10 +18,10 @@ import type { DocumentData, DocumentSnapshot } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 
 import { db, isFirebaseConfigured, storage } from '../lib/firebase';
-import { anomalyAverage, consumedAmount, historyFromJobs, rejectedBottlesMessage, summarizeBottles } from '../lib/consumption';
+import { anomalyAverage, consumedAmount, costOfProducts, historyFromJobs, rejectedBottlesMessage, summarizeBottles } from '../lib/consumption';
 import { compressPhoto, deleteLocalPhoto, loadLocalPhoto, savePhotoLocally } from '../lib/jobPhotos';
 import { normalizeSearch } from '../lib/search';
-import type { AccessCode, Job, JobAnomaly, JobConsumable, JobLocation, StockItem } from '../types';
+import type { AccessCode, Job, JobAnomaly, JobConsumable, JobCost, JobLocation, StockItem } from '../types';
 import { useAuth } from './AuthContext';
 import { useStock } from './StockContext';
 
@@ -30,6 +30,8 @@ interface JobsContextType {
   /** Για Εργάτη μόνο οι δικές του· για Διαχειριστή όλες. */
   jobs: Job[];
   consumables: JobConsumable[];
+  /** Κόστος υποβληθεισών εργασίας ανά id. Μόνο για Διαχειριστή: για Εργάτη είναι πάντα κενό. */
+  jobCosts: Readonly<Record<string, JobCost>>;
   loading: boolean;
   /** Καταναλώσεις του προϊόντος στην τοποθεσία (παλαιότερες → νεότερες), χωρίς την `excludeJobId`. */
   locationHistory: (locationId: string, productId: string, excludeJobId?: string) => number[];
@@ -66,11 +68,13 @@ const START_BATCH_PRODUCTS = 10;
 const REJECTED_TOAST_MS = 8000;
 
 const remoteDb = isFirebaseConfigured ? db : null;
+const NO_COSTS: Readonly<Record<string, JobCost>> = {};
 
 interface LocalData {
   locations: JobLocation[];
   jobs: Job[];
   consumables: JobConsumable[];
+  jobCosts?: Record<string, JobCost>;
 }
 
 const EMPTY: LocalData = { locations: [], jobs: [], consumables: [] };
@@ -145,6 +149,21 @@ const toBottle = (snap: DocumentSnapshot<DocumentData>): JobConsumable => {
   };
 };
 
+const toJobCost = (snap: DocumentSnapshot<DocumentData>): JobCost => {
+  const d = dataOf(snap);
+  return {
+    jobId: snap.id,
+    workerId: String(d.workerId ?? ''),
+    workerName: String(d.workerName ?? ''),
+    locationId: String(d.locationId ?? ''),
+    locationName: String(d.locationName ?? ''),
+    checkoutAt: millis(d.checkoutAt) ?? 0,
+    costTotal: typeof d.costTotal === 'number' ? d.costTotal : null,
+    uncosted: Number(d.uncosted ?? 0),
+    products: Array.isArray(d.products) ? (d.products as JobCost['products']) : [],
+  };
+};
+
 const byNewest = (a: Job, b: Job) => (b.checkoutAt ?? b.checkinAt ?? b.createdAt) - (a.checkoutAt ?? a.checkinAt ?? a.createdAt);
 
 /**
@@ -153,7 +172,7 @@ const byNewest = (a: Job, b: Job) => (b.checkoutAt ?? b.checkinAt ?? b.createdAt
  */
 export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, isAdmin } = useAuth();
-  const { showToast, trackSave } = useStock();
+  const { items, itemPrices, showToast, trackSave } = useStock();
   const uid = currentUser?.id ?? null;
 
   const [local, setLocal] = useState<LocalData>(readLocal);
@@ -163,6 +182,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [remoteJobs, setRemoteJobs] = useState<Job[]>([]);
   const [remoteBottles, setRemoteBottles] = useState<JobConsumable[]>([]);
   const [stats, setStats] = useState<Record<string, Record<string, number[]>>>({});
+  const [remoteCosts, setRemoteCosts] = useState<Record<string, JobCost>>({});
   const [loading, setLoading] = useState(Boolean(remoteDb));
   // Μπουκάλια που έβγαλε ο ίδιος ο χρήστης: η εξαφάνισή τους δεν είναι απόρριψη από τον server.
   const removedBottles = useRef<Set<string>>(new Set());
@@ -251,6 +271,15 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
         onError
       ),
     ];
+    if (isAdmin) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestore, 'jobCosts'), orderBy('checkoutAt', 'desc'), limit(ADMIN_JOB_LIMIT)),
+          (snap) => setRemoteCosts(Object.fromEntries(snap.docs.map((d) => [d.id, toJobCost(d)]))),
+          onError
+        )
+      );
+    }
     return () => unsubs.forEach((unsub) => unsub());
     // showToast: δεν χρειάζεται νέος listener όταν αλλάζει.
   }, [uid, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -258,6 +287,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const jobs = useMemo(() => [...(remoteDb ? remoteJobs : local.jobs)].sort(byNewest), [remoteJobs, local.jobs]);
   const consumables = remoteDb ? remoteBottles : local.consumables;
   const allLocations = remoteDb ? locations : local.locations;
+  const jobCosts = isAdmin ? (remoteDb ? remoteCosts : (local.jobCosts ?? NO_COSTS)) : NO_COSTS;
   const sortedLocations = useMemo(
     () => [...allLocations].sort((a, b) => a.name.localeCompare(b.name, 'el')),
     [allLocations]
@@ -538,12 +568,26 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : [{ productId: total.productId, productName: total.productName, consumed: total.consumed, average }];
       });
       const now = Date.now();
+      const totals = summarizeBottles(localRef.current.consumables.filter((b) => b.jobId === job.id));
+      const sizes = Object.fromEntries(items.map((item) => [item.id, item.packageSizeMl]));
       commitLocal({
         jobs: localRef.current.jobs.map((j) =>
           j.id === job.id
             ? { ...j, status: 'submitted', checkoutAt: now, workerNote: workerNote || undefined, anomalies, anomaly: anomalies.length > 0 }
             : j
         ),
+        jobCosts: {
+          ...localRef.current.jobCosts,
+          [job.id]: {
+            jobId: job.id,
+            workerId: job.workerId,
+            workerName: job.workerName,
+            locationId: job.locationId,
+            locationName: job.locationName,
+            checkoutAt: now,
+            ...costOfProducts(totals, itemPrices, sizes),
+          },
+        },
       });
       showToast(label);
       return;
@@ -569,6 +613,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
         locations: sortedLocations,
         jobs,
         consumables,
+        jobCosts,
         loading,
         locationHistory,
         addLocation,

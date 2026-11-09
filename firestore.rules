@@ -318,6 +318,22 @@ service cloud.firestore {
         && get(jobPath(resource.data.jobId)).data.status == 'in_progress';
     }
 
+    // Τιμές ειδών: μόνο Διαχειριστής (το items το διαβάζουν όλοι).
+    match /itemPrices/{itemId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['price', 'updatedAt', 'updatedBy'])
+        && request.resource.data.price is number
+        && request.resource.data.price > 0
+        && request.resource.data.price < 1000000;
+    }
+
+    // Κόστος εργασίας: το γράφει μόνο το trigger, το διαβάζει μόνο ο Διαχειριστής.
+    match /jobCosts/{jobId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Κωδικοί πρόσβασης: ο καθένας βλέπει τον δικό του (όνομα, ρόλος), ο Διαχειριστής όλους.
     // Τους γράφει μόνο ο server.
     match /accessCodes/{codeId} {

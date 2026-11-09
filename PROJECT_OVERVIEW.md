@@ -145,6 +145,14 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 ### `locationStats/{locationId}` — μόνο server
 `products: { [productId]: number[] }` (έως 10 τελευταίες καταναλώσεις), `jobIds: string[]` (έως 100).
 
+### `itemPrices/{itemId}` — μόνο Διαχειριστής
+`price: number` (€ ανά συσκευασία, χωρίς ΦΠΑ), `updatedAt`, `updatedBy`. Ξεχωριστά από το `items`, που το διαβάζουν όλοι.
+
+### `jobCosts/{jobId}` — το γράφει μόνο ο server, το διαβάζει μόνο ο Διαχειριστής
+Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locationName`, `checkoutAt`, `costTotal: number | null`,
+`uncosted` και `products[]` (`productId`, `productName`, `consumed`, `price`, `packageSizeMl`, `cost`). Ξεχωριστά από
+το `jobs`, που το διαβάζει και ο Εργάτης.
+
 ### `userPrefs/{uid}`
 `favorites: string[]` (ids ειδών, έως 500).
 
@@ -170,7 +178,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
   `stocktracer_job_sizes_v1` (τελευταίο μέγεθος ανά είδος χωρίς συσκευασία).
 - **IndexedDB:** `stocktracer_job_photos` (φωτογραφίες που δεν έχουν ανέβει).
 - **Μόνο local mode:** `stocktracer_access_codes_v3`, `stocktracer_session_v2`, `stocktracer_items_v4`,
-  `stocktracer_movements_v3`, `stocktracer_favorites_v1_<uid>`, `stocktracer_jobs_v1`.
+  `stocktracer_movements_v3`, `stocktracer_favorites_v1_<uid>`, `stocktracer_jobs_v1`, `stocktracer_item_prices_v1`.
 
 ## 5. Χρήστες και ρόλοι
 
@@ -198,6 +206,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | Είδη (δημιουργία, αλλαγή, διαγραφή, εισαγωγή) | — | ✓ |
 | Παραγγελία, Βλάβες, Ιστορικό, Ακύρωση αναφοράς | — | ✓ |
 | Κωδικοί και ρόλοι, ανάθεση εργασιών, αναφορά κατανάλωσης, ρυθμίσεις ειδοποιήσεων | — | ✓ |
+| Τιμές ειδών και κόστος εργασιών | — | ✓ |
 
 **Έλεγχος δικαιωμάτων:**
 - `firestore.rules`: `isMember`, `isAdmin` (ο ρόλος διαβάζεται από το έγγραφο σε κάθε αίτημα), `isOwnReport`, `isOwnUndo`, `isOwnFault`, `isOwnNewJob`.
@@ -228,7 +237,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | Λεπτομέρειες εργασίας | `JobDetailsSheet` | Μόνο για ανάγνωση: ώρες, διάρκεια, κάρτες μπουκαλιών, σύνολα, φωτογραφία σε πλήρη οθόνη, σχόλιο, ανωμαλία. Ανοίγει από «Τελευταία υποβολή», «Ολοκληρωμένες» και, για Διαχειριστή, από τις λίστες του | Εργάτης: δικές του· Διαχειριστής: όλες |
 | Εργασίες (`jobsAdmin`, από το μενού) | `JobsAdminView` | Ανάθεση, λίστα και λεπτομέρειες εργασιών | Διαχειριστής |
 | Έργα (`projects`, από το μενού) | `JobsAdminView` | Προσθήκη και (απ)ενεργοποίηση έργων | Διαχειριστής |
-| Κατανάλωση (`usage`, από το μενού) | `JobsAdminView` | Αναφορά ανά προϊόν, έργο, εργάτη, εργασίες με ένδειξη, και «Μεγέθη από εργάτες» (ορισμός συσκευασίας στο είδος) | Διαχειριστής |
+| Κατανάλωση (`usage`, από το μενού) | `JobsAdminView` | Αναφορά ανά προϊόν, έργο, εργάτη, κόστος χωρίς ΦΠΑ ανά έργο και εργάτη, φίλτρο Από/Έως, εργασίες με ένδειξη, και «Μεγέθη από εργάτες» (ορισμός συσκευασίας στο είδος) | Διαχειριστής |
 | Παραγγελία (`orders`) | `OrderListView` | «Προς παραγγελία», «Αναμένεται παραλαβή», αφαίρεση, αντιγραφή, CSV | Διαχειριστής |
 | Βλάβες (`faults`) | `FaultsView` | Ανοιχτές βλάβες, «Επισκευάστηκε» | Διαχειριστής |
 | Ιστορικό (`movements`) | `MovementsLogView` | Κινήσεις με αναζήτηση και φίλτρα | Διαχειριστής |
@@ -256,7 +265,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 |---|---|---|---|
 | `notifyOnOutReport` | Δημιουργία στο `movements`, μόνο `αναφορά` + `out` | Ειδοποιεί Διαχειριστές, εκτός από αυτόν που ανέφερε | `notificationLog`, `notificationSettings.tokens` |
 | `dailySummary` | Κάθε 15 λεπτά, ώρα Ελλάδας | Σύνοψη σε όσους είναι η ώρα τους | `notificationLog`, `lastSummaryDate` |
-| `onJobSubmitted` (`jobs.ts`) | Ενημέρωση `jobs`, όταν γίνει `submitted` | Σύνολα, ανωμαλία, ιστορικό έργου | `jobs`, `locationStats` |
+| `onJobSubmitted` (`jobs.ts`) | Ενημέρωση `jobs`, όταν γίνει `submitted` | Σύνολα, ανωμαλία, ιστορικό έργου, snapshot κόστους | `jobs`, `locationStats`, `jobCosts` |
 
 ### Απευθείας εγγραφές του client στη Firestore (ελέγχονται από τα rules)
 - **`StockContext`:** `addItem`, `importItems`, `updateItem`, `deleteItem(s)`, `reportStatus`, `undoReport`, `markOrdered`, `markReceived`, `reportFault`, `markRepaired`, `cancelReport`, `removeFromOrder`, `undoRemoveFromOrder`, `toggleFavorite`, και το migration κατάστασης (μόνο Διαχειριστής).
@@ -408,7 +417,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 - **Optimistic UI:** αλλαγή στην οθόνη αμέσως, με `trackSave` για το μήνυμα.
 - **Κινήσεις:** κάθε ενέργεια είδους γράφει `movements` στο ίδιο batch. Οι κινήσεις δεν διαγράφονται, μόνο σημειώνονται `undone`.
 - **Local mode:** κάθε ενέργεια έχει και κλάδο χωρίς Firebase (`remoteDb`), με `localStorage` και `BroadcastChannel`.
-- **Ασφάλεια:** κάθε ενέργεια Διαχειριστή ελέγχεται στον server. Ό,τι γράφει μόνο ο server: `accessCodes`, `nameIndex`, `loginAttempts`, `meta/setup`, `notificationLog`, `locationStats`.
+- **Ασφάλεια:** κάθε ενέργεια Διαχειριστή ελέγχεται στον server. Ό,τι γράφει μόνο ο server: `accessCodes`, `nameIndex`, `loginAttempts`, `meta/setup`, `notificationLog`, `locationStats`, `jobCosts`.
 - **Styling:** Tailwind με tokens του `src/index.css` (`bg-canvas`, `text-fg`, `border-line` κ.λπ.) και κλάσεις `.panel`, `.btn`, `.input`, `.label`, `.num`. Μόνο dark theme, mobile-first στα 360px, touch targets ≥ 44px.
 - **Κείμενα:** ελληνικά, απευθείας στον κώδικα, χωρίς i18n. Τα σχόλια είναι κυρίως στα ελληνικά.
 - **Τύποι:** `src/types/index.ts`, με `import type`. Strict TypeScript, `noUnusedLocals`.

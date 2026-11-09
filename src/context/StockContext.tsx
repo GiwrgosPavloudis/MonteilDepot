@@ -34,6 +34,7 @@ import {
   REPORT_LABEL,
 } from '../lib/stockStatus';
 import { FAVORITES_CATEGORY, normalizeSearch } from '../lib/search';
+import type { ImportDraft, ImportUpdate } from '../lib/importFile';
 import { useAuth } from './AuthContext';
 
 /**
@@ -86,7 +87,11 @@ interface StockContextType {
     }
   ) => void;
   addItem: (item: NewStockItem) => Promise<string | null>;
-  importItems: (drafts: NewStockItem[], replace?: boolean) => Promise<number>;
+  importItems: (drafts: ImportDraft[], replace?: boolean, updates?: ImportUpdate[]) => Promise<number>;
+  /** Τιμές χωρίς ΦΠΑ ανά είδος (€). Μόνο για Διαχειριστή: για Εργάτη είναι πάντα κενές. */
+  itemPrices: Readonly<Record<string, number>>;
+  /** Χωρίς τιμή (undefined) σβήνει την τιμή του είδους. */
+  setItemPrice: (id: string, price: number | undefined) => Promise<void>;
   updateItem: (id: string, updates: Partial<StockItem>) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
   /** Μαζική διαγραφή· το ιστορικό κινήσεων κρατιέται, όπως και στη διαγραφή ενός είδους. */
@@ -146,6 +151,25 @@ const StockContext = createContext<StockContextType | undefined>(undefined);
 const LOCAL_STORAGE_ITEMS_KEY = 'stocktracer_items_v4';
 const LEGACY_ITEMS_KEY_V3 = 'stocktracer_items_v3';
 const LOCAL_STORAGE_MOVEMENTS_KEY = 'stocktracer_movements_v3';
+const LOCAL_STORAGE_PRICES_KEY = 'stocktracer_item_prices_v1';
+const NO_PRICES: Readonly<Record<string, number>> = {};
+
+const readLocalPrices = (): Record<string, number> => {
+  if (remoteDb) return {};
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_STORAGE_PRICES_KEY) || '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+};
+
+/** Τα πεδία του εγγράφου: η τιμή γράφεται μόνο στο `itemPrices`. */
+const toItemFields = (draft: ImportDraft): NewStockItem => {
+  const fields: ImportDraft = { ...draft };
+  delete fields.price;
+  delete fields.sizeFromKg;
+  return fields;
+};
 // + id χρήστη: τα «Συχνά» είναι ανά λογαριασμό, όχι ανά συσκευή.
 const LOCAL_STORAGE_FAVORITES_PREFIX = 'stocktracer_favorites_v1_';
 
@@ -527,6 +551,69 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   // Local mode: γράφει την τρέχουσα κατάσταση στο localStorage και στις άλλες καρτέλες.
+  // Τιμές: μόνο ο Διαχειριστής έχει listener, και τα rules απορρίπτουν κάθε άλλον.
+  const [allPrices, setAllPrices] = useState<Record<string, number>>(readLocalPrices);
+  const pricesRef = useRef(allPrices);
+  const itemPrices = isAdmin ? allPrices : NO_PRICES;
+
+  const commitPrices = (next: Record<string, number>) => {
+    pricesRef.current = next;
+    setAllPrices(next);
+    if (remoteDb) return;
+    try {
+      localStorage.setItem(LOCAL_STORAGE_PRICES_KEY, JSON.stringify(next));
+    } catch {
+      // storage full or unavailable — keep in-memory state
+    }
+  };
+
+  useEffect(() => {
+    if (!remoteDb || !sessionId || !isAdmin) return;
+    return onSnapshot(
+      collection(remoteDb, 'itemPrices'),
+      (snap) => {
+        const next = Object.fromEntries(
+          snap.docs.flatMap((priceDoc) => {
+            const price: unknown = priceDoc.get('price');
+            return typeof price === 'number' ? [[priceDoc.id, price]] : [];
+          })
+        );
+        pricesRef.current = next;
+        setAllPrices(next);
+      },
+      (err) => console.warn('Item prices sync failed:', err)
+    );
+  }, [sessionId, isAdmin]);
+
+  const setItemPrice: StockContextType['setItemPrice'] = async (id, price) => {
+    const { [id]: previous, ...others } = pricesRef.current;
+    if (price === previous) return;
+    commitPrices(price === undefined ? others : { ...others, [id]: price });
+    if (!remoteDb) return;
+    const priceRef = doc(remoteDb, 'itemPrices', id);
+    try {
+      if (price === undefined) await deleteDoc(priceRef);
+      else await setDoc(priceRef, { price, updatedAt: serverTimestamp(), updatedBy: currentUser?.label || 'Προσωπικό' });
+    } catch (err) {
+      reportWriteError(err);
+    }
+  };
+
+  /** Μαζί με το είδος φεύγει και η τιμή του. */
+  const clearPrices = (ids: string[]) => {
+    const present = ids.filter((id) => id in pricesRef.current);
+    if (present.length === 0) return;
+    const removing = new Set(present);
+    commitPrices(Object.fromEntries(Object.entries(pricesRef.current).filter(([id]) => !removing.has(id))));
+    const firestore = remoteDb;
+    if (!firestore) return;
+    for (let start = 0; start < present.length; start += BATCH_LIMIT) {
+      const batch = writeBatch(firestore);
+      present.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(doc(firestore, 'itemPrices', id)));
+      batch.commit().catch((err) => console.warn('Item price delete failed:', err));
+    }
+  };
+
   const persistLocal = () => {
     if (remoteDb) return;
     try {
@@ -875,8 +962,8 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const importItems = async (drafts: NewStockItem[], replace = false): Promise<number> => {
-    if (drafts.length === 0) return 0;
+  const importItems = async (drafts: ImportDraft[], replace = false, updates: ImportUpdate[] = []): Promise<number> => {
+    if (drafts.length === 0 && updates.length === 0) return 0;
 
     const updatedBy = currentUser?.label || 'Προσωπικό';
     const userId = currentUser?.id || '';
@@ -887,7 +974,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const itemRefs = remoteDb ? drafts.map(() => doc(collection(remoteDb, 'items'))) : [];
 
     const created: StockItem[] = drafts.map((draft, index) => ({
-      ...draft,
+      ...toItemFields(draft),
       status: 'none',
       id: remoteDb ? itemRefs[index].id : `item-${now}-${index}`,
       updatedAt: now,
@@ -912,9 +999,40 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const previousItems = itemsRef.current;
     const previousMovements = movementsRef.current;
+    const previousPrices = pricesRef.current;
 
-    commitItems(replace ? created : [...previousItems, ...created]);
+    // Υπάρχοντα είδη με το ίδιο όνομα: μόνο αν το όνομα δείχνει σε ένα είδος. Το μέγεθος μπαίνει
+    // μόνο αν το είδος δεν έχει ήδη, για να μη χαλάσει όποιο έχει οριστεί στο χέρι.
+    const sameName = new Map<string, StockItem[]>();
+    previousItems.forEach((item) => {
+      const key = normalizeSearch(item.name);
+      sameName.set(key, [...(sameName.get(key) ?? []), item]);
+    });
+    const applied = updates.flatMap((update) => {
+      const matches = sameName.get(update.key) ?? [];
+      if (matches.length !== 1) return [];
+      const [item] = matches;
+      const size = !item.packageSizeMl && item.kind === 'consumable' ? update.packageSizeMl : undefined;
+      return update.price !== undefined || size !== undefined ? [{ item, price: update.price, size }] : [];
+    });
+    const sizes = new Map(applied.flatMap(({ item, size }) => (size === undefined ? [] : [[item.id, size]])));
+
+    const nextPrices: Record<string, number> = replace ? {} : { ...previousPrices };
+    created.forEach((item, index) => {
+      const { price } = drafts[index];
+      if (price !== undefined) nextPrices[item.id] = price;
+    });
+    applied.forEach(({ item, price }) => {
+      if (price !== undefined) nextPrices[item.id] = price;
+    });
+
+    const withSizes = previousItems.map((item) => {
+      const size = sizes.get(item.id);
+      return size === undefined ? item : { ...item, packageSizeMl: size, updatedAt: now, updatedBy };
+    });
+    commitItems(replace ? created : [...withSizes, ...created]);
     commitMovements([...newMovements, ...previousMovements]);
+    commitPrices(nextPrices);
 
     if (remoteDb) {
       const firestore = remoteDb;
@@ -925,8 +1043,14 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       created.forEach((item, index) => {
         const draft = drafts[index];
         ops.push((batch) =>
-          batch.set(itemRefs[index], { ...draft, status: 'none', updatedAt: serverTimestamp(), updatedBy })
+          batch.set(itemRefs[index], { ...toItemFields(draft), status: 'none', updatedAt: serverTimestamp(), updatedBy })
         );
+        if (draft.price !== undefined) {
+          const { price } = draft;
+          ops.push((batch) =>
+            batch.set(doc(firestore, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
+          );
+        }
         if (draft.quantity > 0) {
           ops.push((batch) =>
             batch.set(doc(collection(firestore, 'movements')), {
@@ -945,10 +1069,24 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       });
 
+      applied.forEach(({ item, price, size }) => {
+        if (price !== undefined) {
+          ops.push((batch) =>
+            batch.set(doc(firestore, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
+          );
+        }
+        if (size !== undefined) {
+          ops.push((batch) =>
+            batch.update(doc(firestore, 'items', item.id), { packageSizeMl: size, updatedAt: serverTimestamp(), updatedBy })
+          );
+        }
+      });
+
       if (replace) {
         previousItems.forEach((item) => {
           cancelPendingItemWrite(item.id);
           ops.push((batch) => batch.delete(doc(firestore, 'items', item.id)));
+          if (item.id in previousPrices) ops.push((batch) => batch.delete(doc(firestore, 'itemPrices', item.id)));
         });
       }
 
@@ -961,6 +1099,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch (err) {
         commitItems(previousItems);
         commitMovements(previousMovements);
+        commitPrices(previousPrices);
         reportWriteError(err);
         return 0;
       }
@@ -969,11 +1108,17 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       persistLocal();
     }
 
-    showToast(
-      created.length === 1 ? 'Εισήχθη 1 είδος' : `Εισήχθησαν ${created.length} είδη`
-    );
+    const priced = drafts.filter((draft) => draft.price !== undefined).length + applied.filter(({ price }) => price !== undefined).length;
+    const sized = drafts.filter((draft) => draft.packageSizeMl !== undefined).length + sizes.size;
+    const touched = [
+      ...created,
+      ...applied.map(({ item }) => ({ ...item, packageSizeMl: item.packageSizeMl ?? sizes.get(item.id) })),
+    ];
+    const withoutCost = touched.filter((item) => item.kind === 'consumable' && !(nextPrices[item.id] && item.packageSizeMl)).length;
+    const importedLabel = created.length === 0 ? '' : created.length === 1 ? 'Εισήχθη 1 είδος. ' : `Εισήχθησαν ${created.length} είδη. `;
+    showToast(`${importedLabel}${priced} είδη πήραν τιμή, ${sized} μέγεθος, ${withoutCost} χωρίς κόστος`);
 
-    return created.length;
+    return created.length + applied.length;
   };
 
   const updateItem = async (id: string, updates: Partial<StockItem>) => {
@@ -1023,6 +1168,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       persistLocal();
     }
 
+    clearPrices([id]);
     showToast('Το είδος διαγράφηκε');
   };
 
@@ -1764,6 +1910,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       persistLocal();
     }
 
+    clearPrices(ids);
     showToast(ids.length === 1 ? 'Διαγράφηκε 1 είδος' : `Διαγράφηκαν ${ids.length} είδη`);
     return true;
   };
@@ -1788,6 +1935,8 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         trackSave,
         addItem,
         importItems,
+        itemPrices,
+        setItemPrice,
         updateItem,
         deleteItem,
         deleteItems,

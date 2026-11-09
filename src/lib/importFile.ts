@@ -1,6 +1,23 @@
 import type { NewStockItem } from '../types';
 import type { PdfCell, PdfRowData } from './pdf';
+import { normalizeSearch } from './search.ts';
 import { inferKind } from './stockStatus.ts';
+
+/** Είδος του αρχείου, με τιμή (χωρίς ΦΠΑ) που δεν γράφεται ποτέ στο έγγραφο του είδους. */
+export interface ImportDraft extends NewStockItem {
+  price?: number;
+  /** Το μέγεθος βγήκε από κιλά, που μετρούν ως λίτρα. */
+  sizeFromKg?: boolean;
+}
+
+/** Υπάρχον είδος με το ίδιο όνομα, που παίρνει την τιμή ή το μέγεθος του αρχείου. */
+export interface ImportUpdate {
+  key: string;
+  name: string;
+  price?: number;
+  packageSizeMl?: number;
+  sizeFromKg?: boolean;
+}
 
 /** Γραμμή του αρχείου που δεν έγινε είδος, και γιατί. */
 export interface IgnoredRow {
@@ -22,7 +39,8 @@ export interface ImportSection {
 
 export interface ParsedImport {
   error: string | null;
-  items: NewStockItem[];
+  items: ImportDraft[];
+  updates: ImportUpdate[];
   rows: number;
   skipped: number;
   warnings: string[];
@@ -48,11 +66,15 @@ type Field =
   | 'quantity'
   | 'minQuantity'
   | 'location'
-  | 'supplier';
+  | 'supplier'
+  | 'price'
+  | 'vatPrice'
+  | 'packageSize'
+  | 'packaging';
 
 const FIELD_ALIASES: Record<Field, string[]> = {
   name: ['ονομα', 'ονομασια', 'ειδος', 'προιον', 'υλικο', 'name', 'product', 'item', 'itemname', 'title', 'περιγραφη', 'προϊον', 'ειδος'],
-  description: ['περιγραφη', 'σχολια', 'σημειωσεις', 'χρηση', 'συσκευασια', 'description', 'notes', 'note', 'details', 'usage', 'packaging'],
+  description: ['περιγραφη', 'σχολια', 'σημειωσεις', 'χρηση', 'description', 'notes', 'note', 'details', 'usage'],
   category: ['κατηγορια', 'ομαδα', 'category', 'group'],
   unit: ['μοναδα', 'μοναδαμετρησης', 'μετρηση', 'unit', 'uom', 'units'],
   quantity: ['ποσοτητα', 'αποθεμα', 'τεμαχια', 'quantity', 'qty', 'stock', 'onhand', 'τρεχον', 'στοκ', 'ποσότητα'],
@@ -69,11 +91,17 @@ const FIELD_ALIASES: Record<Field, string[]> = {
   ],
   location: ['τοποθεσια', 'θεση', 'αποθηκη', 'location', 'place', 'storage'],
   supplier: ['προμηθευτης', 'προμηθεια', 'supplier', 'vendor'],
+  // Οι στήλες τιμής αναγνωρίζονται από το `moneyField`.
+  price: [],
+  vatPrice: [],
+  packageSize: ['μεγεθος', 'περιεκτικοτητα', 'ογκος', 'size', 'volume', 'capacity'],
+  packaging: ['συσκευασια', 'packaging', 'package'],
 };
 
 const EMPTY: ParsedImport = {
   error: null,
   items: [],
+  updates: [],
   rows: 0,
   skipped: 0,
   warnings: [],
@@ -125,6 +153,8 @@ export const IMPORT_TEMPLATE_HEADERS = [
   'Τοποθεσία',
   'Προμηθευτής',
   'Περιγραφή',
+  'Μέγεθος',
+  'Τιμή (€)',
 ];
 
 export const IMPORT_TEMPLATE_CSV = `\uFEFF${IMPORT_TEMPLATE_HEADERS.join(';')}\r\n`;
@@ -162,9 +192,88 @@ const isIgnoredHeader = (header: string): boolean =>
   IGNORED_HEADER_WORDS.includes(normalizeKey(header)) ||
   normalizeWords(header).some((word) => IGNORED_HEADER_WORDS.includes(word));
 
+const PRICE_WORDS = ['τιμη', 'τιμεσ', 'τελικη', 'price', 'ευρω', 'euro', 'eur'];
+// Αξία γραμμής ή σύνολο, όχι τιμή του είδους.
+const NOT_PRICE_WORDS = ['αξια', 'συνολο', 'συνολικη', 'συνολικο', 'ποσο', 'εκπτωση', 'total', 'amount', 'discount'];
+const VAT_WORDS = ['φπα', 'vat', 'τελικη', 'gross'];
+const WITHOUT_VAT_WORDS = ['χωρισ', 'προ', 'εκτοσ', 'καθαρη', 'net', 'excl', 'without'];
+
+/**
+ * Στήλη χρημάτων: `price` (χωρίς ΦΠΑ), `vatPrice` (με ΦΠΑ, δεν αποθηκεύεται), null για αξία ή
+ * σύνολο, undefined αν δεν είναι στήλη χρημάτων. Ελέγχεται πρώτη, γιατί η «Τιμή μονάδας» θα
+ * έμοιαζε με τη στήλη «Μονάδα». Ψηφία σημαίνουν δεδομένα («2,40 €»), όχι κεφαλίδα.
+ */
+const moneyField = (header: string): 'price' | 'vatPrice' | null | undefined => {
+  const words = normalizeWords(header);
+  if (/\d/.test(header) || !(words.some((word) => PRICE_WORDS.includes(word)) || header.includes('€'))) return undefined;
+  if (words.some((word) => NOT_PRICE_WORDS.includes(word))) return null;
+  const withVat = words.some((word) => VAT_WORDS.includes(word)) && !words.some((word) => WITHOUT_VAT_WORDS.includes(word));
+  return withVat ? 'vatPrice' : 'price';
+};
+
+const VAT_ONLY_WARNING =
+  'Η μόνη στήλη τιμής φαίνεται να είναι με ΦΠΑ και δεν εισήχθη. Οι τιμές αποθηκεύονται πάντα χωρίς ΦΠΑ: χρησιμοποιήστε αρχείο με τιμή χωρίς ΦΠΑ.';
+
+/**
+ * Τιμή σε €: 2,40 / 2,40 € / 1.234,50 / 1,234.50 / 2.40. Το «1.200» είναι 1200, ενώ κόμμα μόνο του
+ * είναι πάντα υποδιαστολή. Κενό ή μηδέν: χωρίς τιμή. Κείμενο («κατόπιν ζήτησης»): invalid.
+ */
+export const parsePrice = (raw: string): { value: number | undefined; invalid: boolean } => {
+  const text = raw.replace(/\s|€|eur|ευρώ|ευρω/gi, '');
+  if (!text) return { value: undefined, invalid: false };
+  if (!/^\d[\d.,]*$/.test(text)) return { value: undefined, invalid: true };
+  const comma = text.lastIndexOf(',');
+  const dot = text.lastIndexOf('.');
+  let plain: string;
+  if (comma >= 0 && dot >= 0) {
+    plain = comma > dot ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, '');
+  } else if (comma >= 0) {
+    plain = text.replace(',', '.');
+  } else {
+    plain = /^\d{1,3}(\.\d{3})+$/.test(text) ? text.replace(/\./g, '') : text;
+  }
+  const value = Number(plain);
+  if (!Number.isFinite(value) || value >= 1000000) return { value: undefined, invalid: true };
+  return { value: value > 0 ? value : undefined, invalid: false };
+};
+
+const SIZE_TOKEN = /(?:(\d+)\s*[xχ×*]\s*)?(\d+(?:[.,]\d+)?)\s*(ml|lt|ltr|lit|l|λιτρα|λιτρο|λιτ|kg|kgr|κιλα|κιλο|gr|g|γρ)(?![\p{L}\d])/giu;
+const KG_UNITS = ['kg', 'kgr', 'κιλα', 'κιλο'];
+const LITER_UNITS = ['lt', 'ltr', 'lit', 'l', 'λιτρα', 'λιτρο', 'λιτ'];
+
+const decimal = (value: string) => Number(/^\d{1,3}\.\d{3}$/.test(value) ? value.replace('.', '') : value.replace(',', '.'));
+
+/**
+ * Μέγεθος συσκευασίας σε ml μέσα σε κείμενο. Τα κιλά μετρούν ως λίτρα. Κενό αν δεν είναι σαφές:
+ * πολλά διαφορετικά μεγέθη («1 L, 5 L») ή γραμμάρια. `mentioned`: υπήρχε ένδειξη μεγέθους.
+ */
+const sizeInText = (raw: string): { ml: number | undefined; fromKg: boolean; mentioned: boolean } => {
+  const tokens = Array.from(raw.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().matchAll(SIZE_TOKEN));
+  if (tokens.length === 0) return { ml: undefined, fromKg: false, mentioned: false };
+  const sizes = tokens.map(([, packs, amount, unit]) => {
+    if (!KG_UNITS.includes(unit) && !LITER_UNITS.includes(unit) && unit !== 'ml') return null;
+    const ml = decimal(amount) * (unit === 'ml' ? 1 : 1000) * (packs ? Number(packs) : 1);
+    return { ml: Math.round(ml), fromKg: KG_UNITS.includes(unit) };
+  });
+  const distinct = new Set(sizes.map((size) => size?.ml ?? null));
+  const [first] = sizes;
+  if (distinct.size !== 1 || !first || first.ml <= 0) return { ml: undefined, fromKg: false, mentioned: true };
+  return { ml: first.ml, fromKg: first.fromKg, mentioned: true };
+};
+
+/** Πρώτα από τη στήλη και μετά από το όνομα. Στήλη με ασαφές μέγεθος: μένει κενό, δεν μαντεύουμε. */
+export const extractPackageSizeMl = (column: string, name: string): { ml: number | undefined; fromKg: boolean } => {
+  const fromColumn = sizeInText(column);
+  if (fromColumn.mentioned) return fromColumn;
+  return sizeInText(name);
+};
+
 const detectField = (header: string): Field | null => {
   const key = normalizeKey(header);
-  if (!key || isIgnoredHeader(header)) return null;
+  if (!header.trim() || isIgnoredHeader(header)) return null;
+  const money = moneyField(header);
+  if (money !== undefined) return money;
+  if (!key) return null;
 
   // 1. Exact match (case-insensitive via normalization)
   for (const field of Object.keys(FIELD_ALIASES) as Field[]) {
@@ -284,22 +393,44 @@ const parseNumber = (raw: string): { value: number; invalid: boolean } => {
 
 const buildItem = (
   get: (field: Field) => string,
-  existing: Set<string>,
+  existing: ExistingNames,
   warn: (message: string) => void,
   skip: (text: string, reason: string) => void
-): NewStockItem | null => {
+): ImportDraft | null => {
   const name = get('name').trim();
   if (!name) {
     skip('', REASON.noName);
     return null;
   }
 
-  const key = name.toLowerCase();
-  if (existing.has(key)) {
+  const key = normalizeSearch(name);
+  if (existing.seen.has(key)) {
     skip(name, REASON.duplicate);
     return null;
   }
-  existing.add(key);
+  existing.seen.add(key);
+
+  const category = get('category').trim() || 'Άλλο';
+  const kind = inferKind(category);
+  const price = parsePrice(get('price'));
+  if (price.invalid) warn(`μη έγκυρη τιμή «${get('price').trim()}» — χωρίς τιμή`);
+  const size = kind === 'consumable'
+    ? extractPackageSizeMl([get('packageSize'), get('packaging')].join(' '), name)
+    : { ml: undefined, fromKg: false };
+
+  const matches = existing.counts.get(key) ?? 0;
+  if (matches > 0) {
+    const brings = price.value !== undefined || size.ml !== undefined;
+    if (matches > 1 && brings) {
+      existing.suspect.push({ name, reason: 'ταιριάζει με πολλά υπάρχοντα είδη — δεν πήρε τιμή' });
+      skip(name, 'ταιριάζει με πολλά είδη');
+    } else if (brings) {
+      existing.updates.push({ key, name, price: price.value, packageSizeMl: size.ml, sizeFromKg: size.fromKg });
+    } else {
+      skip(name, REASON.duplicate);
+    }
+    return null;
+  }
 
   const quantity = parseNumber(get('quantity'));
   if (quantity.invalid) warn(`μη έγκυρη ποσότητα «${get('quantity')}» — μπήκε 0`);
@@ -307,18 +438,20 @@ const buildItem = (
   const minQuantity = parseNumber(get('minQuantity'));
   if (minQuantity.invalid) warn(`μη έγκυρο ελάχιστο «${get('minQuantity')}» — μπήκε 0`);
 
-  const category = get('category').trim() || 'Άλλο';
   return {
     name,
-    description: get('description').trim() || undefined,
+    description: [get('description'), get('packaging')].map((text) => text.trim()).filter(Boolean).join(' · ') || undefined,
     category,
     // Η κατηγορία «Μηχανήματα» (π.χ. από τίτλο ενότητας PDF) κάνει το είδος μηχάνημα.
-    kind: inferKind(category),
+    kind,
     unit: get('unit').trim() || 'τεμ.',
     quantity: quantity.value,
     minQuantity: minQuantity.value,
     location: get('location').trim() || 'Κεντρική αποθήκη',
     supplier: get('supplier').trim() || undefined,
+    packageSizeMl: size.ml,
+    price: price.value,
+    sizeFromKg: size.ml !== undefined && size.fromKg ? true : undefined,
   };
 };
 
@@ -337,7 +470,7 @@ const mapHeader = (header: string[]): Map<Field, number> => {
  */
 const parseTable = (
   table: string[][],
-  existing: Set<string>,
+  existing: ExistingNames,
   rowLabel: (index: number) => string
 ): ParsedImport => {
   if (table.length === 0) {
@@ -359,8 +492,8 @@ const parseTable = (
     return { ...EMPTY, error: 'Το αρχείο έχει μόνο κεφαλίδες, χωρίς είδη.' };
   }
 
-  const items: NewStockItem[] = [];
-  const warnings: string[] = [];
+  const items: ImportDraft[] = [];
+  const warnings: string[] = mapping.has('vatPrice') && !mapping.has('price') ? [VAT_ONLY_WARNING] : [];
   const ignored: IgnoredRow[] = [];
   const notes = missingColumnNotes(mapping);
 
@@ -386,25 +519,35 @@ const parseTable = (
     ...EMPTY,
     items,
     rows: rows.length,
-    skipped: rows.length - items.length,
+    skipped: ignored.length,
     warnings,
     notes,
     ignored,
   });
 };
 
-const parseCsv = (text: string, existing: Set<string>): ParsedImport => {
+const parseCsv = (text: string, existing: ExistingNames): ParsedImport => {
   const firstLine = text.split(/\r?\n/).find((line) => line.trim() !== '') || '';
   const table = parseDelimited(text, detectDelimiter(firstLine));
   return parseTable(table, existing, (index) => `Γραμμή ${index + 2}`);
 };
 
-const toExistingSet = (names: Iterable<string>) =>
-  new Set(
-    Array.from(names)
-      .map((name) => name.trim().toLowerCase())
-      .filter(Boolean)
-  );
+/** Τα είδη της αποθήκης (κανονικοποιημένα ονόματα) και ό,τι μαζεύεται καθώς διαβάζεται το αρχείο. */
+interface ExistingNames {
+  counts: Map<string, number>;
+  seen: Set<string>;
+  updates: ImportUpdate[];
+  suspect: SuspectName[];
+}
+
+const toExisting = (names: Iterable<string>): ExistingNames => {
+  const counts = new Map<string, number>();
+  for (const name of names) {
+    const key = normalizeSearch(name);
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return { counts, seen: new Set(), updates: [], suspect: [] };
+};
 
 // Ο τίτλος του εγγράφου μπορεί να είναι μέσα στον πίνακα, πάνω από τις κεφαλίδες.
 const HEADER_SEARCH_ROWS = 10;
@@ -421,7 +564,7 @@ export const tablesToParsedImport = (
     return { ...EMPTY, error: 'Δεν βρέθηκε κείμενο στο έγγραφο Word.' };
   }
 
-  const existing = toExistingSet(existingNames);
+  const existing = toExisting(existingNames);
   const results: ParsedImport[] = [];
 
   tables.forEach((table, tableIndex) => {
@@ -449,6 +592,8 @@ export const tablesToParsedImport = (
   return withSummary({
     ...EMPTY,
     items: usable.flatMap((result) => result.items),
+    updates: existing.updates,
+    suspect: existing.suspect,
     rows: usable.reduce((sum, result) => sum + result.rows, 0),
     skipped: usable.reduce((sum, result) => sum + result.skipped, 0),
     warnings: usable.flatMap((result) => result.warnings).slice(0, 40),
@@ -457,7 +602,7 @@ export const tablesToParsedImport = (
   });
 };
 
-const parseJson = (text: string, existing: Set<string>): ParsedImport => {
+const parseJson = (text: string, existing: ExistingNames): ParsedImport => {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -475,9 +620,10 @@ const parseJson = (text: string, existing: Set<string>): ParsedImport => {
     return { ...EMPTY, error: 'Το JSON πρέπει να είναι λίστα ειδών.' };
   }
 
-  const items: NewStockItem[] = [];
+  const items: ImportDraft[] = [];
   const warnings: string[] = [];
   const ignored: IgnoredRow[] = [];
+  const found = new Set<Field>();
 
   list.forEach((entry, index) => {
     if (!entry || typeof entry !== 'object') {
@@ -489,7 +635,9 @@ const parseJson = (text: string, existing: Set<string>): ParsedImport => {
     Object.entries(entry as Record<string, unknown>).forEach(([key, value]) => {
       const field = detectField(key);
       if (field && !values.has(field) && value !== null && value !== undefined) {
-        values.set(field, String(value));
+        found.add(field);
+        // Αριθμός JSON: η τελεία είναι πάντα υποδιαστολή, όχι χιλιάδες.
+        values.set(field, field === 'price' && typeof value === 'number' ? String(value).replace('.', ',') : String(value));
       }
     });
 
@@ -509,9 +657,11 @@ const parseJson = (text: string, existing: Set<string>): ParsedImport => {
   return withSummary({
     ...EMPTY,
     items,
+    updates: existing.updates,
+    suspect: existing.suspect,
     rows: list.length,
-    skipped: list.length - items.length,
-    warnings,
+    skipped: ignored.length,
+    warnings: found.has('vatPrice') && !found.has('price') ? [VAT_ONLY_WARNING, ...warnings] : warnings,
     ignored,
   });
 };
@@ -530,13 +680,14 @@ export const parseImport = (
     return { ...EMPTY, error: 'Το αρχείο είναι κενό.' };
   }
 
-  const existing = toExistingSet(existingNames);
+  const existing = toExisting(existingNames);
 
   if (text.startsWith('[') || text.startsWith('{')) {
     return parseJson(text, existing);
   }
 
-  return parseCsv(text, existing);
+  const parsed = parseCsv(text, existing);
+  return parsed.error ? parsed : withSummary({ ...parsed, suspect: existing.suspect, updates: existing.updates });
 };
 
 // ── PDF ────────────────────────────────────────────────────────────────────────
@@ -605,6 +756,8 @@ const pdfHeaderField = (text: string): { field: Field; exact: boolean } | null =
   const words = normalizeWords(text);
   if (words.length === 0 || words.length > MAX_HEADER_WORDS || isIgnoredHeader(text)) return null;
   const fields = Object.keys(FIELD_ALIASES) as Field[];
+  const money = moneyField(text);
+  if (money !== undefined) return money ? { field: money, exact: true } : null;
   // Κανονικοποιημένα όπως η κεφαλίδα: το «είδος» γράφεται εκεί «ειδοσ».
   const isAlias = (field: Field, value: string) => FIELD_ALIASES[field].some((alias) => normalizeKey(alias) === value);
   const key = normalizeKey(text);
@@ -860,19 +1013,20 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
   });
 
   // 4. Κάθε ενότητα → είδη.
-  const items: NewStockItem[] = [];
+  const items: ImportDraft[] = [];
   const warnings: string[] = [];
   const ignored: IgnoredRow[] = [];
   const suspect: SuspectName[] = [];
   const joined: JoinedName[] = [];
   const presentFields = new Set<Field>();
   let total = 0;
-  // Ένα set για όλο το αρχείο, ώστε να πιάνονται και τα διπλά ονόματα μέσα στο ίδιο PDF.
-  const existing = toExistingSet(existingNames);
+  // Ένα σύνολο για όλο το αρχείο, ώστε να πιάνονται και τα διπλά ονόματα μέσα στο ίδιο PDF.
+  const existing = toExisting(existingNames);
 
   for (const segment of segments) {
     const { columns } = segment;
     const itemsBefore = items.length;
+    const updatesBefore = existing.updates.length;
     const has = (record: PdfRecord, field: Field) =>
       columns.some((column, index) => column.field === field && record.parts.has(index));
     const textOf = (record: PdfRecord, field: Field) =>
@@ -1063,7 +1217,7 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
       }
     }
 
-    total += ignored.length - ignoredBefore + items.length - itemsBefore;
+    total += ignored.length - ignoredBefore + items.length - itemsBefore + existing.updates.length - updatesBefore;
   }
 
   const notes = missingColumnNotes(presentFields);
@@ -1078,12 +1232,13 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
   return withSummary({
     ...EMPTY,
     items,
+    updates: existing.updates,
     rows: total,
-    skipped: total - items.length,
-    warnings,
+    skipped: ignored.length,
+    warnings: presentFields.has('vatPrice') && !presentFields.has('price') ? [VAT_ONLY_WARNING, ...warnings] : warnings,
     notes,
     ignored,
-    suspect,
+    suspect: [...existing.suspect, ...suspect],
     joined,
   });
 };
