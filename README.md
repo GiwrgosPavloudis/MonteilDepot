@@ -393,6 +393,17 @@ $env:GOOGLE_APPLICATION_CREDENTIALS='<service-account.json>'; $env:GCLOUD_PROJEC
 npm run set-measure-modes --prefix functions -- --dry-run
 ```
 
+### Κομμένα ονόματα από το παλιό σφάλμα του PDF
+
+Το `fix-name-fragments` ενώνει τα «(όξινο)» και «(flat mop)» με τα κανονικά είδη τους, και σβήνει το κομμάτι.
+Δεν αλλάζει τίποτα σε κομμάτι που έχει τιμή, μπουκάλια, «Συχνά», παραγγελία ή άλλη κίνηση εκτός από αναφορά.
+Οι αναφορές σβήνονται μόνο με `--delete-reports`, αφού τις δεις στη δοκιμή. Ίδιες μεταβλητές με το προηγούμενο.
+
+```powershell
+npm run fix-name-fragments --prefix functions -- --dry-run
+npm run fix-name-fragments --prefix functions -- --delete-reports
+```
+
 ### Δοκιμές στον browser
 
 Τα σενάρια είναι στο [`tests/e2e/`](./tests/e2e) και ανοίγουν Chrome στα 360px με δοκιμαστικούς
@@ -439,19 +450,78 @@ npm run test:e2e -- job-costs    # όσα περιέχουν το κείμενο
 
 ## Deploy
 
-```bash
-npm install --prefix functions    # την πρώτη φορά
-npm run build
-firebase deploy --only firestore:rules,storage   # ΠΡΩΤΑ τα rules
-firebase deploy                   # μετά hosting + functions (θέλει ενεργό Storage)
+**1. Προετοιμασία (μία φορά)**
+
+- Από το `main`: `npm run build`, `npm run lint`, `npm test`, `npm run build --prefix functions` και `npm run test:e2e`.
+- Στην Firebase Console, όπως στην «Πρώτη εγκατάσταση»: πλάνο Blaze, Firestore, Authentication, Storage και ο
+  ρόλος *Service Account Token Creator*.
+- **Budget alert:** στο Google Cloud Console → Billing → Budgets & alerts, ορίστε budget με ειδοποίηση (π.χ.
+  5 €). Το Blaze χρεώνει με βάση τη χρήση και δεν έχει ανώτατο όριο από μόνο του.
+- Φτιάξτε `.env` από το `.env.example` με τις τιμές παραγωγής. Για Web Push προσθέστε `VITE_FIREBASE_VAPID_KEY`.
+- Για τα scripts, κατεβάστε service account από Project settings → Service accounts και κρατήστε το εκτός του έργου.
+
+```powershell
+firebase login
+firebase use stocktracer-cleaning
+firebase functions:secrets:set RESEND_API_KEY
+npm install --prefix functions
 ```
 
-**Τα rules ανεβαίνουν πριν από τον client.** Ένας νέος client με παλιά rules βλέπει τις εγγραφές του
-να απορρίπτονται (π.χ. μπουκάλι είδους χωρίς συσκευασία), ενώ ο παλιός client δουλεύει κανονικά με
-τα νέα rules.
+Για email από δικό σας domain, φτιάξτε `functions/.env` με `EMAIL_FROM`.
 
-Μετά το πρώτο deploy, ανοίξτε την εφαρμογή και πατήστε «Δεν έχω κωδικό — Δημιουργία» για
-τον πρώτο κωδικό.
+**2. Deploy, με αυτή τη σειρά**
+
+Αν η Firestore έχει ήδη δεδομένα, κάντε πρώτα Export από την Console.
+
+```powershell
+npm run build
+firebase deploy --only firestore:rules,storage
+firebase deploy --only functions
+firebase deploy --only hosting
+```
+
+**Τα rules ανεβαίνουν πρώτα.** Ένας νέος client με παλιά rules βλέπει τις εγγραφές του να απορρίπτονται
+(π.χ. μπουκάλι είδους χωρίς συσκευασία ή τεμάχιο), ενώ ο παλιός client δουλεύει κανονικά με τα νέα rules.
+Οι functions ανεβαίνουν πριν από το hosting, ώστε οι πρώτες υποβολές με τεμάχια να υπολογιστούν σωστά.
+
+**3. Πρώτος χρήστης**
+
+> **Προσοχή:** όποιος εγγραφεί πρώτος γίνεται Διαχειριστής, και μετά η εγγραφή κλείνει. Φτιάξτε τον λογαριασμό
+> του Διαχειριστή **αμέσως μετά το deploy του hosting, πριν μοιραστεί το link σε οποιονδήποτε**.
+
+Ανοίξτε την εφαρμογή και πατήστε «Δεν έχω κωδικό — Δημιουργία». Οι υπόλοιποι προστίθενται από τους Κωδικούς.
+
+**4. Scripts δεδομένων**
+
+Χρειάζονται **μόνο αν η βάση έχει ήδη δεδομένα**, δηλαδή είδη από πριν τον τρόπο μέτρησης ή από το παλιό σφάλμα
+του PDF. **Στην πρώτη εγκατάσταση τρέχουν μόνο με `--dry-run`, για επιβεβαίωση:** πρέπει να αναφέρουν 0 είδη και
+τίποτα προς αλλαγή. Μια νέα εισαγωγή καταλόγου δίνει μόνη της τρόπο μέτρησης, χωρίς κομμένα ονόματα.
+
+Σε νέο τερματικό, χωρίς `FIRESTORE_EMULATOR_HOST`:
+
+```powershell
+$env:GOOGLE_APPLICATION_CREDENTIALS='<διαδρομή του service-account.json>'
+$env:GCLOUD_PROJECT='stocktracer-cleaning'
+npm run fix-name-fragments --prefix functions -- --dry-run
+npm run set-measure-modes --prefix functions -- --dry-run
+```
+
+Αν η βάση έχει δεδομένα, και αφού ανοίξουν τη νέα έκδοση όλες οι συσκευές (μια παλιά εφαρμογή θα έστελνε τεμάχιο
+ως μπουκάλι και θα απορριπτόταν), διαβάστε το αποτέλεσμα κάθε δοκιμής και τρέξτε τις ίδιες εντολές χωρίς `--dry-run`.
+Οι αναφορές στα κομμένα ονόματα σβήνονται μόνο με `-- --delete-reports`, αφού δείτε ότι είναι δοκιμαστικές.
+
+**5. Τι ελέγχετε μετά**
+
+- Ο Διαχειριστής μπαίνει, και η οθόνη σύνδεσης δεν προσφέρει πια εγγραφή.
+- Ο Εργάτης δεν βλέπει Παραγγελία, τιμές ή κόστος.
+- Εισαγωγή PDF: η προεπισκόπηση δείχνει σωστά ονόματα, τιμές και μεγέθη.
+- Εργασία με ένα υγρό και ένα τεμάχιο: ο εξοπλισμός δεν εμφανίζεται, το τεμάχιο ρωτά μόνο «Τελείωσε;», η Σύνοψη
+  γράφει «τεμ.», η κάρτα «Τελευταία υποβολή» ανοιγοκλείνει.
+- Ως Διαχειριστής: σωστό κόστος στις Λεπτομέρειες και στην Κατανάλωση.
+- `firebase functions:log --only onJobSubmitted` χωρίς σφάλματα.
+- «Δοκιμαστική ειδοποίηση», αν έχουν ρυθμιστεί οι ειδοποιήσεις.
+
+Αν κάτι πάει στραβά: επαναφορά της προηγούμενης έκδοσης από Hosting και Firestore Rules στην Console.
 
 ---
 

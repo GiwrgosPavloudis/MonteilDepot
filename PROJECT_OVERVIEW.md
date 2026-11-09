@@ -11,8 +11,8 @@
 («Λίγο έμεινε» / «Τελείωσε») και βλάβες μηχανημάτων. Ο Διαχειριστής διαχειρίζεται τη λίστα
 παραγγελίας (Παραγγέλθηκε → Παρελήφθη), τις βλάβες, το ιστορικό κινήσεων και τους κωδικούς χρηστών,
 και λαμβάνει ειδοποιήσεις με Web Push και email. Η εφαρμογή καταγράφει επίσης την κατανάλωση
-αναλώσιμων ανά έργο, ανά μπουκάλι, με προαιρετική φωτογραφία-απόδειξη και προειδοποίηση για ασυνήθιστη
-κατανάλωση. Δουλεύει και χωρίς σύνδεση, και χωρίς ρυθμισμένο Firebase λειτουργεί τοπικά στη συσκευή
+αναλώσιμων ανά έργο, ανά μπουκάλι ή τεμάχιο, με προαιρετική φωτογραφία-απόδειξη, προειδοποίηση για ασυνήθιστη
+κατανάλωση και κόστος υλικών χωρίς ΦΠΑ, μόνο για τον Διαχειριστή. Δουλεύει και χωρίς σύνδεση, και χωρίς ρυθμισμένο Firebase λειτουργεί τοπικά στη συσκευή
 («local mode»).
 
 ## 2. Tech stack
@@ -31,8 +31,9 @@
 | Push / email | Firebase Cloud Messaging (Web Push), Resend HTTP API (με `fetch`, χωρίς SDK) |
 | Εισαγωγή αρχείων | `pdfjs-dist ^6.4.299`· το `.docx` διαβάζεται χωρίς βιβλιοθήκη (`src/lib/docx.ts`) |
 | Client Firebase | `firebase ^13.1.0` |
-| Linting / tests | `oxlint ^1.89.0`· `node --test` για unit tests |
-| Hosting / deploy | Firebase Hosting με SPA rewrite (`firebase.json`, `public: dist`). Project στο `.firebaserc`: `stocktracer-cleaning`. Αν έχει γίνει ήδη deploy: Άγνωστο |
+| Linting / tests | `oxlint ^1.89.0`· `node --test` για unit tests· `playwright-core` με Chrome για σενάρια browser (ξεχωριστό package στο `tests/e2e/`) |
+| Αποθετήριο | Git, branch `main`, private repo στο GitHub (`origin`) |
+| Hosting / deploy | Firebase Hosting με SPA rewrite (`firebase.json`, `public: dist`). Project στο `.firebaserc`: `stocktracer-cleaning`. Στις 9/11/2026 το `stocktracer-cleaning.web.app` απαντά 404, άρα δεν φαίνεται deploy του Hosting. Τα δεδομένα της Firestore δεν ελέγχθηκαν |
 
 ## 3. Δομή φακέλων
 
@@ -62,6 +63,7 @@ StockTracer/
 │     ├─ firebase.ts             # init Firebase, emulators, isFirebaseConfigured
 │     ├─ stockStatus.ts          # κατάσταση/τύπος είδους, κείμενα αναφορών, helpers λίστας
 │     ├─ consumption.ts          # κατανάλωση, μορφή ποσότητας, ανωμαλία, βήματα, πρόχειρο, JOB_CONFIG
+│     ├─ measure.ts              # τρόπος μέτρησης: Υγρό, Τεμάχιο, Εξοπλισμός, και ο κανόνας αρχικής τιμής
 │     ├─ jobDrafts.ts            # κλειδιά και ανάγνωση/εγγραφή όσων κρατά η συσκευή για την καταχώρηση
 │     ├─ jobPhotos.ts            # φωτογραφίες στο IndexedDB, συμπίεση
 │     ├─ search.ts, categories.ts, roles.ts, useOnlineStatus.ts
@@ -75,7 +77,7 @@ StockTracer/
 │  ├─ src/notify-logic.ts        # καθαρή λογική ειδοποιήσεων και κείμενα/templates
 │  ├─ src/jobs.ts, jobs-logic.ts # trigger υποβολής εργασίας, ανωμαλία
 │  ├─ src/shared.ts              # init admin, ρόλοι, requireMember/requireAdmin
-│  └─ scripts/                   # set-role.mjs, seed-products.mjs (χειροκίνητα)
+│  └─ scripts/                   # set-role, seed-products, set-measure-modes, fix-name-fragments (.mjs, χειροκίνητα)
 ├─ scripts/start-local.mjs       # τοπική εκκίνηση με ένα πάτημα
 ├─ tests/consumption.test.ts     # unit tests κατανάλωσης και ανωμαλίας
 ├─ tests/pdf-import.test.ts      # εισαγωγή PDF/CSV/JSON/Word, με το tests/fixtures/katalogos-dokimi.pdf
@@ -114,6 +116,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | `orderedBy`, `orderedAt` | string, Timestamp | Εκκρεμής παραγγελία |
 | `faultDescription`, `faultBy`, `faultAt`, `faultReportId` | string, string, Timestamp, string | Ανοιχτή βλάβη μηχανήματος |
 | `packageSizeMl`, `usageActive` | number, boolean | Προαιρετικά. Με συσκευασία: ένα πάτημα στην καταχώρηση. Ενεργό: φαίνεται χωρίς αναζήτηση |
+| `measureMode` | `'liquid' \| 'piece' \| 'equipment'` | Προαιρετικό. Χωρίς αυτό: Υγρό. Τη γράφουν η φόρμα, η εισαγωγή και το `set-measure-modes` |
 | `updatedAt`, `updatedBy` | Timestamp, string | |
 
 Το `pending` του τύπου `StockItem` υπάρχει μόνο στο UI (Firestore `hasPendingWrites`).
@@ -137,22 +140,25 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 (`productId`, `productName`, `consumed`, `average`), `incompleteBottles`, `missingPhoto` (`true` μόνο
 με `requireCheckoutPhoto: true`· τώρα είναι `false` και ο client δεν το διαβάζει).
 
-### `jobConsumables/{id}` — ένα έγγραφο ανά μπουκάλι
+### `jobConsumables/{id}` — ένα έγγραφο ανά μπουκάλι ή τεμάχιο
 `jobId` → `jobs`, `workerId`, `locationId`, `productId` → `items`, `productName`,
 `packageSizeSnapshot` (ml: του είδους, ή ακέραιο 50–20000 από τον εργάτη αν το είδος δεν έχει
 συσκευασία), `remainingFraction: 1 | 0.75 | 0.5 | 0.25 | 0 | null`,
 `consumedAmount: number | null` (ml), `createdAt`, `updatedAt?`.
+Στα τεμάχια: `measureMode: 'piece'`, `packageSizeSnapshot: 0`, `remainingFraction` 1 (επέστρεψε) ή 0 (τελείωσε),
+`consumedAmount` 0 ή 1. Χωρίς `measureMode` το έγγραφο είναι μπουκάλι, άρα οι παλιές εργασίες δεν αλλάζουν.
 
 ### `locationStats/{locationId}` — μόνο server
-`products: { [productId]: number[] }` (έως 10 τελευταίες καταναλώσεις), `jobIds: string[]` (έως 100).
+`products: { [productId]: number[] }` (έως 10 τελευταίες καταναλώσεις, μόνο υγρά), `jobIds: string[]` (έως 100).
 
 ### `itemPrices/{itemId}` — μόνο Διαχειριστής
 `price: number` (€ ανά συσκευασία, χωρίς ΦΠΑ), `updatedAt`, `updatedBy`. Ξεχωριστά από το `items`, που το διαβάζουν όλοι.
 
 ### `jobCosts/{jobId}` — το γράφει μόνο ο server, το διαβάζει μόνο ο Διαχειριστής
 Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locationName`, `checkoutAt`, `costTotal: number | null`,
-`uncosted` και `products[]` (`productId`, `productName`, `consumed`, `price`, `packageSizeMl`, `cost`). Ξεχωριστά από
-το `jobs`, που το διαβάζει και ο Εργάτης.
+`uncosted` και `products[]` (`productId`, `productName`, `consumed`, `price`, `packageSizeMl`, `cost`, `measure?`). Ξεχωριστά από
+το `jobs`, που το διαβάζει και ο Εργάτης. Υγρό: ποσότητα × τιμή / επίσημο μέγεθος. Τεμάχιο (`measure: 'piece'`, `consumed` = πόσα
+τελείωσαν): ολόκληρη η τιμή για όσα τελείωσαν, 0 αν κανένα, `null` αν τελείωσε και δεν έχει τιμή.
 
 ### `userPrefs/{uid}`
 `favorites: string[]` (ids ειδών, έως 500).
@@ -232,14 +238,15 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 | Δημιουργία κωδικού | `RegisterScreen` | Πρώτος χρήστης της εγκατάστασης, ως Διαχειριστής, και αυτόματη είσοδος | Εκτός σύνδεσης, μόνο πριν την αρχική εγκατάσταση |
 | Απόθεμα (`stock`) | `MainContent`, `StockCard` κ.ά. | Αναζήτηση (μόνο στο όνομα), κατηγορίες, φίλτρα, αναφορές, βλάβες, «Συχνά». Για Διαχειριστή: νέο είδος, εισαγωγή, μαζική διαγραφή | Όλοι |
 | Καρτέλα είδους | `ItemDetailSheet` | Στοιχεία είδους. Για Διαχειριστή: ιστορικό, Επεξεργασία, Διαγραφή, Ακύρωση αναφοράς | Όλοι, με διαφορές |
-| Φόρμα είδους | `ItemModal` | Νέο είδος ή επεξεργασία | Διαχειριστής |
-| Εισαγωγή | `ImportModal` | CSV, JSON, PDF, Word· Προσθήκη ή Αντικατάσταση | Διαχειριστής |
+| Φόρμα είδους | `ItemModal` | Νέο είδος ή επεξεργασία, με τιμή χωρίς ΦΠΑ και «Τρόπο μέτρησης» | Διαχειριστής |
+| Εισαγωγή | `ImportModal` | CSV, JSON, PDF, Word· Προσθήκη ή Αντικατάσταση. Προεπισκόπηση με τιμές, μεγέθη (διορθώνονται), ενότητες, ύποπτα και αγνοημένα | Διαχειριστής |
 | Εργασίες (`jobs`) | `JobsView` → `JobEntryPage` | Πεδίο «Έργο» και τρία βήματα: `JobCheckinStep` (τι παίρνω), `JobCheckoutStep` (πόσο έμεινε, φωτογραφία), `JobSummaryStep` (σύνολα, σχόλιο, υποβολή). Ίδια για όλους τους ρόλους | Όλοι |
 | Τρόπος μέτρησης | `ItemModal`, `lib/measure.ts` | Υγρό, Τεμάχιο («Τελείωσε;», ολόκληρη η τιμή) ή Εξοπλισμός (εκτός καταχώρησης) | Διαχειριστής |
-| Λεπτομέρειες εργασίας | `JobDetailsSheet` | Μόνο για ανάγνωση: ώρες, διάρκεια, κάρτες μπουκαλιών, σύνολα, φωτογραφία σε πλήρη οθόνη, σχόλιο, ανωμαλία. Ανοίγει από «Τελευταία υποβολή», «Ολοκληρωμένες» και, για Διαχειριστή, από τις λίστες του | Εργάτης: δικές του· Διαχειριστής: όλες |
+| Τελευταία υποβολή | `LastSubmissionCard` (`JobEntryPage`) | Μία κάρτα, κλειστή από προεπιλογή: έργο, ώρα, πλήθος προϊόντων, τι επιστρέφει. Ανοιχτή: τα είδη, ποια τελείωσαν, κουμπί «Λεπτομέρειες» | Όλοι, δικές τους εργασίες |
+| Λεπτομέρειες εργασίας | `JobDetailsSheet` | Μόνο για ανάγνωση: ώρες, διάρκεια, κάρτες μπουκαλιών και τεμαχίων, σύνολα, κόστος (μόνο Διαχειριστής), φωτογραφία σε πλήρη οθόνη, σχόλιο, ανωμαλία. Ανοίγει από την ανοιχτή κάρτα «Τελευταία υποβολή», τις «Ολοκληρωμένες» και, για Διαχειριστή, από τις λίστες του | Εργάτης: δικές του· Διαχειριστής: όλες |
 | Εργασίες (`jobsAdmin`, από το μενού) | `JobsAdminView` | Ανάθεση, λίστα και λεπτομέρειες εργασιών | Διαχειριστής |
 | Έργα (`projects`, από το μενού) | `JobsAdminView` | Προσθήκη και (απ)ενεργοποίηση έργων | Διαχειριστής |
-| Κατανάλωση (`usage`, από το μενού) | `JobsAdminView` | Αναφορά ανά προϊόν, έργο, εργάτη, κόστος χωρίς ΦΠΑ ανά έργο και εργάτη, φίλτρο Από/Έως, εργασίες με ένδειξη, και «Μεγέθη από εργάτες» (ορισμός συσκευασίας στο είδος) | Διαχειριστής |
+| Κατανάλωση (`usage`, από το μενού) | `JobsAdminView` | Αναφορά ανά προϊόν, έργο, εργάτη (ml και «τεμ. τελείωσαν / επέστρεψαν»), κόστος χωρίς ΦΠΑ ανά έργο και εργάτη, φίλτρο Από/Έως, εργασίες με ένδειξη, και «Μεγέθη από εργάτες» (ορισμός συσκευασίας στο είδος) | Διαχειριστής |
 | Παραγγελία (`orders`) | `OrderListView` | «Προς παραγγελία», «Αναμένεται παραλαβή», αφαίρεση, αντιγραφή, CSV | Διαχειριστής |
 | Βλάβες (`faults`) | `FaultsView` | Ανοιχτές βλάβες, «Επισκευάστηκε» | Διαχειριστής |
 | Ιστορικό (`movements`) | `MovementsLogView` | Κινήσεις με αναζήτηση και φίλτρα | Διαχειριστής |
@@ -267,7 +274,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 |---|---|---|---|
 | `notifyOnOutReport` | Δημιουργία στο `movements`, μόνο `αναφορά` + `out` | Ειδοποιεί Διαχειριστές, εκτός από αυτόν που ανέφερε | `notificationLog`, `notificationSettings.tokens` |
 | `dailySummary` | Κάθε 15 λεπτά, ώρα Ελλάδας | Σύνοψη σε όσους είναι η ώρα τους | `notificationLog`, `lastSummaryDate` |
-| `onJobSubmitted` (`jobs.ts`) | Ενημέρωση `jobs`, όταν γίνει `submitted` | Σύνολα, ανωμαλία, ιστορικό έργου, snapshot κόστους | `jobs`, `locationStats`, `jobCosts` |
+| `onJobSubmitted` (`jobs.ts`) | Ενημέρωση `jobs`, όταν γίνει `submitted` | Σύνολα, ανωμαλία και ιστορικό έργου (μόνο υγρά), snapshot κόστους (υγρά και τεμάχια) | `jobs`, `locationStats`, `jobCosts` |
 
 ### Απευθείας εγγραφές του client στη Firestore (ελέγχονται από τα rules)
 - **`StockContext`:** `addItem`, `importItems`, `updateItem`, `deleteItem(s)`, `reportStatus`, `undoReport`, `markOrdered`, `markReceived`, `reportFault`, `markRepaired`, `cancelReport`, `removeFromOrder`, `undoRemoveFromOrder`, `toggleFavorite`, και το migration κατάστασης (μόνο Διαχειριστής).
@@ -277,6 +284,8 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 ### Scripts διαχείρισης (Admin SDK, χειροκίνητα)
 - `functions/scripts/set-role.mjs`: αλλαγή ρόλου.
 - `functions/scripts/seed-products.mjs`: 4 αρχικά προϊόντα, χωρίς διπλές εγγραφές.
+- `functions/scripts/set-measure-modes.mjs`: εφάπαξ «Τρόπος μέτρησης» σε αναλώσιμα που δεν έχουν, με `--dry-run`. Δεν αλλάζει όσα έχουν τιμή.
+- `functions/scripts/fix-name-fragments.mjs`: εφάπαξ ένωση των «(όξινο)» και «(flat mop)» με τα είδη τους, με `--dry-run`. Οι αναφορές τους σβήνονται μόνο με `--delete-reports`, και είναι η μόνη εξαίρεση στον κανόνα ότι οι κινήσεις δεν διαγράφονται.
 
 ## 8. Ειδοποιήσεις και email
 
@@ -344,15 +353,15 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 
 **Προσθήκη είδους:** `MainContent` → `ItemModal` → `StockContext.addItem` → batch με το είδος και, αν η ποσότητα είναι > 0, κίνηση `προσθήκη`.
 
-**Εισαγωγή αρχείου:** `ImportModal` → `lib/pdf.ts`, `lib/docx.ts` ή κείμενο → `lib/importFile.ts` (αναγνώριση στηλών, προεπισκόπηση με πλήθος ανά ενότητα, γραμμές που αγνοήθηκαν και ύποπτα ονόματα) → `StockContext.importItems` (Προσθήκη ή Αντικατάσταση). Στο PDF, κάθε γραμμή πίνακα με όνομα είναι ένα είδος.
+**Εισαγωγή αρχείου:** `ImportModal` → `lib/pdf.ts`, `lib/docx.ts` ή κείμενο → `lib/importFile.ts` (αναγνώριση στηλών, προεπισκόπηση με πλήθος ανά ενότητα, γραμμές που αγνοήθηκαν και ύποπτα ονόματα) → `StockContext.importItems` (Προσθήκη ή Αντικατάσταση). Στο PDF, κάθε γραμμή πίνακα με όνομα είναι ένα είδος, και ενώνεται με διπλανή γραμμή μόνο όταν περάσει τον έλεγχο συνέχειας (`continuesCells`). Η τιμή γράφεται στο `itemPrices`, πάντα χωρίς ΦΠΑ, και ο τρόπος μέτρησης βγαίνει από το `inferMeasureMode`.
 
 **Βλάβη:** `StockCard` (υποχρεωτική περιγραφή, 3–200 χαρακτήρες) → `reportFault` (είδος + κίνηση `βλάβη`) → `FaultsView` → `markRepaired` (κίνηση `επισκευή`).
 
 **Καταχώρηση εργασίας:**
 1. `JobEntryPage`: επιλογή ή δημιουργία έργου (`createProject`). Χωρίς έργο τα βήματα είναι ανενεργά.
-2. Βήμα 1, `JobCheckinStep`: όλα τα αναλώσιμα (`groupCheckinProducts`) σε combobox (`JobProductPicker`), με `JobSizeSheet` για είδος χωρίς συσκευασία. Κάτω από την αναζήτηση μένουν μόνο τα επιλεγμένα, με −/+. Οι επιλογές είναι πρόχειρο στη συσκευή, ανά χρήστη και έργο. Η «Έναρξη εργασίας» καλεί `startJob`, που φτιάχνει εργασία ή ξεκινά την ανατεθειμένη, ορίζει το `checkinAt` και γράφει τα μπουκάλια.
-3. Βήμα 2, `JobCheckoutStep`: υπόλοιπο ανά μπουκάλι με `setRemaining`, προαιρετική φωτογραφία με `saveCheckoutPhoto` → `lib/jobPhotos.ts` → Storage. Κάθε πάτημα αποθηκεύεται. Το «Πίσω» ανοίγει το βήμα 1 για διόρθωση (`addBottle`, `removeBottle`). Η «Ολοκλήρωση» θέλει τιμή σε όλα τα μπουκάλια και δεν υποβάλλει.
-4. Βήμα 3, `JobSummaryStep`: σύνολα, διάρκεια από το `checkinAt`, προειδοποίηση από το `locationStats`, σχόλιο.
+2. Βήμα 1, `JobCheckinStep`: όλα τα αναλώσιμα εκτός από τον εξοπλισμό (`groupCheckinProducts`) σε combobox (`JobProductPicker`), με `JobSizeSheet` για υγρό χωρίς συσκευασία. Τα τεμάχια μπαίνουν με ένα πάτημα, χωρίς ερώτηση για ml. Κάτω από την αναζήτηση μένουν μόνο τα επιλεγμένα, με −/+. Οι επιλογές είναι πρόχειρο στη συσκευή, ανά χρήστη και έργο. Η «Έναρξη εργασίας» καλεί `startJob`, που φτιάχνει εργασία ή ξεκινά την ανατεθειμένη, ορίζει το `checkinAt` και γράφει τα μπουκάλια.
+3. Βήμα 2, `JobCheckoutStep`: υπόλοιπο ανά μπουκάλι ή «Τελείωσε;» Ναι/Όχι ανά τεμάχιο με `setRemaining`, προαιρετική φωτογραφία με `saveCheckoutPhoto` → `lib/jobPhotos.ts` → Storage. Κάθε πάτημα αποθηκεύεται. Το «Πίσω» ανοίγει το βήμα 1 για διόρθωση (`addBottle`, `removeBottle`). Η «Ολοκλήρωση» θέλει τιμή σε όλα τα μπουκάλια και δεν υποβάλλει.
+4. Βήμα 3, `JobSummaryStep`: σύνολα, διάρκεια από το `checkinAt`, προειδοποίηση από το `locationStats` (μόνο υγρά), κόστος με τις τρέχουσες τιμές (μόνο Διαχειριστής), σχόλιο. Το «Επιστρέφουν στην αποθήκη» μετρά χωριστά μπουκάλια και τεμάχια.
 5. `submitJob` → `functions/src/jobs.ts` (`onJobSubmitted`), και το ίδιο έργο ξεκινά από το βήμα 1.
 
 Το βήμα προκύπτει από την κατάσταση της εργασίας (`jobStep`): χωρίς εργασία ή ανατεθειμένη → 1, `in_progress` → 2. Το βήμα 3 και η επιστροφή στο 1 είναι κατάσταση της οθόνης, οπότε μετά από reload η εργασία ανοίγει στο 2.
@@ -383,7 +392,8 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 **Scripts:**
 | Μεταβλητή | Αφορά |
 |---|---|
-| `FIRESTORE_EMULATOR_HOST`, `GCLOUD_PROJECT`, `GOOGLE_APPLICATION_CREDENTIALS` | `set-role.mjs`, `seed-products.mjs` |
+| `FIRESTORE_EMULATOR_HOST`, `GCLOUD_PROJECT`, `GOOGLE_APPLICATION_CREDENTIALS` | `set-role.mjs`, `seed-products.mjs`, `set-measure-modes.mjs`, `fix-name-fragments.mjs` |
+| `CHROME_PATH` | Σενάρια browser, αν το Chrome δεν είναι στην προεπιλεγμένη θέση των Windows |
 | `LOCALAPPDATA`, `STOCKTRACER_AUTOSAVE_MS` | `start-local.mjs`: φάκελος δεδομένων και συχνότητα αποθήκευσης |
 
 Στο project υπάρχουν `.env.example`, `.env.emulator`, `functions/.env.local`, `functions/.secret.local`. Δεν υπάρχουν `.env` ούτε `functions/.env`, οπότε οι ρυθμίσεις παραγωγής δεν βρίσκονται εδώ.
@@ -399,10 +409,13 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | `oxlint` |
 | `npm test` | `node --test tests/consumption.test.ts tests/pdf-import.test.ts` |
+| `npm run test:e2e` | Σενάρια browser, μόνο στο δεύτερο σετ emulators. Περιμένει έως 2 λεπτά να ετοιμαστούν emulators, functions και εφαρμογές (`npm install --prefix tests/e2e` την πρώτη φορά, οδηγίες στο README) |
 | `npm run preview` | Προεπισκόπηση του build |
 | `npm run build --prefix functions` | Build των functions |
 | `npm run set-role --prefix functions -- "<όνομα>" admin` | Αλλαγή ρόλου |
 | `npm run seed-products --prefix functions` | Αρχικά προϊόντα |
+| `npm run set-measure-modes --prefix functions -- --dry-run` | Τρόπος μέτρησης στα υπάρχοντα είδη. Χωρίς `--dry-run` γράφει |
+| `npm run fix-name-fragments --prefix functions -- --dry-run` | Ένωση κομμένων ονομάτων. Χωρίς `--dry-run` γράφει, και `--delete-reports` σβήνει τις αναφορές τους |
 | `firebase deploy` | Deploy hosting, rules, storage και functions (εντολή στο README, προαπαιτεί build) |
 
 **Migrations:** δεν υπάρχουν.
@@ -423,7 +436,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 - **Styling:** Tailwind με tokens του `src/index.css` (`bg-canvas`, `text-fg`, `border-line` κ.λπ.) και κλάσεις `.panel`, `.btn`, `.input`, `.label`, `.num`. Μόνο dark theme, mobile-first στα 360px, touch targets ≥ 44px.
 - **Κείμενα:** ελληνικά, απευθείας στον κώδικα, χωρίς i18n. Τα σχόλια είναι κυρίως στα ελληνικά.
 - **Τύποι:** `src/types/index.ts`, με `import type`. Strict TypeScript, `noUnusedLocals`.
-- **Ίδιοι κανόνες σε client και server** διπλασιάζονται, γιατί οι functions χτίζονται ξεχωριστά: `JOB_CONFIG` (το ελέγχει το test), `normalizeLabel`, προεπιλογές ειδοποιήσεων, έλεγχος μηχανήματος.
+- **Ίδιοι κανόνες σε client και server** διπλασιάζονται, γιατί οι functions χτίζονται ξεχωριστά: `JOB_CONFIG`, `bottleCost`, `productCost`, `costOfProducts` (τα ελέγχει το test), `normalizeLabel`, προεπιλογές ειδοποιήσεων, έλεγχος μηχανήματος.
 
 ## 13. Γνωστά προβλήματα / TODO
 
@@ -452,7 +465,8 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 - Το όριο «Μηχανήματα» στα rules καλύπτει ρητή λίστα γραφών της κατηγορίας, για είδη χωρίς `kind`.
 - Όρια φόρτωσης: Ιστορικό 150 κινήσεις, Διαχειριστής 500 εργασίες και 3000 μπουκάλια. Παλαιότερα δεν μετρούν στην αναφορά κατανάλωσης.
 - Δεν υπάρχει error boundary.
-- Tests μόνο για κατανάλωση, ανωμαλία και εισαγωγή αρχείων (`tests/`).
+- Unit tests μόνο για κατανάλωση, ανωμαλία, κόστος, τρόπο μέτρησης και εισαγωγή αρχείων. Τα σενάρια browser (`tests/e2e/`) δεν καλύπτουν Κωδικούς, Βλάβες και το UI των ειδοποιήσεων: τα παλιότερα σενάρια τους είναι στο `tests/e2e/unverified/` και δεν έχουν ξανατρέξει.
+- Σε local mode, είδη από πριν τον τρόπο μέτρησης λογίζονται Υγρά: το `set-measure-modes` αφορά μόνο τη Firestore.
 - Σε local mode οι ρόλοι ισχύουν μόνο στο UI.
 
 **Μικρές ασυνέπειες σε σχόλια:**

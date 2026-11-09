@@ -67,6 +67,7 @@ functions/src/index.ts       # Cloud Functions: έλεγχος κωδικών, c
 functions/scripts/set-role.mjs # αλλαγή ρόλου κωδικού (emulator ή παραγωγή)
 functions/scripts/seed-products.mjs # αρχικά προϊόντα εργασιών (μόνο χειροκίνητα)
 functions/scripts/set-measure-modes.mjs # εφάπαξ «Τρόπος μέτρησης» σε υπάρχοντα είδη (--dry-run)
+functions/scripts/fix-name-fragments.mjs # εφάπαξ ένωση κομμένων ονομάτων του PDF (--dry-run, --delete-reports)
 firestore.rules              # security rules (ρόλοι, εργασίες)
 storage.rules                # φωτογραφίες εργασιών
 tests/                       # unit tests (npm test)
