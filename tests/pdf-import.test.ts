@@ -108,13 +108,14 @@ describe('PDF: χωρισμός γραμμών', () => {
   it('πραγματική συνέχεια: ίδια στήλη, πολύ κοντά, τίποτα αλλού, με προειδοποίηση', () => {
     const result = parse([row(670, '1', 'Υγρό πολύ'), nameOnly(658, 'μεγάλο'), row(630, '2', 'Β'), row(600, '3', 'Γ')]);
     assert.deepEqual(names(result), ['Υγρό πολύ μεγάλο', 'Β', 'Γ']);
-    assert.deepEqual(result.suspect, [{ name: 'Υγρό πολύ μεγάλο', reason: 'ενώθηκε από 2 γραμμές' }]);
+    assert.deepEqual(result.joined, [{ name: 'Υγρό πολύ μεγάλο', lines: 2 }]);
+    assert.deepEqual(result.suspect, []);
   });
 
   it('συνέχεια προς τα πάνω, όταν είναι σαφώς πιο κοντά στο από κάτω είδος', () => {
     const result = parse([row(680, '1', 'Α'), nameOnly(652, 'Υγρό πολύ'), row(640, '2', 'μεγάλο'), row(610, '3', 'Γ')]);
     assert.deepEqual(names(result), ['Α', 'Υγρό πολύ μεγάλο', 'Γ']);
-    assert.equal(result.suspect[0]?.reason, 'ενώθηκε από 2 γραμμές');
+    assert.deepEqual(result.joined, [{ name: 'Υγρό πολύ μεγάλο', lines: 2 }]);
   });
 
   it('στοίχιση στο κέντρο: όνομα πάνω και κάτω από τα δεδομένα', () => {
@@ -139,6 +140,7 @@ describe('PDF: χωρισμός γραμμών', () => {
     const result = parse([row(670, '1', 'Α'), nameOnly(658, 'κάτι'), row(646, '2', 'Β'), row(616, '3', 'Γ'), row(586, '4', 'Δ')]);
     assert.deepEqual(names(result), ['Α', 'Β', 'Γ', 'Δ']);
     assert.deepEqual(result.ignored, [{ where: 'Σελίδα 1', text: 'κάτι', reason: 'ασαφές σε ποιο είδος ανήκει' }]);
+    assert.deepEqual(result.suspect, [{ name: 'κάτι', reason: 'ασαφές σε ποιο είδος ανήκει' }]);
   });
 
   it('ποτέ δεν ενώνονται δύο γραμμές με δεδομένα, όσο κοντά κι αν είναι', () => {
@@ -185,6 +187,93 @@ describe('PDF: χωρισμός γραμμών', () => {
     assert.deepEqual(names(result), ['Α', 'Β']);
     assert.equal(result.skipped, 1);
     assert.equal(result.ignored[0].reason, 'υπάρχει ήδη');
+  });
+});
+
+describe('PDF: συνέχεια κελιών σε πολλές στήλες', () => {
+  // Όπως ο πραγματικός κατάλογος: Προϊόν, Χρήση, Συσκευασία, χωρίς Α/Α και κωδικό.
+  const HEAD = line(700, [cell('Προϊόν', 63), cell('Χρήση', 219), cell('Συσκευασία', 420)]);
+  const item = (y: number, name: string, usage: string, pack = '1 L') =>
+    line(y, [cell(name, 63), cell(usage, 219), cell(pack, 420)]);
+  const wrap = (y: number, name: string, usage?: string) =>
+    line(y, [cell(name, 63), ...(usage ? [cell(usage, 219)] : [])]);
+  const catalog = (rows: PdfRowData[]) => pdfRowsToParsedImport([HEAD, ...rows]);
+  const usageOf = (result: ParsedImport) => result.items.map((entry) => entry.description);
+
+  it('«Απολυμαντικό με τεταρτοταγή / αμμωνιακά άλατα»: πεζό γράμμα', () => {
+    const result = catalog([
+      item(670, 'Απολυμαντικό με τεταρτοταγή', 'Δάπεδα και επιφάνειες, π.χ. σε ιατρεία και'),
+      wrap(657.2, 'αμμωνιακά άλατα', 'σχολεία'),
+      item(635.9, 'Αντισηπτικό χεριών', 'Υγιεινή χεριών'),
+      item(614.6, 'Απολυμαντικά μαντηλάκια', 'Γρήγορη απολύμανση'),
+    ]);
+    assert.deepEqual(names(result), ['Απολυμαντικό με τεταρτοταγή αμμωνιακά άλατα', 'Αντισηπτικό χεριών', 'Απολυμαντικά μαντηλάκια']);
+    assert.equal(usageOf(result)[0]?.includes('ιατρεία και σχολεία'), true);
+    assert.deepEqual(result.joined, [{ name: 'Απολυμαντικό με τεταρτοταγή αμμωνιακά άλατα', lines: 2 }]);
+    assert.deepEqual(result.suspect, []);
+  });
+
+  it('«Επίπεδη σφουγγαρίστρα (flat / mop)»: ανοιχτή παρένθεση', () => {
+    const result = catalog([
+      item(670, 'Σφουγγαρίστρα με κρόσσι', 'Σφουγγάρισμα μεγάλων επιφανειών'),
+      item(648.7, 'Επίπεδη σφουγγαρίστρα (flat', 'Γρήγορη κάλυψη και καθαρισμός κάτω από'),
+      wrap(635.9, 'mop)', 'έπιπλα'),
+      item(614.6, 'Σκούπα σκόνης (dust mop)', 'Ξηρό ξεσκόνισμα'),
+    ]);
+    assert.deepEqual(names(result), ['Σφουγγαρίστρα με κρόσσι', 'Επίπεδη σφουγγαρίστρα (flat mop)', 'Σκούπα σκόνης (dust mop)']);
+  });
+
+  it('ανοιχτό τέλος ενώνει και με κεφαλαίο: παύλα, ενωτικό, κόμμα', () => {
+    for (const first of ['Καθαριστικό -', 'Καθαριστικό αλάτων,', 'Καθαριστικό—']) {
+      const result = catalog([item(670, first, 'Χρήση'), wrap(657.2, 'Βιομηχανικό', 'συνέχεια'), item(635.9, 'Β', 'Χρήση'), item(614.6, 'Γ', 'Χρήση')]);
+      assert.equal(result.items.length, 3, first);
+    }
+  });
+
+  it('ξεχωριστό είδος χωρίς κωδικό και τιμή, με κείμενο στη «Χρήση», ΔΕΝ ενώνεται', () => {
+    const result = catalog([
+      item(670, 'Υγρό τζαμιών', 'Τζάμια και καθρέφτες'),
+      wrap(657.2, 'Κερί δαπέδου', 'Γυάλισμα'),
+      item(635.9, 'Χλωρίνη', 'Λευκά δάπεδα'),
+      item(614.6, 'Σαπούνι', 'Χέρια'),
+    ]);
+    assert.deepEqual(names(result), ['Υγρό τζαμιών', 'Κερί δαπέδου', 'Χλωρίνη', 'Σαπούνι']);
+    assert.deepEqual(result.joined, []);
+    assert.deepEqual(result.suspect, [{ name: 'Κερί δαπέδου', reason: 'ίσως συνέχεια του «Υγρό τζαμιών»' }]);
+  });
+
+  it('δεν ενώνεται αν η δεύτερη γραμμή έχει αριθμό, ακόμη κι αν αρχίζει με πεζό', () => {
+    const result = catalog([item(670, 'Υγρό', 'Τζάμια'), wrap(657.2, 'τύπου 2', 'Καθρέφτες'), item(635.9, 'Β', 'Χρήση'), item(614.6, 'Γ', 'Χρήση')]);
+    assert.equal(result.items.length, 4);
+  });
+
+  it('δεν ενώνεται αν η δεύτερη γραμμή έχει κείμενο σε στήλη που η πρώτη έχει κενή', () => {
+    const first = line(670, [cell('Υγρό', 63), cell('Τζάμια', 219)]);
+    const result = catalog([first, wrap(657.2, 'τζαμιών', 'συνέχεια'), line(657.2, []), item(635.9, 'Β', 'Χρήση'), item(614.6, 'Γ', 'Χρήση')].filter((entry) => entry.cells.length > 0));
+    assert.equal(result.items.length, 3);
+    const noPack = catalog([first, line(657.2, [cell('τζαμιών', 63), cell('5 L', 420)]), item(635.9, 'Β', 'Χρήση'), item(614.6, 'Γ', 'Χρήση')]);
+    assert.equal(noPack.items.length, 4);
+  });
+
+  it('δεν ενώνεται με Α/Α ή κωδικό στη δεύτερη γραμμή', () => {
+    const result = parse([row(670, '1', 'Υγρό', 'x'), line(658, [cell('Β', 40), cell('τζαμιών', 80), cell('y', 300)]), row(628, '3', 'Γ', 'z'), row(598, '4', 'Δ', 'w')]);
+    assert.equal(result.items.length, 4);
+  });
+
+  it('κεφαλίδα «Είδος» αναγνωρίζεται ως στήλη ονόματος, με κεφαλαία και τόνους', () => {
+    for (const title of ['Είδος', 'ΕΙΔΟΣ', 'είδος']) {
+      const result = pdfRowsToParsedImport([line(700, [cell(title, 80), cell('Ποσότητα', 300)]), line(670, [cell('Χλωρίνη', 80), cell('5', 300)])]);
+      assert.equal(result.error, null, title);
+      assert.deepEqual(result.items.map((entry) => [entry.name, entry.quantity]), [['Χλωρίνη', 5]], title);
+    }
+  });
+
+  it('«Κωδικός είδους» παραμένει στήλη που αγνοείται', () => {
+    const result = pdfRowsToParsedImport([
+      line(700, [cell('Κωδικός είδους', 40), cell('Όνομα', 160), cell('Ποσότητα', 300)]),
+      line(670, [cell('Y-1', 40), cell('Χλωρίνη', 160), cell('5', 300)]),
+    ]);
+    assert.deepEqual(result.items.map((entry) => entry.name), ['Χλωρίνη']);
   });
 });
 

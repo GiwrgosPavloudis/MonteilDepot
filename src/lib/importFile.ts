@@ -31,6 +31,13 @@ export interface ParsedImport {
   sections: ImportSection[];
   ignored: IgnoredRow[];
   suspect: SuspectName[];
+  /** Ονόματα που ενώθηκαν από πολλές γραμμές, αφού πέρασαν τον αυστηρό έλεγχο. Μόνο πληροφορία. */
+  joined: JoinedName[];
+}
+
+export interface JoinedName {
+  name: string;
+  lines: number;
 }
 
 type Field =
@@ -74,6 +81,7 @@ const EMPTY: ParsedImport = {
   sections: [],
   ignored: [],
   suspect: [],
+  joined: [],
 };
 
 const REASON = {
@@ -597,11 +605,13 @@ const pdfHeaderField = (text: string): { field: Field; exact: boolean } | null =
   const words = normalizeWords(text);
   if (words.length === 0 || words.length > MAX_HEADER_WORDS || isIgnoredHeader(text)) return null;
   const fields = Object.keys(FIELD_ALIASES) as Field[];
+  // Κανονικοποιημένα όπως η κεφαλίδα: το «είδος» γράφεται εκεί «ειδοσ».
+  const isAlias = (field: Field, value: string) => FIELD_ALIASES[field].some((alias) => normalizeKey(alias) === value);
   const key = normalizeKey(text);
-  const exact = fields.find((field) => FIELD_ALIASES[field].includes(key));
+  const exact = fields.find((field) => isAlias(field, key));
   if (exact) return { field: exact, exact: true };
   for (const word of words) {
-    const match = fields.find((field) => FIELD_ALIASES[field].includes(word));
+    const match = fields.find((field) => isAlias(field, word));
     if (match) return { field: match, exact: false };
   }
   return null;
@@ -756,6 +766,12 @@ const toRecord = (row: PdfRowData, columns: PdfColumn[]): PdfRecord | null => {
   return { page: row.page, parts, top: row.y, bottom: row.y, text: rowText(row).trim(), unmapped, spans, nameLines, nameLeft };
 };
 
+/** Το όνομα αφήνει κάτι ανοιχτό: παρένθεση χωρίς κλείσιμο, ή παύλα, ενωτικό, κόμμα στο τέλος. */
+const leavesOpen = (name: string) => {
+  const text = name.trimEnd();
+  return /[-‐–—,]$/.test(text) || text.split('(').length > text.split(')').length;
+};
+
 const mergeInto = (target: PdfRecord, source: PdfRecord) => {
   source.parts.forEach((parts, index) => {
     target.parts.set(index, [...(target.parts.get(index) ?? []), ...parts]);
@@ -848,6 +864,7 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
   const warnings: string[] = [];
   const ignored: IgnoredRow[] = [];
   const suspect: SuspectName[] = [];
+  const joined: JoinedName[] = [];
   const presentFields = new Set<Field>();
   let total = 0;
   // Ένα set για όλο το αρχείο, ώστε να πιάνονται και τα διπλά ονόματα μέσα στο ίδιο PDF.
@@ -873,6 +890,11 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
     const ignoredBefore = ignored.length;
     const ignore = (record: PdfRecord, reason: string) =>
       ignored.push({ where: `Σελίδα ${record.page}`, text: record.text, reason });
+    // Χάνεται ως γραμμή, αλλά θέλει και την προσοχή του χρήστη.
+    const ambiguous = (record: PdfRecord) => {
+      ignore(record, REASON.ambiguous);
+      suspect.push({ name: record.text, reason: REASON.ambiguous });
+    };
 
     columns.forEach((column) => column.field && presentFields.add(column.field));
     if (segment.category) presentFields.add('category');
@@ -933,11 +955,22 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
       return down < up * 0.6 ? below : null;
     };
 
+    // Συνέχεια κελιών: η δεύτερη γραμμή συνεχίζει τα ίδια κελιά της από πάνω, χωρίς Α/Α, κωδικό ή
+    // αριθμούς, και φαίνεται από το ίδιο το κείμενο ότι δεν είναι νέο είδος.
+    const continuesCells = (upper: PdfRecord, lower: PdfRecord) =>
+      close(upper, lower) &&
+      !lower.unmapped &&
+      !/\d/.test(lower.text) &&
+      Array.from(lower.parts.keys()).every((index) => upper.parts.has(index)) &&
+      (/^\p{Ll}/u.test(textOf(lower, 'name')) || leavesOpen(textOf(upper, 'name')));
+
     // γ. Όνομα σε πολλές συνεχόμενες γραμμές.
     const units: PdfRecord[] = [];
     for (const line of lines) {
       const previousUnit = units[units.length - 1];
-      if (previousUnit && kindOf(previousUnit) === 'name' && kindOf(line) === 'name' && close(previousUnit, line)) {
+      const bothName = previousUnit && kindOf(previousUnit) === 'name' && kindOf(line) === 'name';
+      const bothFull = previousUnit && kindOf(previousUnit) === 'full' && kindOf(line) === 'full';
+      if ((bothName && close(previousUnit, line)) || (bothFull && continuesCells(previousUnit, line))) {
         mergeInto(previousUnit, line);
       } else {
         units.push(line);
@@ -973,7 +1006,8 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
       const down = below && kindOf(below) === 'full' && close(unit, below) ? below : null;
       const target = up && down ? nearer(up, unit, down) : (up ?? down);
       if (target) mergeInto(target, unit);
-      else ignore(unit, up && down ? REASON.ambiguous : REASON.noName);
+      else if (up && down) ambiguous(unit);
+      else ignore(unit, REASON.noName);
       units.splice(index, 1);
     }
 
@@ -990,7 +1024,7 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
       }
       const target = up && down ? nearer(up, unit, down) : (up ?? down);
       if (target) mergeInto(target, unit);
-      else ignore(unit, REASON.ambiguous);
+      else ambiguous(unit);
       units.splice(index, 1);
     }
 
@@ -1020,7 +1054,7 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
       );
       if (item) {
         items.push(item);
-        if (record.nameLines > 1) suspect.push({ name: item.name, reason: `ενώθηκε από ${record.nameLines} γραμμές` });
+        if (record.nameLines > 1) joined.push({ name: item.name, lines: record.nameLines });
         // Δύο γραμμές με δεδομένα δεν ενώνονται ποτέ· αν όμως απέχουν όσο μια συνέχεια, το βλέπει ο χρήστης.
         if (lastItem && kindOf(lastItem.record) === 'full' && kindOf(record) === 'full' && close(lastItem.record, record)) {
           suspect.push({ name: item.name, reason: `ίσως συνέχεια του «${lastItem.name}»` });
@@ -1050,5 +1084,6 @@ export const pdfRowsToParsedImport = (rows: PdfRowData[], existingNames: Iterabl
     notes,
     ignored,
     suspect,
+    joined,
   });
 };

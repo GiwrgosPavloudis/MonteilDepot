@@ -264,6 +264,24 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
                 </div>
               )}
 
+              {parsed.joined.length > 0 && (
+                <details data-import-joined className="rounded-md border border-line px-2.5 py-2">
+                  <summary className="cursor-pointer text-[11px] font-medium text-fg-2">
+                    <span className="num">{parsed.joined.length}</span>{' '}
+                    {parsed.joined.length === 1 ? 'όνομα ενώθηκε' : 'ονόματα ενώθηκαν'} από{' '}
+                    {parsed.joined.every((entry) => entry.lines === 2) ? '2 γραμμές' : 'πολλές γραμμές'}
+                  </summary>
+                  <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-[11px] leading-5 text-fg-3">
+                    {parsed.joined.map((entry) => (
+                      <li key={entry.name} className="break-words">
+                        {entry.name}
+                        {entry.lines > 2 ? ` · ${entry.lines} γραμμές` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+
               {parsed.ignored.length > 0 && (
                 <div data-import-ignored className="rounded-md border border-line px-2.5 py-2">
                   <p className="text-[11px] font-medium text-fg-2">
