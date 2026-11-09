@@ -24,6 +24,7 @@ npm run lint      # oxlint
 npm test          # κατανάλωση, ανωμαλία, εισαγωγή αρχείων (node --test, θέλει Node ≥ 22.18)
 npm run preview   # preview του build
 npm run build --prefix functions   # build των Cloud Functions
+npm run test:e2e                   # σενάρια browser, μόνο στο δεύτερο σετ (README, «Δοκιμές στον browser»)
 npm run emulators                  # Firebase emulators (project demo-stocktracer, θέλει Java)
 npm run dev:emulator               # dev server συνδεδεμένος στους emulators (.env.emulator)
 ```

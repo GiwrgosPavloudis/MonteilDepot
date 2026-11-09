@@ -1,0 +1,12 @@
+{
+  "name": "stocktracer-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Σενάρια browser. Ξεχωριστό package, ώστε το playwright-core να μην μπαίνει στις εξαρτήσεις της εφαρμογής.",
+  "scripts": {
+    "test": "node run-all.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.64.1"
+  }
+}

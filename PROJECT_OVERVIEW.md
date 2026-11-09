@@ -79,6 +79,7 @@ StockTracer/
 ├─ scripts/start-local.mjs       # τοπική εκκίνηση με ένα πάτημα
 ├─ tests/consumption.test.ts     # unit tests κατανάλωσης και ανωμαλίας
 ├─ tests/pdf-import.test.ts      # εισαγωγή PDF/CSV/JSON/Word, με το tests/fixtures/katalogos-dokimi.pdf
+├─ tests/e2e/                    # σενάρια browser (npm run test:e2e, οδηγίες στο README)
 ├─ public/                       # εικονίδια PWA
 ├─ firestore.rules, storage.rules # κανόνες ασφαλείας
 ├─ firebase.json, firebase.test.json, .firebaserc   # Firebase (κανονικό και δοκιμαστικό σετ emulators)
@@ -435,7 +436,6 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 - `public/icons.svg`, `public/favicon.svg`: δεν βρέθηκαν αναφορές σε `src` ή `index.html`.
 - `autoprefixer`, `postcss` στα dependencies: δεν βρέθηκε ρύθμιση ή χρήση τους.
 - `jobs.totals`: το γράφει ο server, αλλά ο client δεν το διαβάζει.
-- `debug.png`, `firestore-debug.log` στη ρίζα: μοιάζουν με υπολείμματα. Αν είναι στο git: Άγνωστο.
 
 **Μερικώς υλοποιημένο:**
 - Αλλαγή ανάθεσης εργασίας: τα rules την επιτρέπουν, αλλά δεν υπάρχει UI.

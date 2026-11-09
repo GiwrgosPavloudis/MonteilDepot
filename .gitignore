@@ -13,11 +13,20 @@ dist-ssr
 *.local
 functions/lib
 functions/.secret.local
-functions/.env.local
+functions/.env*
 .firebase
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+debug.png
+
+# Ρυθμίσεις και μυστικά. Στο git μένουν μόνο το πρότυπο και οι ψεύτικες τιμές των emulators.
+.env*
+!.env.example
+!.env.emulator
+
+# Αποτελέσματα και screenshots των δοκιμών browser
+tests/e2e/.output
 
 # Editor directories and files
 .vscode/*

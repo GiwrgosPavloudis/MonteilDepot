@@ -366,6 +366,47 @@ npm run emulators                 # τερματικό 1: auth, firestore, funct
 npm run dev:emulator              # τερματικό 2: εφαρμογή στο :5173
 ```
 
+### Δοκιμές στον browser
+
+Τα σενάρια είναι στο [`tests/e2e/`](./tests/e2e) και ανοίγουν Chrome στα 360px με δοκιμαστικούς
+χρήστες, είδη και το `tests/fixtures/katalogos-dokimi.pdf`. Δεν χρειάζονται πραγματικά δεδομένα.
+
+**Τρέχουν μόνο στο ξεχωριστό δοκιμαστικό σετ** (θύρες 8180, 9199, 5101, 5273, 5374), γιατί
+αδειάζουν τη βάση. Το κανονικό σετ (8080, 9099, 5001, 5173) μπορεί να τρέχει παράλληλα και δεν
+πειράζεται, αλλά **ποτέ** μην τα στρέψεις πάνω του.
+
+Μία φορά: `npm install --prefix tests/e2e`. Χρειάζεται εγκατεστημένο Chrome· αν δεν είναι στην
+προεπιλεγμένη θέση των Windows, βάλε τη διαδρομή του στο `CHROME_PATH`.
+
+Μετά, σε τρία τερματικά (PowerShell):
+
+```powershell
+# 1. Emulators. Με τρέχοντα φάκελο εκτός OneDrive και με απόλυτη διαδρομή στο --config.
+npm run build --prefix functions
+$repo = (Get-Location).Path
+New-Item -ItemType Directory -Force "$env:TEMP\stocktracer-e2e"; cd "$env:TEMP\stocktracer-e2e"
+firebase emulators:start --config "$repo\firebase.test.json" --project demo-stocktracer
+
+# 2. Η εφαρμογή συνδεδεμένη στους δοκιμαστικούς emulators
+$env:VITE_EMULATOR_FIRESTORE_PORT='8180'; $env:VITE_EMULATOR_AUTH_PORT='9199'
+$env:VITE_EMULATOR_FUNCTIONS_PORT='5101'; $env:VITE_EMULATOR_STORAGE_PORT='9290'
+npx vite --mode emulator --port 5273 --strictPort
+
+# 3. Η εφαρμογή σε local mode (χωρίς Firebase)
+npx vite --port 5374 --strictPort
+```
+
+Όταν το τερματικό 1 γράψει «All emulators ready», από τον φάκελο του έργου:
+
+```bash
+npm run test:e2e                 # όλα τα σενάρια (γύρω στα 5 λεπτά)
+npm run test:e2e -- job-costs    # όσα περιέχουν το κείμενο στο όνομά τους
+```
+
+Τα αποτελέσματα και τα screenshots μένουν στο `tests/e2e/.output/` (gitignored). Τα σενάρια στο
+`tests/e2e/unverified/` είναι παλαιότερα, δεν τρέχουν με το `test:e2e` και μπορεί να χρειάζονται
+προσαρμογή στις σημερινές οθόνες.
+
 ---
 
 ## Deploy

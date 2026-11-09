@@ -10,6 +10,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "node --test tests/consumption.test.ts tests/pdf-import.test.ts",
+    "test:e2e": "node tests/e2e/run-all.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
