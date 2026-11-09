@@ -16,7 +16,10 @@ interface ItemModalProps {
 export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdit }) => {
   const { addItem, updateItem, categories, showLocations, itemPrices, setItemPrice } = useStock();
   const { isAdmin } = useAuth();
-  const [priceText, setPriceText] = useState('');
+  // Ό,τι έγραψε ο χρήστης· μέχρι τότε φαίνεται η τρέχουσα τιμή, ακόμη κι αν φτάσει αφού ανοίξει η φόρμα.
+  const [priceEdit, setPriceEdit] = useState<string | null>(null);
+  const savedPrice = itemToEdit ? itemPrices[itemToEdit.id] : undefined;
+  const priceText = priceEdit ?? (savedPrice === undefined ? '' : String(savedPrice).replace('.', ','));
 
   const categoryOptions = useMemo(
     () => Array.from(new Set([...categories, ...DEFAULT_CATEGORIES])),
@@ -50,8 +53,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
     const size = itemToEdit?.packageSizeMl;
     const inLiters = Boolean(size && size >= 1000);
     setUsageActive(itemToEdit?.usageActive === true);
-    const currentPrice = itemToEdit ? itemPrices[itemToEdit.id] : undefined;
-    setPriceText(currentPrice === undefined ? '' : String(currentPrice).replace('.', ','));
+    setPriceEdit(null);
     setPackageValue(size ? String(inLiters ? size / 1000 : size) : '');
     setPackageUnit(inLiters ? 'L' : 'ml');
     if (itemToEdit) {
@@ -288,7 +290,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
                   autoComplete="off"
                   placeholder="π.χ. 2,40"
                   value={priceText}
-                  onChange={(e) => setPriceText(e.target.value)}
+                  onChange={(e) => setPriceEdit(e.target.value)}
                   className="input num"
                 />
                 <p className="mt-1 text-[11.5px] text-fg-3">Χωρίς ΦΠΑ, ανά συσκευασία. Τη βλέπει μόνο ο Διαχειριστής.</p>

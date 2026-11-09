@@ -586,8 +586,8 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [sessionId, isAdmin]);
 
   const setItemPrice: StockContextType['setItemPrice'] = async (id, price) => {
-    const { [id]: previous, ...others } = pricesRef.current;
-    if (price === previous) return;
+    if (price === pricesRef.current[id]) return;
+    const others = Object.fromEntries(Object.entries(pricesRef.current).filter(([key]) => key !== id));
     commitPrices(price === undefined ? others : { ...others, [id]: price });
     if (!remoteDb) return;
     const priceRef = doc(remoteDb, 'itemPrices', id);
