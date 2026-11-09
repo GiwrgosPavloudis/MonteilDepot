@@ -22,8 +22,10 @@ interface AuthContextType {
   loginWithCode: (label: string, code: string) => Promise<Result>;
   logout: () => void;
   addCode: (label: string, code: string, role: Role) => Promise<Result & { entry?: AccessCode }>;
-  /** Εγγραφή από την οθόνη σύνδεσης: δημιουργεί κωδικό και συνδέει αμέσως. */
+  /** Εγγραφή από την οθόνη σύνδεσης: δημιουργεί τον πρώτο κωδικό και συνδέει αμέσως. */
   registerCode: (label: string, code: string) => Promise<Result>;
+  /** Δεν έχει γίνει η αρχική εγκατάσταση. Μόνο για εμφάνιση: αποφασίζει ο server. */
+  canRegister: boolean;
   removeCode: (id: string) => Promise<Result>;
   /** Αλλαγή ρόλου υπάρχοντος χρήστη (μόνο Διαχειριστής — ελέγχεται στον server). */
   changeRole: (id: string, role: Role) => Promise<Result>;
@@ -98,7 +100,8 @@ const EXPECTED_ERRORS = new Set([
 
 const describeError = (err: unknown) => {
   if (err instanceof FirebaseError && EXPECTED_ERRORS.has(err.code.replace(/^functions\//, ''))) {
-    return err.message;
+    // Το SDK κολλά τον κωδικό HTTP στο τέλος του μηνύματος («… [400]»).
+    return err.message.replace(/\s*\[\d{3}\]$/, '');
   }
   console.warn('Auth request failed:', err);
   return 'Δεν ήταν δυνατή η σύνδεση με τον server. Ελέγξτε το internet.';
@@ -222,6 +225,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Μόνο για Firebase: μέχρι να απαντήσει το Firebase Auth δεν ξέρουμε αν είμαστε συνδεδεμένοι.
   const [authResolved, setAuthResolved] = useState<boolean>(!remote);
+  // Firebase: `meta/setup` υπάρχει ή όχι. null = δεν το ξέρουμε ακόμη (π.χ. χωρίς σύνδεση).
+  const [setupDone, setSetupDone] = useState<boolean | null>(null);
+  const canRegister = remote ? setupDone === false : codes.length === 0;
 
   // Όνομα και ρόλος από τον κωδικό (Firestore cache ή localStorage). Ο ρόλος στο token
   // μένει μόνο ως αρχική τιμή μέχρι να φορτώσει το έγγραφο.
@@ -287,6 +293,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthResolved(true);
     });
   }, []);
+
+  // Firebase: έχει γίνει η αρχική εγκατάσταση; Το διαβάζουν όλοι, και πριν συνδεθούν (rules).
+  // Έγγραφο που «δεν υπάρχει» στην cache δεν αποδεικνύει τίποτα: μετρά μόνο η απάντηση του server.
+  useEffect(() => {
+    if (!remote || sessionUser) return;
+    return onSnapshot(
+      doc(remote.db, 'meta', 'setup'),
+      (snap) => {
+        if (snap.exists()) setSetupDone(true);
+        else if (!snap.metadata.fromCache) setSetupDone(false);
+      },
+      (err) => console.warn('Setup state sync error:', err)
+    );
+  }, [sessionUser]);
 
   // Firebase: το δικό μας έγγραφο κωδικού — ρόλος, όνομα, και αποσύνδεση αν διαγραφεί.
   useEffect(() => {
@@ -413,8 +433,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true, entry: { id: entry.id, label: entry.label, role: entry.role, createdAt: entry.createdAt } };
   };
 
-  // Με Firebase ο server αποφασίζει αν επιτρέπεται (OPEN_REGISTRATION στο functions/src/index.ts)
-  // και τον ρόλο: ο πρώτος κωδικός Διαχειριστής, οι υπόλοιποι Εργάτες. Ίδιο και σε local mode.
+  // Μόνο ο πρώτος κωδικός, που γίνεται Διαχειριστής· τους επόμενους τους προσθέτει εκείνος από
+  // τους Κωδικούς. Με Firebase το αποφασίζει ο server, σε local mode ο έλεγχος είναι εδώ.
   const registerCode = async (label: string, code: string): Promise<Result> => {
     const name = cleanLabel(label);
     const cleanCode = code.replace(/\D/g, '');
@@ -433,13 +453,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
+    // Από το localStorage και όχι από τη μνήμη: μια άλλη καρτέλα μπορεί να έχει ήδη γράψει τον πρώτο.
+    if (readStoredCodes().length > 0) return { success: false, message: 'Η εγγραφή γίνεται μόνο από τον Διαχειριστή' };
+
     const invalid = validateNewCode(name, cleanCode, codes);
     if (invalid) return { success: false, message: invalid };
 
     const entry: LocalCode = {
       id: `code-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       label: name,
-      role: codes.length === 0 ? 'admin' : 'worker',
+      role: 'admin',
       createdAt: Date.now(),
       ...(await hashCode(cleanCode)),
     };
@@ -542,6 +565,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         addCode,
         registerCode,
+        canRegister,
         removeCode,
         changeRole,
       }}

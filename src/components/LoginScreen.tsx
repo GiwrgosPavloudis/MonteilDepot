@@ -15,7 +15,7 @@ const readLastName = () => {
 };
 
 export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }) => {
-  const { loginWithCode } = useAuth();
+  const { loginWithCode, canRegister } = useAuth();
   const [name, setName] = useState<string>(readLastName);
   const [pin, setPin] = useState<string>('');
   const [error, setError] = useState<string>('');
@@ -150,13 +150,19 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onRegister}
-          className="btn btn-ghost mt-3 h-11 w-full text-[12px]"
-        >
-          Δεν έχω κωδικό — Δημιουργία
-        </button>
+        {canRegister ? (
+          <button
+            type="button"
+            onClick={onRegister}
+            className="btn btn-ghost mt-3 h-11 w-full text-[12px]"
+          >
+            Δεν έχω κωδικό — Δημιουργία
+          </button>
+        ) : (
+          <p className="mt-3 text-center text-[12px] leading-5 text-fg-2">
+            Δεν έχεις λογαριασμό; Ζήτησε από τον Διαχειριστή να σε προσθέσει.
+          </p>
+        )}
 
         <p className="mt-2 text-center text-[10.5px] text-fg-3">
           Εξουσιοδοτημένο προσωπικό μόνο

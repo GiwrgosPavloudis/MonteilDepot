@@ -4,8 +4,8 @@ import { Check, Package } from 'lucide-react';
 import { CODE_LENGTH, useAuth } from '../context/AuthContext';
 
 /**
- * Δημιουργία κωδικού από την οθόνη σύνδεσης («Δεν έχω κωδικό»): ο χρήστης
- * δημιουργεί όνομα + κωδικό και μπαίνει αμέσως.
+ * Δημιουργία του πρώτου κωδικού της εγκατάστασης, από την οθόνη σύνδεσης («Δεν έχω κωδικό»):
+ * ο χρήστης δημιουργεί όνομα + κωδικό, γίνεται Διαχειριστής και μπαίνει αμέσως.
  */
 export const RegisterScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => {
   const { registerCode } = useAuth();
@@ -125,8 +125,8 @@ export const RegisterScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) =
         </button>
 
         <p className="mt-2 text-center text-[10.5px] leading-5 text-fg-3">
-          Οι νέοι κωδικοί έχουν ρόλο Εργάτη (εκτός από τον πρώτο, που γίνεται Διαχειριστής).
-          Για περισσότερα δικαιώματα απευθυνθείτε στον Διαχειριστή.
+          Ο πρώτος λογαριασμός γίνεται Διαχειριστής. Τους υπόλοιπους τους προσθέτει εκείνος από
+          τους Κωδικούς.
         </p>
       </div>
     </div>

@@ -37,12 +37,12 @@ export * from './notifications.js';
 export * from './jobs.js';
 
 /**
- * Ελεύθερη εγγραφή από την οθόνη σύνδεσης («Δεν έχω κωδικό»).
- * Ανοιχτή για τη δοκιμαστική περίοδο. Με `false` η εγγραφή δουλεύει μόνο για τον
- * πρώτο κωδικό· οι επόμενοι δημιουργούνται από την καρτέλα «Κωδικοί».
- * Ο πρώτος κωδικός γίνεται Διαχειριστής· όσοι εγγράφονται μετά, Εργάτες.
+ * Ελεύθερη εγγραφή από την οθόνη σύνδεσης («Δεν έχω κωδικό»). Με `false` η εγγραφή δουλεύει μόνο
+ * για τον πρώτο κωδικό, που γίνεται Διαχειριστής· τους επόμενους τους προσθέτει εκείνος από την
+ * οθόνη «Κωδικοί» (`createAccessCode`).
  */
-const OPEN_REGISTRATION = true;
+const OPEN_REGISTRATION = false;
+const REGISTRATION_CLOSED = 'Η εγγραφή γίνεται μόνο από τον Διαχειριστή';
 
 const CODE_LENGTH = 4;
 const MAX_LABEL_LENGTH = 40;
@@ -246,8 +246,13 @@ export const loginWithCode = onCall(async (request) => {
   };
 });
 
-/** Εγγραφή χωρίς σύνδεση: πάντα για τον πρώτο κωδικό, για τους υπόλοιπους αν OPEN_REGISTRATION. */
+/** Εγγραφή χωρίς σύνδεση: μόνο για τον πρώτο κωδικό, εκτός αν OPEN_REGISTRATION. */
 export const registerCode = onCall(async (request) => {
+  // Πρώτα αυτό: κάθε αίτημα μετά την εγκατάσταση απορρίπτεται, χωρίς να ξοδεύει scrypt.
+  if (!OPEN_REGISTRATION && (await setupDoc.get()).exists) {
+    throw new HttpsError('failed-precondition', REGISTRATION_CLOSED);
+  }
+
   const label = cleanLabel(request.data?.label);
   const code = cleanCode(request.data?.code);
   validateNewCode(label, code);
@@ -257,16 +262,16 @@ export const registerCode = onCall(async (request) => {
 
   const secret = await hashCode(code);
   const entry = await db.runTransaction(async (tx) => {
-    const setup = await tx.get(setupDoc);
-    if (setup.exists && !OPEN_REGISTRATION) {
-      throw new HttpsError(
-        'failed-precondition',
-        'Η δημιουργία κωδικού γίνεται από συνδεδεμένο χρήστη, στην καρτέλα «Κωδικοί».'
-      );
+    // Η οριστική απόφαση, μέσα στο transaction: από δύο ταυτόχρονες πρώτες εγγραφές περνά μία.
+    // Κοιτάζει και τους χρήστες, ώστε ένα χαμένο `meta/setup` να μην ξανανοίγει την εγγραφή.
+    const [setup, anyUser] = await Promise.all([tx.get(setupDoc), tx.get(accessCodes.limit(1))]);
+    const installed = setup.exists || !anyUser.empty;
+    if (installed && !OPEN_REGISTRATION) {
+      throw new HttpsError('failed-precondition', REGISTRATION_CLOSED);
     }
     // Ο πρώτος κωδικός της εγκατάστασης είναι ο Διαχειριστής· η ελεύθερη εγγραφή
     // δεν δίνει ποτέ δικαιώματα διαχειριστή.
-    const role: Role = setup.exists ? 'worker' : 'admin';
+    const role: Role = installed ? 'worker' : 'admin';
     const created = await writeNewCode(tx, label, secret, role);
     if (!setup.exists) tx.set(setupDoc, { done: true, at: created.createdAt });
     return created;

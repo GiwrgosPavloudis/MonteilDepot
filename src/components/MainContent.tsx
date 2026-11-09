@@ -37,7 +37,7 @@ const tabFromUrl = (url: string): Tab | null => {
 };
 
 export const MainContent: React.FC = () => {
-  const { currentUser, isAdmin, loading: authLoading } = useAuth();
+  const { currentUser, isAdmin, canRegister, loading: authLoading } = useAuth();
   const { items, filters, deleteItems, favorites } = useStock();
 
   const deepLinkTab = useRef(tabFromUrl(window.location.href));
@@ -50,7 +50,7 @@ export const MainContent: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-  // Εκτός σύνδεσης: πρώτα η σύνδεση, με επιλογή δημιουργίας κωδικού από κάτω.
+  // Εκτός σύνδεσης: πρώτα η σύνδεση· πριν την αρχική εγκατάσταση, και δημιουργία κωδικού από κάτω.
   const [showRegister, setShowRegister] = useState(false);
 
   // Modals
@@ -228,7 +228,7 @@ export const MainContent: React.FC = () => {
   }
 
   if (!currentUser) {
-    return showRegister ? (
+    return showRegister && canRegister ? (
       <RegisterScreen onLogin={() => setShowRegister(false)} />
     ) : (
       <LoginScreen onRegister={() => setShowRegister(true)} />

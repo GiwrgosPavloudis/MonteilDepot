@@ -157,7 +157,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 
 ### `loginAttempts/{key}` και `meta/setup` — μόνο server
 - `loginAttempts`: `failures`, `windowStart`, `lockedUntil`. Κλειδιά `ip_<hash>`, `global`, `register_<hash>`.
-- `meta/setup`: `done`, `at`. Τα rules επιτρέπουν δημόσια ανάγνωση, αλλά ο client δεν το διαβάζει.
+- `meta/setup`: `done`, `at`. Δημόσια ανάγνωση: ο client το διαβάζει πριν τη σύνδεση (`canRegister`), μόνο για εμφάνιση.
 
 ### Firebase Storage
 `jobPhotos/{uid}/{jobId}/checkout.jpg`. Το download URL αποθηκεύεται στο `jobs.checkoutPhotoUrl`.
@@ -177,9 +177,10 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 `loginWithCode` (έλεγχος scrypt στον server) → custom token → `signInWithCustomToken`. Η συνεδρία δεν
 λήγει: τελειώνει με αποσύνδεση ή διαγραφή του χρήστη.
 
-**Εγγραφή:** `RegisterScreen` → callable `registerCode`. Ο πρώτος κωδικός γίνεται `admin`, οι επόμενοι
-`worker`. Η ελεύθερη εγγραφή ελέγχεται από το `OPEN_REGISTRATION` (`functions/src/index.ts`), που
-τώρα είναι `true`.
+**Εγγραφή:** `RegisterScreen` → callable `registerCode`, μόνο για τον πρώτο χρήστη, που γίνεται
+`admin`. Με οποιονδήποτε χρήστη ή `meta/setup` ο server απορρίπτει με «Η εγγραφή γίνεται μόνο από τον
+Διαχειριστή» (`OPEN_REGISTRATION = false`, `functions/src/index.ts`). Οι υπόλοιποι προστίθενται από
+τους Κωδικούς (`createAccessCode`, προεπιλογή `worker`). Σε local mode ισχύει το ίδιο.
 
 **Κωδικοί:** αποθηκεύονται μόνο ως hash και δεν ανακτώνται. Για ξεχασμένο κωδικό, ο Διαχειριστής
 ορίζει νέο (`resetAccessCode`). Rate limit στο `index.ts`:
@@ -217,7 +218,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | Οθόνη | Component | Τι κάνει | Πρόσβαση |
 |---|---|---|---|
 | Σύνδεση | `LoginScreen` | Όνομα, numpad κωδικού | Εκτός σύνδεσης |
-| Δημιουργία κωδικού | `RegisterScreen` | Νέος χρήστης και αυτόματη είσοδος | Εκτός σύνδεσης |
+| Δημιουργία κωδικού | `RegisterScreen` | Πρώτος χρήστης της εγκατάστασης, ως Διαχειριστής, και αυτόματη είσοδος | Εκτός σύνδεσης, μόνο πριν την αρχική εγκατάσταση |
 | Απόθεμα (`stock`) | `MainContent`, `StockCard` κ.ά. | Αναζήτηση (μόνο στο όνομα), κατηγορίες, φίλτρα, αναφορές, βλάβες, «Συχνά». Για Διαχειριστή: νέο είδος, εισαγωγή, μαζική διαγραφή | Όλοι |
 | Καρτέλα είδους | `ItemDetailSheet` | Στοιχεία είδους. Για Διαχειριστή: ιστορικό, Επεξεργασία, Διαγραφή, Ακύρωση αναφοράς | Όλοι, με διαφορές |
 | Φόρμα είδους | `ItemModal` | Νέο είδος ή επεξεργασία | Διαχειριστής |
@@ -241,7 +242,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 | Function | Αρχείο | Δικαίωμα | Τι κάνει | Τι αλλάζει |
 |---|---|---|---|---|
 | `loginWithCode` | `functions/src/index.ts` | Δημόσιο, με rate limit | Έλεγχος κωδικού, επιστρέφει custom token, μετατρέπει παλιούς κωδικούς σε hash | `loginAttempts`· `nameIndex`, `accessCodes` σε παλιά έγγραφα |
-| `registerCode` | `index.ts` | Δημόσιο, με rate limit | Νέος χρήστης, επιστρέφει token | `accessCodes`, `nameIndex`, `meta/setup`, `loginAttempts` |
+| `registerCode` | `index.ts` | Δημόσιο, με rate limit, μόνο αν δεν υπάρχει κανένας χρήστης | Πρώτος χρήστης (Διαχειριστής), επιστρέφει token | `accessCodes`, `nameIndex`, `meta/setup`, `loginAttempts` |
 | `createAccessCode` | `index.ts` | Admin | Νέος χρήστης με ρόλο | `accessCodes`, `nameIndex` |
 | `setAccessCodeRole` | `index.ts` | Admin | Αλλαγή ρόλου | `accessCodes` |
 | `resetAccessCode` | `index.ts` | Admin | Νέος κωδικός χρήστη | `nameIndex` |
@@ -424,7 +425,6 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 - `public/icons.svg`, `public/favicon.svg`: δεν βρέθηκαν αναφορές σε `src` ή `index.html`.
 - `autoprefixer`, `postcss` στα dependencies: δεν βρέθηκε ρύθμιση ή χρήση τους.
 - `jobs.totals`: το γράφει ο server, αλλά ο client δεν το διαβάζει.
-- `meta/setup`: το γράφει ο server, αλλά ο client δεν το διαβάζει.
 - `debug.png`, `firestore-debug.log` στη ρίζα: μοιάζουν με υπολείμματα. Αν είναι στο git: Άγνωστο.
 
 **Μερικώς υλοποιημένο:**
@@ -434,7 +434,6 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 - Εργάτης χωρίς ανάθεση: μπορεί να ξεκινήσει εργασία μόνος του, οπότε η ανάθεση είναι προαιρετική.
 
 **Περιορισμοί και ρίσκα στον κώδικα:**
-- `OPEN_REGISTRATION = true`: όποιος έχει το link δημιουργεί λογαριασμό Εργάτη.
 - 4ψήφιοι κωδικοί: 10.000 συνδυασμοί, με προστασία μόνο από το rate limit. Δεν υπάρχει App Check.
 - Το αρχείο της φωτογραφίας μπορεί να αντικατασταθεί από τον εργάτη και μετά την υποβολή, με απευθείας κλήση, γιατί τα `storage.rules` δεν βλέπουν την κατάσταση της εργασίας.
 - Υποβολή χωρίς τιμές περνά με απευθείας κλήση. Δεν απορρίπτεται, αλλά ο server τη σημειώνει (`incompleteBottles`). Μπουκάλι χωρίς τιμή μετρά ως 0 στο ιστορικό του έργου και χαμηλώνει τον μέσο όρο.
