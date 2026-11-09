@@ -31,6 +31,7 @@ import {
   parseLastSizes,
   parsePackageSize,
   periodBounds,
+  finishedLabel,
   rejectedBottlesMessage,
   returningCount,
   sortBottles,
@@ -207,6 +208,17 @@ describe('ροή τριών βημάτων', () => {
     assert.equal(isCheckoutReady(done, false, { ...JOB_CONFIG, requireCheckoutPhoto: true }), false);
     assert.equal(isCheckoutReady([...done, bottle('c', 'p', 1000, null)], true), false);
     assert.equal(isCheckoutReady([], true), false);
+  });
+
+  it('«τελείωσε» μόνο για μπουκάλια με τιμή 0, όχι για όσα δεν έχουν τιμή', () => {
+    const label = (...values: Array<number | null>) =>
+      finishedLabel(summarizeBottles(values.map((value, i) => bottle(String(i), 'p', 1000, value)))[0]);
+    assert.equal(label(0), 'τελείωσε');
+    assert.equal(label(0, 0), 'τελείωσαν');
+    assert.equal(label(0, 0.5), 'το 1 τελείωσε');
+    assert.equal(label(0, 0, 1), 'τα 2 τελείωσαν');
+    assert.equal(label(0.25), null);
+    assert.equal(label(null), null);
   });
 
   it('επιστρέφουν μόνο όσα έχουν κάτι μέσα και έχουν τιμή', () => {

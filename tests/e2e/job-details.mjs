@@ -111,10 +111,23 @@ await worker.waitForTimeout(400);
 // ── Εργασία με τα πάντα: 2 Χλωρίνες, 1 τζαμιών, φωτογραφία, σχόλιο, ανωμαλία ──
 await runJob(worker, 'Γραφεία', { isNew: false, picks: ['Χλωρίνη', 'Χλωρίνη', 'Υγρό τζαμιών'], values: [['Χλωρίνη', 0, 'Άδειο'], ['Χλωρίνη', 1, '½'], ['Υγρό τζαμιών', 0, 'Γεμάτο']], photo: true, note: 'Έλειπε το καπάκι' });
 
-// 1. Τελευταία υποβολή
+// 1. Τελευταία υποβολή: μία κάρτα, κλειστή από προεπιλογή
 const lastCard = worker.locator('[data-last-submission]');
-check('1. «Τελευταία υποβολή»: υπάρχει και είναι πατήσιμη', (await lastCard.getByRole('button', { name: /Λεπτομέρειες εργασίας/ }).count()) === 1);
+const lastToggle = lastCard.locator('button[aria-expanded]');
+const lastIsOpen = async () => (await lastToggle.getAttribute('aria-expanded')) === 'true' && (await lastToggle.locator('svg').evaluate((e) => e.classList.contains('rotate-180')));
+const lastIsClosed = async () => (await lastToggle.getAttribute('aria-expanded')) === 'false' && !(await lastToggle.locator('svg').evaluate((e) => e.classList.contains('rotate-180'))) && (await lastCard.locator('[data-total]').count()) === 0;
+check('1. «Τελευταία υποβολή»: μία κάρτα, κλειστή, χωρίς είδη', (await lastCard.count()) === 1 && await lastIsClosed());
+const lastClosed = await text(lastCard);
+check('Κλειστή: έργο, ώρα, πλήθος, επιστροφές', /Τελευταία υποβολή Γραφεία σήμερα \d{2}:\d{2} · 2 προϊόντα Επιστρέφουν στην αποθήκη: 2 μπουκάλια/.test(lastClosed), lastClosed);
 await audit(worker, '500-last-submission', '[data-last-submission]');
+await lastToggle.click();
+check('Πρώτο πάτημα: ανοίγει, το βελάκι γυρίζει', await lastIsOpen() && (await lastCard.locator('[data-total]').count()) === 2);
+const lastOpen = await text(lastCard);
+check('Ανοιχτή: τα είδη όπως πριν, με «το 1 τελείωσε»', /Χλωρίνη 2 μπουκάλια · το 1 τελείωσε 1,5 L/.test(lastOpen) && /Υγρό τζαμιών 1 μπουκάλι 0 ml/.test(lastOpen), lastOpen);
+await audit(worker, '500b-last-submission-open', '[data-last-submission]');
+await lastToggle.click();
+check('Δεύτερο πάτημα: κλείνει, το βελάκι επιστρέφει', await lastIsClosed());
+await lastToggle.click();
 await lastCard.getByRole('button', { name: /Λεπτομέρειες εργασίας/ }).click();
 await sheet(worker).waitFor();
 const head = await text(sheet(worker));
@@ -177,6 +190,15 @@ await sheet(worker).waitFor();
 const school = await text(sheet(worker));
 check('«Χωρίς φωτογραφία», χωρίς σχόλιο και ανωμαλία', (await sheet(worker).locator('[data-no-photo]').innerText()) === 'Χωρίς φωτογραφία' && !/Σχόλιο/.test(school) && (await sheet(worker).locator('[data-anomaly]').count()) === 0 && (await sheet(worker).getByRole('button', { name: 'Άνοιγμα φωτογραφίας' }).count()) === 0, school);
 await closeSheet(worker);
+
+// Είδος που τελείωσε εντελώς: εξηγεί γιατί επιστρέφουν λιγότερα μπουκάλια από τα προϊόντα
+await runJob(worker, 'Αποθήκη Β', { picks: ['Χλωρίνη', 'Υγρό τζαμιών'], values: [['Χλωρίνη', 0, 'Άδειο'], ['Υγρό τζαμιών', 0, '¼']], photo: false });
+const finishedCard = await text(lastCard);
+check('Νέα υποβολή: η κάρτα ξεκινά κλειστή, 2 προϊόντα, 1 μπουκάλι', await lastIsClosed() && /· 2 προϊόντα Επιστρέφουν στην αποθήκη: 1 μπουκάλι$/.test(finishedCard), finishedCard);
+await lastToggle.click();
+check('«τελείωσε» μόνο στο άδειο', /Χλωρίνη 1 μπουκάλι · τελείωσε/.test(await text(lastCard.locator('[data-total="Χλωρίνη"]'))) && (await lastCard.locator('[data-total="Υγρό τζαμιών"] [data-finished]').count()) === 0);
+await audit(worker, '500c-last-submission-finished', '[data-last-submission]');
+await clearProject(worker);
 
 // 4. Δικαιώματα
 const nik = await phone();

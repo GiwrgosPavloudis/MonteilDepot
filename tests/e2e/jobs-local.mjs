@@ -95,6 +95,7 @@ check('Local: «Φωτογραφία απόδειξης αποθηκεύτηκε
 await page.locator('.fixed.bottom-0 button', { hasText: 'Υποβολή' }).click();
 await page.getByPlaceholder('Αναζήτηση προϊόντος').waitFor();
 check('Local: μετά την υποβολή, βήμα 1', (await page.locator('[data-step-indicator]').innerText()) === 'Βήμα 1 από 2 · Check-in');
+await page.locator('[data-last-submission] button[aria-expanded]').click();
 await page.locator('[data-last-submission]').getByRole('button', { name: /Λεπτομέρειες εργασίας/ }).click();
 await page.locator('[data-job-details]').waitFor();
 check('Local: Λεπτομέρειες από την «Τελευταία υποβολή», με φωτογραφία από το IndexedDB', (await page.locator('[data-job-details] [data-bottle="Χλωρίνη"]').count()) === 1 && await page.locator('[data-job-details] img').waitFor({ timeout: 5000 }).then(() => true, () => false));

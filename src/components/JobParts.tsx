@@ -4,6 +4,7 @@ import clsx from 'clsx';
 
 import {
   consumedAmount,
+  finishedLabel,
   formatAmount,
   formatCost,
   packageLabel,
@@ -69,37 +70,52 @@ export const BottleCard: React.FC<{
   );
 };
 
+type TotalsCosts = { products: JobCost['products']; costTotal: number | null; uncosted: number };
+
+/** Μία γραμμή ανά προϊόν. Με `showFinished` γράφει και όσα μπουκάλια τελείωσαν εντελώς. */
+export const ProductTotals: React.FC<{
+  bottles: JobConsumable[];
+  costs?: TotalsCosts;
+  showFinished?: boolean;
+}> = ({ bottles, costs, showFinished = false }) => (
+  <div className="divide-y divide-line">
+    {summarizeBottles(bottles).map((total) => {
+      const finished = showFinished ? finishedLabel(total) : null;
+      return (
+        <div key={total.productId} data-total={total.productName} className="flex items-center justify-between gap-3 px-3 py-2.5">
+          <div className="min-w-0">
+            <div className="truncate text-[13px] font-medium text-fg">{total.productName}</div>
+            <div className="num mt-0.5 text-[11.5px] text-fg-3">
+              {total.bottles} {total.bottles === 1 ? 'μπουκάλι' : 'μπουκάλια'}
+              {finished && <span data-finished className="text-fg-2"> · {finished}</span>}
+            </div>
+          </div>
+          <span className="shrink-0 text-right">
+            <span className="num block text-[14px] font-semibold text-fg">{formatAmount(total.consumed)}</span>
+            {costs && (
+              <span data-product-cost className="num block text-[11.5px] text-fg-2">
+                {formatCost(costs.products.find((product) => product.productId === total.productId)?.cost)}
+              </span>
+            )}
+          </span>
+        </div>
+      );
+    })}
+  </div>
+);
+
 /**
  * Σύνολα ανά προϊόν. Με `costs` (μόνο Διαχειριστής) δείχνει και το κόστος χωρίς ΦΠΑ. Ο Εργάτης
  * δεν το περνά ποτέ, και τα rules δεν του δίνουν τις τιμές.
  */
 export const JobTotals: React.FC<{
   bottles: JobConsumable[];
-  costs?: { products: JobCost['products']; costTotal: number | null; uncosted: number };
+  costs?: TotalsCosts;
 }> = ({ bottles, costs }) => {
   const returning = returningCount(bottles);
   return (
     <section className="panel overflow-hidden">
-      <div className="divide-y divide-line">
-        {summarizeBottles(bottles).map((total) => (
-          <div key={total.productId} data-total={total.productName} className="flex items-center justify-between gap-3 px-3 py-2.5">
-            <div className="min-w-0">
-              <div className="truncate text-[13px] font-medium text-fg">{total.productName}</div>
-              <div className="num mt-0.5 text-[11.5px] text-fg-3">
-                {total.bottles} {total.bottles === 1 ? 'μπουκάλι' : 'μπουκάλια'}
-              </div>
-            </div>
-            <span className="shrink-0 text-right">
-              <span className="num block text-[14px] font-semibold text-fg">{formatAmount(total.consumed)}</span>
-              {costs && (
-                <span data-product-cost className="num block text-[11.5px] text-fg-2">
-                  {formatCost(costs.products.find((product) => product.productId === total.productId)?.cost)}
-                </span>
-              )}
-            </span>
-          </div>
-        ))}
-      </div>
+      <ProductTotals bottles={bottles} costs={costs} />
       <p className="border-t border-line px-3 py-2.5 text-[12px] text-fg-2">
         Επιστρέφουν στην αποθήκη: <span className="num font-medium text-fg">{returning}</span>{' '}
         {returning === 1 ? 'μπουκάλι' : 'μπουκάλια'}

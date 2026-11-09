@@ -1,18 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Plus, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
+import clsx from 'clsx';
 
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
-import { isCheckoutReady, jobStep, sortBottles } from '../lib/consumption';
+import { isCheckoutReady, jobStep, returningCount, sortBottles, summarizeBottles } from '../lib/consumption';
 import type { JobStepOverride } from '../lib/consumption';
 import { projectKey, readStored, writeStored } from '../lib/jobDrafts';
 import { normalizeSearch } from '../lib/search';
 import { formatReportTime } from '../lib/stockStatus';
-import type { JobLocation } from '../types';
+import type { Job, JobConsumable, JobLocation } from '../types';
 import { JobCheckinStep } from './JobCheckinStep';
 import { JobCheckoutStep } from './JobCheckoutStep';
 import { JobDetailsSheet } from './JobDetailsSheet';
-import { JobTotals } from './JobParts';
+import { ProductTotals } from './JobParts';
 import { JobSummaryStep } from './JobSummaryStep';
 
 const MAX_SUGGESTIONS = 8;
@@ -127,6 +128,65 @@ const ProjectField: React.FC<{
   );
 };
 
+const LAST_SUBMISSION_ITEMS = 'last-submission-items';
+
+/** Η τελευταία υποβολή ως μία κάρτα: κλειστή από προεπιλογή, ανοίγει τα είδη με πάτημα. */
+const LastSubmissionCard: React.FC<{
+  job: Job;
+  bottles: JobConsumable[];
+  onDetails: () => void;
+}> = ({ job, bottles, onDetails }) => {
+  const [open, setOpen] = useState(false);
+  const products = summarizeBottles(bottles).length;
+  const returning = returningCount(bottles);
+  const meta = [
+    job.checkoutAt ? formatReportTime(job.checkoutAt) : '',
+    products > 0 ? `${products} ${products === 1 ? 'προϊόν' : 'προϊόντα'}` : '',
+  ].filter(Boolean).join(' · ');
+
+  return (
+    <section data-last-submission className="panel overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? LAST_SUBMISSION_ITEMS : undefined}
+        onClick={() => setOpen((value) => !value)}
+        className="flex min-h-11 w-full items-start gap-2 px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11.5px] font-medium text-fg-3">Τελευταία υποβολή</span>
+          <span className="mt-0.5 block truncate text-[13px] font-medium text-fg">{job.locationName}</span>
+          {meta && <span className="num mt-0.5 block truncate text-[11.5px] text-fg-3">{meta}</span>}
+          {products > 0 && (
+            <span className="mt-1 block text-[12px] text-fg-2">
+              Επιστρέφουν στην αποθήκη: <span className="num font-medium text-fg">{returning}</span>{' '}
+              {returning === 1 ? 'μπουκάλι' : 'μπουκάλια'}
+            </span>
+          )}
+        </span>
+        <ChevronDown className={clsx('mt-0.5 h-4 w-4 shrink-0 text-fg-3 transition-transform', open && 'rotate-180')} strokeWidth={1.75} />
+      </button>
+
+      {open && (
+        <div id={LAST_SUBMISSION_ITEMS} className="border-t border-line">
+          <ProductTotals bottles={bottles} showFinished />
+          <div className="border-t border-line p-1.5">
+            <button
+              type="button"
+              onClick={onDetails}
+              aria-label={`Λεπτομέρειες εργασίας: ${job.locationName}`}
+              className="btn btn-ghost h-11 w-full"
+            >
+              Λεπτομέρειες
+              <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
+
 /**
  * Καταχώρηση εργασίας σε τρία βήματα, κάτω από το πεδίο «Έργο». Το βήμα προκύπτει από την κατάσταση
  * της εργασίας (`jobStep`): χωρίς εργασία ή ανατεθειμένη → Check-in, σε εξέλιξη → Check-out. Το
@@ -222,22 +282,7 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
           {step === 3 && job && <JobSummaryStep key={job.id} job={job} bottles={bottles} onBack={() => setView(null)} />}
 
           {!job && lastSubmitted && (
-            // Κουμπί πάνω από όλη την κάρτα: το <section> του JobTotals δεν μπαίνει μέσα σε <button>.
-            <div className="relative space-y-2" data-last-submission>
-              <p className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-fg-3">
-                <span className="min-w-0 truncate">
-                  Τελευταία υποβολή{lastSubmitted.checkoutAt ? ` · ${formatReportTime(lastSubmitted.checkoutAt)}` : ''}
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              </p>
-              {lastBottles.length > 0 && <JobTotals bottles={lastBottles} />}
-              <button
-                type="button"
-                onClick={() => setDetailsId(lastSubmitted.id)}
-                aria-label={`Λεπτομέρειες εργασίας: ${lastSubmitted.locationName}`}
-                className="absolute inset-0 min-h-11 w-full rounded-lg"
-              />
-            </div>
+            <LastSubmissionCard key={lastSubmitted.id} job={lastSubmitted} bottles={lastBottles} onDetails={() => setDetailsId(lastSubmitted.id)} />
           )}
 
           {/* Χώρος για το κολλημένο κουμπί του βήματος. */}

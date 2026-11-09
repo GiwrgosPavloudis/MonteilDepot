@@ -185,6 +185,7 @@ await worker.screenshot({ path: path.join(OUT, '801-worker-summary.png') });
 await submit(worker, 'Γραφεία');
 await worker.waitForTimeout(500);
 await moneyLeak(worker, 'μετά την υποβολή');
+await worker.locator('[data-last-submission] button[aria-expanded]').click();
 await worker.locator('[data-last-submission]').getByRole('button', { name: /Λεπτομέρειες/ }).click();
 await worker.locator('[data-job-details]').waitFor();
 await moneyLeak(worker, 'Λεπτομέρειες');
@@ -225,6 +226,7 @@ check('6. Σύνοψη: κόστος χωρίς ΦΠΑ', /Κόστος υλικ�
 await admin.screenshot({ path: path.join(OUT, '803-admin-summary.png') });
 await submit(admin, 'Διοίκηση');
 await admin.waitForTimeout(600);
+await admin.locator('[data-last-submission] button[aria-expanded]').click();
 await admin.locator('[data-last-submission]').getByRole('button', { name: /Λεπτομέρειες/ }).click();
 await admin.locator('[data-job-details]').waitFor();
 await admin.waitForTimeout(400);

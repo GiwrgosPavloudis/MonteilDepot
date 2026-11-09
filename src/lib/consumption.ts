@@ -54,6 +54,8 @@ export interface ProductSummary {
   bottles: number;
   /** Μπουκάλια που επιστρέφουν στην αποθήκη (έμεινε κάτι μέσα). */
   returning: number;
+  /** Μπουκάλια που τελείωσαν εντελώς (μόνο όσα έχουν τιμή). */
+  finished: number;
 }
 
 /** Σύνολο ανά προϊόν· όσα μπουκάλια δεν έχουν ακόμη τιμή δεν μετρούν στην κατανάλωση. */
@@ -66,15 +68,24 @@ export const summarizeBottles = (bottles: BottleLike[]): ProductSummary[] => {
       consumed: 0,
       bottles: 0,
       returning: 0,
+      finished: 0,
     };
     entry.bottles += 1;
     if (bottle.remainingFraction !== null) {
       entry.consumed += consumedAmount(bottle.packageSizeSnapshot, bottle.remainingFraction);
       if (bottle.remainingFraction > 0) entry.returning += 1;
+      else entry.finished += 1;
     }
     byProduct.set(bottle.productId, entry);
   });
   return Array.from(byProduct.values()).sort((a, b) => a.productName.localeCompare(b.productName, 'el'));
+};
+
+/** «τελείωσε», «τελείωσαν» ή «το 1 τελείωσε»: εξηγεί γιατί επιστρέφουν λιγότερα μπουκάλια. */
+export const finishedLabel = ({ bottles, finished }: Pick<ProductSummary, 'bottles' | 'finished'>): string | null => {
+  if (finished === 0) return null;
+  if (finished === bottles) return bottles === 1 ? 'τελείωσε' : 'τελείωσαν';
+  return finished === 1 ? 'το 1 τελείωσε' : `τα ${finished} τελείωσαν`;
 };
 
 /** «Μπουκάλι 2/3» όταν υπάρχουν πολλά από το ίδιο προϊόν, αλλιώς τίποτα. */
