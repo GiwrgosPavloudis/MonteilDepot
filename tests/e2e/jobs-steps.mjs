@@ -5,7 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { FS } from './paths.mjs';
+import { FS, ORG_CODE, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -27,7 +27,7 @@ process.on('unhandledRejection', die);
 const call = async (name, data) => (await fetch(`${FN}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) })).json();
 const signIn = async (t) => (await (await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t, returnSecureToken: true }) })).json()).idToken;
 const user = async (label, code) => {
-  let r = await call('loginWithCode', { label, code });
+  let r = await call('loginWithCode', { orgCode: ORG_CODE, label, code });
   if (r.error) r = await provision(label, code);
   const token = await signIn(r.result.token);
   return { token, uid: JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).user_id, label };
@@ -63,6 +63,7 @@ const phone = async () => {
 const login = async (page, name, code) => {
   await page.goto(APP);
   await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
+  await fillOrg(page);
   await page.locator('#login-name').fill(name);
   for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });

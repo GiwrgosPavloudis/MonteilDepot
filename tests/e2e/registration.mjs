@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { FS, ROOT } from './paths.mjs';
+import { ensureOrg } from './provision.mjs';
+import { FS, ORG_CODE, ROOT, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -24,10 +25,13 @@ const die = async (e) => { results.push(`✗ ΔΙΑΚΟΠΗ: ${String(e?.message
 process.on('uncaughtException', die);
 process.on('unhandledRejection', die);
 
-const clear = () => fetch(ROOT, { method: 'DELETE' });
+const clear = async () => {
+  await fetch(ROOT, { method: 'DELETE' });
+  await ensureOrg();
+};
 const call = async (name, data, token) => (await fetch(`${FN}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ data }) })).json();
 const signIn = async (t) => (await (await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t, returnSecureToken: true }) })).json()).idToken;
-const tokenOf = async (label, code) => signIn((await call('loginWithCode', { label, code })).result.token);
+const tokenOf = async (label, code) => signIn((await call('loginWithCode', { orgCode: ORG_CODE, label, code })).result.token);
 const list = async (name) => (await (await fetch(`${FS}/${name}?pageSize=100`, { headers: OWNER })).json()).documents || [];
 const getDoc = async (p) => (await (await fetch(`${FS}/${p}`, { headers: OWNER })).json()).fields;
 const codes = async () => (await list('accessCodes')).map((d) => ({ label: d.fields.label.stringValue, role: d.fields.role.stringValue }));
@@ -44,12 +48,14 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; while (D
 const regBtn = (page) => page.getByRole('button', { name: 'Δεν έχω κωδικό — Δημιουργία' });
 const hint = (page) => page.getByText(HINT, { exact: true });
 const register = async (page, name, code) => {
+  await page.locator('#register-org').fill(ORG_CODE);
   await page.getByPlaceholder('π.χ. Νίκος').fill(name);
   await page.getByPlaceholder('••••').nth(0).fill(code);
   await page.getByPlaceholder('••••').nth(1).fill(code);
   await page.getByRole('button', { name: 'Δημιουργία και είσοδος' }).click();
 };
 const pinLogin = async (page, name, code) => {
+  await fillOrg(page);
   await page.locator('#login-name').fill(name);
   for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
 };
@@ -128,7 +134,7 @@ check('Με το όνομα του Διαχειριστή: ίδιο μήνυμα
 const many = await Promise.all(Array.from({ length: 12 }, (_, i) => call('registerCode', { label: `Μαζική ${i}`, code: '1234' })));
 check('12 συνεχόμενες: όλες με το ίδιο μήνυμα', many.every((r) => r.error?.message === CLOSED));
 check('Κανένας νέος χρήστης', (await codes()).length === 1);
-check('Ο Διαχειριστής συνδέεται κανονικά με τον κωδικό του', Boolean((await call('loginWithCode', { label: 'Πρώτος Admin', code: '9999' })).result?.token));
+check('Ο Διαχειριστής συνδέεται κανονικά με τον κωδικό του', Boolean((await call('loginWithCode', { orgCode: ORG_CODE, label: 'Πρώτος Admin', code: '9999' })).result?.token));
 
 // Χαμένο meta/setup: οι χρήστες αρκούν για να μείνει κλειστή η εγγραφή.
 await fetch(`${FS}/meta/setup`, { method: 'DELETE', headers: OWNER });
@@ -147,7 +153,7 @@ await first.waitForTimeout(250);
 await first.screenshot({ path: path.join(OUT, '703-codes.png') });
 
 await pinLogin(fresh, 'Μαρία', '0000');
-check('Λάθος κωδικός: το μήνυμα χωρίς κωδικό HTTP', await fresh.getByText('Λάθος όνομα ή κωδικός. Δοκιμάστε ξανά.', { exact: true }).waitFor({ timeout: 8000 }).then(() => true, () => false));
+check('Λάθος κωδικός: το μήνυμα χωρίς κωδικό HTTP', await fresh.getByText('Λάθος στοιχεία. Δοκιμάστε ξανά.', { exact: true }).waitFor({ timeout: 8000 }).then(() => true, () => false));
 await pinLogin(fresh, 'Μαρία', '1111');
 check('Ο Εργάτης συνδέεται κανονικά', await nav(fresh).waitFor({ timeout: 15000 }).then(() => true, () => false));
 await fresh.waitForTimeout(800);
@@ -170,7 +176,7 @@ check('…αλλά δεν γράφεται', [401, 403].includes((await fetch(`$
 
 // ── 5. Δύο ταυτόχρονες πρώτες εγγραφές ──
 await clear();
-const race = await Promise.all([call('registerCode', { label: 'Α', code: '1111' }), call('registerCode', { label: 'Β', code: '2222' })]);
+const race = await Promise.all([call('registerCode', { orgCode: ORG_CODE, label: 'Α', code: '1111' }), call('registerCode', { orgCode: ORG_CODE, label: 'Β', code: '2222' })]);
 const winners = race.filter((r) => r.result?.token);
 const raceCodes = await codes();
 check('5. Δύο ταυτόχρονες πρώτες εγγραφές: περνά μία', winners.length === 1 && race.find((r) => r.error)?.error?.message === CLOSED && raceCodes.length === 1 && raceCodes[0].role === 'admin', JSON.stringify({ race: race.map((r) => r.error?.message ?? 'ok'), raceCodes }));

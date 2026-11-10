@@ -161,6 +161,10 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 το `jobs`, που το διαβάζει και ο Εργάτης. Υγρό: ποσότητα × τιμή / επίσημο μέγεθος. Τεμάχιο (`measure: 'piece'`, `consumed` = πόσα
 τελείωσαν): ολόκληρη η τιμή για όσα τελείωσαν, 0 αν κανένα, `null` αν τελείωσε και δεν έχει τιμή.
 
+### `organizations/{id}` και `orgCodes/{κωδικός}` — μόνο server
+`organizations`: `name`, `code`, `active`. `orgCodes`: `orgId`, με id τον κωδικό χωρίς τόνους, σε πεζά. Το `orgId` μπαίνει στο custom
+token και στον λογαριασμό Auth, και κάθε `accessCodes/{id}` έχει `orgId`.
+
 ### `userPrefs/{uid}`
 `favorites: string[]` (ids ειδών, έως 500).
 
@@ -173,14 +177,14 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 `uid`, `recipient`, `title`, `at`.
 
 ### `loginAttempts/{key}` και `meta/setup` — μόνο server
-- `loginAttempts`: `failures`, `windowStart`, `lockedUntil`. Κλειδιά `ip_<hash>`, `global`, `register_<hash>`.
+- `loginAttempts`: `failures`, `windowStart`, `lockedUntil`. Κλειδιά `ip_<hash>`, `org_<hash του κωδικού οργανισμού>`, `register_<hash>`.
 - `meta/setup`: `done`, `at`. Δημόσια ανάγνωση: ο client το διαβάζει πριν τη σύνδεση (`canRegister`), μόνο για εμφάνιση.
 
 ### Firebase Storage
 `jobPhotos/{uid}/{jobId}/checkout.jpg`. Το download URL αποθηκεύεται στο `jobs.checkoutPhotoUrl`.
 
 ### Στη συσκευή
-- **Κοινά:** `stocktracer_last_name`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
+- **Κοινά:** `stocktracer_last_name`, `stocktracer_last_org`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
   `stocktracer_job_draft_v2_<jobId>` (σχόλιο), `stocktracer_job_project_v1_<uid>` (ανοιχτό έργο),
   `stocktracer_job_checkin_v2_<uid>_<projectId>` (πρόχειρο check-in, μέχρι την «Έναρξη εργασίας»),
   `stocktracer_job_sizes_v1` (τελευταίο μέγεθος ανά είδος χωρίς συσκευασία).
@@ -188,7 +192,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 
 ## 5. Χρήστες και ρόλοι
 
-**Σύνδεση:** όνομα + 4ψήφιος κωδικός στο `LoginScreen` → `AuthContext.loginWithCode` → callable
+**Σύνδεση:** κωδικός οργανισμού + όνομα + 4ψήφιος κωδικός στο `LoginScreen` → `AuthContext.loginWithCode` → callable
 `loginWithCode` (έλεγχος scrypt στον server) → custom token → `signInWithCustomToken`. Η συνεδρία δεν
 λήγει: τελειώνει με αποσύνδεση ή διαγραφή του χρήστη.
 
@@ -200,7 +204,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 **Κωδικοί:** αποθηκεύονται μόνο ως hash και δεν ανακτώνται. Για ξεχασμένο κωδικό, ο Διαχειριστής
 ορίζει νέο (`resetAccessCode`). Rate limit στο `index.ts`:
 - σύνδεση ανά IP: 5 λάθη σε 15 λεπτά → κλείδωμα 5 λεπτών
-- σύνδεση συνολικά: 60 λάθη την ώρα → κλείδωμα 15 λεπτών
+- σύνδεση ανά οργανισμό: 60 λάθη την ώρα → κλείδωμα 15 λεπτών
 - εγγραφές ανά IP: 10 την ώρα
 
 **Ρόλοι:**
@@ -406,7 +410,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 | Διπλό κλικ στο `Εκκίνηση StockTracer.cmd` | `scripts/start-local.mjs`: emulators, εφαρμογή, browser. Δεδομένα και logs στο `%LOCALAPPDATA%\StockTracer` |
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | `oxlint` |
-| `npm test` | `node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts` |
+| `npm test` | `node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts tests/org.test.ts` |
 | `npm run test:e2e` | Σενάρια browser, μόνο στο δεύτερο σετ emulators. Περιμένει έως 2 λεπτά να ετοιμαστούν emulators, functions και εφαρμογές (`npm install --prefix tests/e2e` την πρώτη φορά, οδηγίες στο README) |
 | `npm run preview` | Προεπισκόπηση του build |
 | `npm run build --prefix functions` | Build των functions |

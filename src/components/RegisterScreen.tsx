@@ -9,6 +9,7 @@ import { CODE_LENGTH, useAuth } from '../context/AuthContext';
  */
 export const RegisterScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => {
   const { registerCode } = useAuth();
+  const [orgCode, setOrgCode] = useState('');
   const [label, setLabel] = useState('');
   const [code, setCode] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -29,7 +30,7 @@ export const RegisterScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) =
     }
 
     setIsSaving(true);
-    const result = await registerCode(label, code);
+    const result = await registerCode(orgCode, label, code);
     setIsSaving(false);
 
     if (!result.success) {
@@ -63,11 +64,26 @@ export const RegisterScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) =
           )}
 
           <div>
+            <label className="label" htmlFor="register-org">Κωδικός οργανισμού</label>
+            <input
+              id="register-org"
+              type="text"
+              required
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="π.χ. katharotita-7k2m"
+              value={orgCode}
+              onChange={(e) => setOrgCode(e.target.value)}
+              className="input"
+            />
+          </div>
+
+          <div>
             <label className="label">Όνομα</label>
             <input
               type="text"
               required
-              autoFocus
               autoCapitalize="words"
               placeholder="π.χ. Νίκος"
               value={label}

@@ -5,18 +5,21 @@ import { CODE_LENGTH, useAuth } from '../context/AuthContext';
 
 // Η συσκευή θυμάται ποιος συνδέθηκε τελευταίος, ώστε να μένει μόνο ο κωδικός.
 const LAST_NAME_KEY = 'stocktracer_last_name';
+const LAST_ORG_KEY = 'stocktracer_last_org';
 
-const readLastName = () => {
+const readStored = (key: string) => {
   try {
-    return localStorage.getItem(LAST_NAME_KEY) || '';
+    return localStorage.getItem(key) || '';
   } catch {
     return '';
   }
 };
 
 export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }) => {
-  const { loginWithCode, canRegister } = useAuth();
-  const [name, setName] = useState<string>(readLastName);
+  const { loginWithCode, canRegister, sessionNotice } = useAuth();
+  const [savedOrg, setSavedOrg] = useState<string>(() => readStored(LAST_ORG_KEY));
+  const [orgCode, setOrgCode] = useState<string>(savedOrg);
+  const [name, setName] = useState<string>(() => readStored(LAST_NAME_KEY));
   const [pin, setPin] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [isChecking, setIsChecking] = useState<boolean>(false);
@@ -29,6 +32,11 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
     setError('');
 
     if (newPin.length === CODE_LENGTH) {
+      if (!orgCode.trim()) {
+        setError('Εισάγετε πρώτα τον κωδικό οργανισμού.');
+        setPin('');
+        return;
+      }
       if (!name.trim()) {
         setError('Εισάγετε πρώτα το όνομά σας.');
         setPin('');
@@ -36,16 +44,17 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
       }
 
       setIsChecking(true);
-      const res = await loginWithCode(name, newPin);
+      const res = await loginWithCode(orgCode, name, newPin);
       setIsChecking(false);
       if (res.success) {
         try {
           localStorage.setItem(LAST_NAME_KEY, name.trim());
+          localStorage.setItem(LAST_ORG_KEY, orgCode.trim());
         } catch {
           // storage unavailable — απλώς δεν θυμόμαστε το όνομα
         }
       } else {
-        setError(res.message || 'Λάθος όνομα ή κωδικός.');
+        setError(res.message || 'Λάθος στοιχεία.');
         setPin('');
       }
     }
@@ -73,7 +82,53 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
           <p className="mt-1 text-[11.5px] text-fg-3">Πρόσβαση αποθήκης</p>
         </div>
 
+        {sessionNotice && (
+          <p role="status" data-session-notice className="panel mb-3 px-3 py-2.5 text-center text-[12.5px] font-medium text-fg">
+            {sessionNotice}
+          </p>
+        )}
+
         <div className="panel p-5">
+          {savedOrg ? (
+            <div data-org-remembered className="mb-3 flex items-center justify-between gap-2">
+              <span className="min-w-0 text-[12px] text-fg-2">
+                Οργανισμός: <span className="break-all font-medium text-fg">{savedOrg}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSavedOrg('');
+                  setOrgCode('');
+                  setError('');
+                }}
+                className="btn btn-ghost h-11 shrink-0 px-2 text-[12px]"
+              >
+                Άλλαξε οργανισμό
+              </button>
+            </div>
+          ) : (
+            <div className="mb-3">
+              <label className="label" htmlFor="login-org">
+                Κωδικός οργανισμού
+              </label>
+              <input
+                id="login-org"
+                type="text"
+                autoComplete="organization"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="π.χ. katharotita-7k2m"
+                value={orgCode}
+                onChange={(e) => {
+                  setOrgCode(e.target.value);
+                  setError('');
+                }}
+                className="input h-11"
+              />
+            </div>
+          )}
+
           <label className="label" htmlFor="login-name">
             Όνομα
           </label>

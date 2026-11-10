@@ -9,8 +9,8 @@ import { setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
-import { dataCollectionPath, dataDocPath } from './paths.js';
-import type { DataCollection } from './paths.js';
+import { dataCollectionPath, dataDocPath, globalDocPath } from './paths.js';
+import type { DataCollection, GlobalCollection } from './paths.js';
 
 initializeApp();
 // Πρέπει να ταιριάζει με το FUNCTIONS_REGION στο src/lib/firebase.ts.
@@ -21,6 +21,8 @@ export const db = getFirestore();
 export const dataCollection = (name: DataCollection) => db.collection(dataCollectionPath(name));
 
 export const dataDoc = (name: DataCollection, id: string) => db.doc(dataDocPath(name, id));
+
+export const globalDoc = (name: GlobalCollection, id: string) => db.doc(globalDocPath(name, id));
 
 export type Role = 'admin' | 'worker';
 
@@ -34,6 +36,11 @@ export const requireMember = async (request: CallableRequest) => {
   const snap = await dataDoc('accessCodes', uid).get();
   if (!snap.exists) {
     throw new HttpsError('permission-denied', 'Ο κωδικός σας δεν είναι πλέον ενεργός.');
+  }
+  // Ο οργανισμός έρχεται μόνο από το token, ποτέ από το αίτημα. Παλιά συνεδρία: χωρίς claim.
+  const orgId = request.auth?.token.orgId;
+  if (typeof orgId !== 'string' || snap.get('orgId') !== orgId) {
+    throw new HttpsError('permission-denied', 'Συνδέσου ξανά.');
   }
   return snap;
 };

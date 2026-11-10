@@ -78,6 +78,7 @@ describe('κεντρικές διαδρομές Firestore', () => {
   it('στη συσκευή μένουν μόνο προτιμήσεις και πρόχειρα', () => {
     const allowed = [
       'stocktracer_last_name',
+      'stocktracer_last_org',
       'stocktracer_pwa_banner_seen',
       'stocktracer_push_token_v1',
       'stocktracer_job_draft_v2_',

@@ -20,6 +20,7 @@ const READY_TIMEOUT_MS = 120_000;
 // clear: άδεια βάση πριν το σενάριο. seed: δοκιμαστικά είδη. users: Διαχειριστής, Μαρία, Νίκος.
 const SUITES = [
   { name: 'registration' },
+  { name: 'org-login' },
   { name: 'job-costs' },
   { name: 'measure-modes' },
   { name: 'jobs-steps', clear: true },

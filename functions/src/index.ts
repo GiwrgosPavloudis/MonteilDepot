@@ -18,6 +18,8 @@
  * χρήστη (`migrateLegacyCodes`). Ξεχασμένος κωδικός → «Νέος κωδικός» από τον Διαχειριστή.
  *   loginAttempts/{key}   { failures, windowStart, lockedUntil }
  *   meta/setup            { done, at }                — έχει δημιουργηθεί ο πρώτος κωδικός
+ *   organizations/{id}    { name, code, active }      — ο οργανισμός
+ *   orgCodes/{κωδικός}    { orgId }                   — κωδικός οργανισμού → οργανισμός
  *   notificationLog/{id}  κάθε αποστολή ειδοποίησης (βλ. notifications.ts)
  */
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -28,7 +30,8 @@ import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
-import { dataCollection, dataDoc, db, parseRole, requireAdmin } from './shared.js';
+import { isValidOrgCode, normalizeOrgCode } from './org-logic.js';
+import { dataCollection, dataDoc, db, globalDoc, parseRole, requireAdmin } from './shared.js';
 import type { Role } from './shared.js';
 
 // Ειδοποιήσεις Διαχειριστών (άμεσο «Τελείωσε», ημερήσια σύνοψη, δοκιμές).
@@ -49,8 +52,9 @@ const MAX_LABEL_LENGTH = 40;
 
 // Ανά IP: 5 λάθη μέσα σε 15 λεπτά κλειδώνουν για 5 λεπτά.
 const IP_LIMIT = { maxFailures: 5, windowMs: 15 * 60_000, lockMs: 5 * 60_000 };
-// Συνολικά: δίχτυ ασφαλείας αν κάποιος αλλάζει IP για να μαντέψει κωδικούς.
-const GLOBAL_LIMIT = { maxFailures: 60, windowMs: 60 * 60_000, lockMs: 15 * 60_000 };
+// Ανά οργανισμό: δίχτυ ασφαλείας αν κάποιος αλλάζει IP για να μαντέψει κωδικούς. Ένας οργανισμός
+// δεν κλειδώνει τους άλλους.
+const ORG_LIMIT = { maxFailures: 60, windowMs: 60 * 60_000, lockMs: 15 * 60_000 };
 // Εγγραφές ανά IP: 10 την ώρα.
 const REGISTER_LIMIT = { maxFailures: 10, windowMs: 60 * 60_000, lockMs: 60 * 60_000 };
 
@@ -60,6 +64,11 @@ const accessCodes = dataCollection('accessCodes');
 const nameIndex = dataCollection('nameIndex');
 const loginAttempts = db.collection('loginAttempts');
 const setupDoc = db.doc('meta/setup');
+
+// Id που δεν υπάρχει ποτέ: κάθε βήμα της σύνδεσης γίνεται πάντα, ώστε ο χρόνος απόκρισης να μη
+// δείχνει αν ο οργανισμός ή το όνομα υπάρχουν.
+const NO_DOC = '!none';
+const WRONG_CREDENTIALS = 'Λάθος στοιχεία. Δοκιμάστε ξανά.';
 
 const cleanCode = (value: unknown) => (typeof value === 'string' ? value.replace(/\D/g, '') : '');
 
@@ -98,6 +107,7 @@ const validateNewCode = (label: string, code: string) => {
 // κωδικούς (Διαχειριστής, κονσόλα, backups). Τις επιθέσεις απ' έξω τις κόβει το rate limit.
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 const HASH_BYTES = 32;
+const DUMMY_SALT = Buffer.alloc(16);
 
 const hashCode = async (code: string) => {
   const salt = randomBytes(16);
@@ -105,12 +115,16 @@ const hashCode = async (code: string) => {
   return { salt: salt.toString('hex'), hash: hash.toString('hex') };
 };
 
-/** Σύγκριση σταθερού χρόνου. Δέχεται και παλιό έγγραφο με `code` (πριν το hash). */
+/**
+ * Σύγκριση σταθερού χρόνου. Το scrypt τρέχει πάντα, και για όνομα που δεν υπάρχει, αλλιώς ο χρόνος θα
+ * το πρόδιδε. Δέχεται και παλιό έγγραφο με `code` (πριν το hash).
+ */
 const verifyCode = async (index: DocumentSnapshot, code: string) => {
   const salt = index.get('salt');
   const hash = index.get('hash');
-  if (typeof salt === 'string' && typeof hash === 'string') {
-    const actual = await scryptAsync(code, Buffer.from(salt, 'hex'), HASH_BYTES);
+  const hashed = typeof salt === 'string' && typeof hash === 'string';
+  const actual = await scryptAsync(code, hashed ? Buffer.from(salt, 'hex') : DUMMY_SALT, HASH_BYTES);
+  if (hashed) {
     const expected = Buffer.from(hash, 'hex');
     return expected.length === actual.length && timingSafeEqual(expected, actual);
   }
@@ -154,7 +168,8 @@ const writeNewCode = async (
   tx: Transaction,
   label: string,
   secret: { salt: string; hash: string },
-  role: Role
+  role: Role,
+  orgId: string
 ) => {
   const nameRef = nameDoc(label);
   const existing = await tx.get(nameRef);
@@ -163,14 +178,37 @@ const writeNewCode = async (
   }
   const codeRef = accessCodes.doc();
   const createdAt = Date.now();
-  tx.set(codeRef, { label, role, createdAt });
+  tx.set(codeRef, { label, role, createdAt, orgId });
   tx.set(nameRef, { codeId: codeRef.id, ...secret });
   return { id: codeRef.id, label, role, createdAt };
 };
 
+/**
+ * Το orgId γράφεται και στον λογαριασμό Auth, ώστε να μένει σε κάθε ανανέωση του token. Ο χρήστης
+ * Auth μπορεί να μην υπάρχει ακόμη: δημιουργείται με την πρώτη σύνδεση.
+ */
+const ensureOrgClaim = async (uid: string, orgId: string) => {
+  const auth = getAuth();
+  const user = await auth.getUser(uid).catch((err: { code?: string }) => {
+    if (err.code === 'auth/user-not-found') return auth.createUser({ uid });
+    throw err;
+  });
+  if (user.customClaims?.orgId !== orgId) await auth.setCustomUserClaims(uid, { ...user.customClaims, orgId });
+};
+
 // Ο ρόλος στο token είναι μόνο για το UI· τα δικαιώματα ελέγχονται από το έγγραφο.
-const createSession = (codeId: string, label: string, role: Role) =>
-  getAuth().createCustomToken(codeId, { label, role });
+const createSession = async (codeId: string, label: string, role: Role, orgId: string) => {
+  await ensureOrgClaim(codeId, orgId);
+  return getAuth().createCustomToken(codeId, { label, role, orgId });
+};
+
+/** Το orgId ενός ενεργού οργανισμού, αλλιώς null. Και οι δύο αναγνώσεις γίνονται πάντα. */
+const resolveOrg = async (orgCode: string): Promise<string | null> => {
+  const codeSnap = await globalDoc('orgCodes', isValidOrgCode(orgCode) ? orgCode : NO_DOC).get();
+  const orgId = codeSnap.exists ? String(codeSnap.get('orgId')) : null;
+  const org = await globalDoc('organizations', orgId ?? NO_DOC).get();
+  return orgId !== null && org.exists && org.get('active') !== false ? orgId : null;
+};
 
 // Η IP αποθηκεύεται μόνο ως hash.
 const ipKey = (request: CallableRequest) => {
@@ -211,27 +249,29 @@ const recordAttempt = (ref: DocumentReference, limit: Limit) =>
   });
 
 export const loginWithCode = onCall(async (request) => {
+  const orgCode = normalizeOrgCode(request.data?.orgCode);
   const label = cleanLabel(request.data?.label);
   const code = cleanCode(request.data?.code);
   const ipRef = loginAttempts.doc(`ip_${ipKey(request)}`);
-  const globalRef = loginAttempts.doc('global');
+  // Ο μετρητής ανά οργανισμό κρατιέται με το hash του κωδικού που γράφτηκε, ώστε άγνωστος και
+  // υπαρκτός οργανισμός να περνούν από τον ίδιο δρόμο.
+  const orgRef = loginAttempts.doc(`org_${createHash('sha256').update(orgCode).digest('hex').slice(0, 32)}`);
 
-  await assertNotLocked([ipRef, globalRef]);
+  await assertNotLocked([ipRef, orgRef]);
 
-  const indexSnap = label && code.length === CODE_LENGTH ? await nameDoc(label).get() : null;
-  const codeMatches = indexSnap?.exists ? await verifyCode(indexSnap, code) : false;
-  const codeSnap = codeMatches ? await accessCodes.doc(String(indexSnap?.get('codeId'))).get() : null;
+  // Όλα τα βήματα γίνονται πάντα, για ίδια απάντηση και ίδιο χρόνο σε κάθε αποτυχία.
+  const orgId = await resolveOrg(orgCode);
+  const indexSnap = await nameDoc(label).get();
+  const codeMatches = (await verifyCode(indexSnap, code)) && code.length === CODE_LENGTH;
+  const codeSnap = await accessCodes.doc(String(indexSnap.get('codeId') ?? NO_DOC)).get();
 
-  if (!codeSnap?.exists) {
-    const [ipLock, globalLock] = await Promise.all([
+  if (orgId === null || !codeMatches || !codeSnap.exists || codeSnap.get('orgId') !== orgId) {
+    const [ipLock, orgLock] = await Promise.all([
       recordAttempt(ipRef, IP_LIMIT),
-      recordAttempt(globalRef, GLOBAL_LIMIT),
+      recordAttempt(orgRef, ORG_LIMIT),
     ]);
-    const lockedUntil = Math.max(ipLock, globalLock);
-    throw new HttpsError(
-      'permission-denied',
-      lockedUntil ? lockMessage(lockedUntil) : 'Λάθος όνομα ή κωδικός. Δοκιμάστε ξανά.'
-    );
+    const lockedUntil = Math.max(ipLock, orgLock);
+    throw new HttpsError('permission-denied', lockedUntil ? lockMessage(lockedUntil) : WRONG_CREDENTIALS);
   }
 
   await ipRef.delete();
@@ -241,7 +281,8 @@ export const loginWithCode = onCall(async (request) => {
     token: await createSession(
       codeSnap.id,
       String(codeSnap.get('label') ?? label),
-      parseRole(codeSnap.get('role'))
+      parseRole(codeSnap.get('role')),
+      orgId
     ),
   };
 });
@@ -260,6 +301,15 @@ export const registerCode = onCall(async (request) => {
   const registerRef = loginAttempts.doc(`register_${ipKey(request)}`);
   await assertNotLocked([registerRef]);
 
+  // Με υπάρχοντες χρήστες η εγγραφή είναι κλειστή, ό,τι οργανισμό κι αν γράψει κανείς (το ξαναελέγχει το transaction).
+  if (!OPEN_REGISTRATION && !(await accessCodes.limit(1).get()).empty) {
+    throw new HttpsError('failed-precondition', REGISTRATION_CLOSED);
+  }
+  const orgId = await resolveOrg(normalizeOrgCode(request.data?.orgCode));
+  if (orgId === null) {
+    throw new HttpsError('permission-denied', WRONG_CREDENTIALS);
+  }
+
   const secret = await hashCode(code);
   const entry = await db.runTransaction(async (tx) => {
     // Η οριστική απόφαση, μέσα στο transaction: από δύο ταυτόχρονες πρώτες εγγραφές περνά μία.
@@ -272,17 +322,17 @@ export const registerCode = onCall(async (request) => {
     // Ο πρώτος κωδικός της εγκατάστασης είναι ο Διαχειριστής· η ελεύθερη εγγραφή
     // δεν δίνει ποτέ δικαιώματα διαχειριστή.
     const role: Role = installed ? 'worker' : 'admin';
-    const created = await writeNewCode(tx, label, secret, role);
+    const created = await writeNewCode(tx, label, secret, role, orgId);
     if (!setup.exists) tx.set(setupDoc, { done: true, at: created.createdAt });
     return created;
   });
 
   await recordAttempt(registerRef, REGISTER_LIMIT);
-  return { token: await createSession(entry.id, entry.label, entry.role) };
+  return { token: await createSession(entry.id, entry.label, entry.role, orgId) };
 });
 
 export const createAccessCode = onCall(async (request) => {
-  await requireAdmin(request);
+  const admin = await requireAdmin(request);
 
   const label = cleanLabel(request.data?.label);
   const code = cleanCode(request.data?.code);
@@ -290,7 +340,7 @@ export const createAccessCode = onCall(async (request) => {
   validateNewCode(label, code);
 
   const secret = await hashCode(code);
-  return db.runTransaction((tx) => writeNewCode(tx, label, secret, role));
+  return db.runTransaction((tx) => writeNewCode(tx, label, secret, role, String(admin.get('orgId'))));
 });
 
 /**

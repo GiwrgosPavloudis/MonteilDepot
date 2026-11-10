@@ -5,7 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { FS, ROOT } from './paths.mjs';
+import { FS, ROOT, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -50,6 +50,7 @@ const open = async (viewport = { width: 360, height: 740 }, mobile = true) => {
 const login = async (page, name, code) => {
   await page.goto(APP);
   await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
+  await fillOrg(page);
   await page.locator('#login-name').fill(name);
   for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });

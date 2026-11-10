@@ -5,7 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { FS } from './paths.mjs';
+import { FS, ORG_CODE, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -24,7 +24,7 @@ process.on('unhandledRejection', async (e) => { results.push(`✗ ΔΙΑΚΟΠΗ
 
 const call = async (name, data) => (await fetch(`${FN}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) })).json();
 for (const [label, code] of [['Διαχειριστής', '9999'], ['Μαρία', '1111']]) {
-  if ((await call('loginWithCode', { label, code })).error) await provision(label, code);
+  if ((await call('loginWithCode', { orgCode: ORG_CODE, label, code })).error) await provision(label, code);
 }
 const listItems = async () => (await (await fetch(`${FS}/items?pageSize=300`, { headers: OWNER })).json()).documents || [];
 const setLocation = (id, location) => fetch(`${FS}/items/${id}?updateMask.fieldPaths=location`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { location: { stringValue: location } } }) });
@@ -42,6 +42,7 @@ const phone = async () => {
 const login = async (page, name, code) => {
   await page.goto(APP);
   await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
+  await fillOrg(page);
   await page.locator('#login-name').fill(name);
   for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });

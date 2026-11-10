@@ -18,11 +18,13 @@ interface AuthContextType {
   /** Όλοι οι κωδικοί — μόνο για Διαχειριστή. Για Εργάτη είναι κενή λίστα. */
   codes: AccessCode[];
   loading: boolean;
-  loginWithCode: (label: string, code: string) => Promise<Result>;
+  loginWithCode: (orgCode: string, label: string, code: string) => Promise<Result>;
+  /** Γιατί γύρισε ο χρήστης στη σύνδεση (π.χ. παλιά συνεδρία). */
+  sessionNotice: string;
   logout: () => void;
   addCode: (label: string, code: string, role: Role) => Promise<Result & { entry?: AccessCode }>;
   /** Εγγραφή από την οθόνη σύνδεσης: δημιουργεί τον πρώτο κωδικό και συνδέει αμέσως. */
-  registerCode: (label: string, code: string) => Promise<Result>;
+  registerCode: (orgCode: string, label: string, code: string) => Promise<Result>;
   /** Δεν έχει γίνει η αρχική εγκατάσταση. Μόνο για εμφάνιση: αποφασίζει ο server. */
   canRegister: boolean;
   removeCode: (id: string) => Promise<Result>;
@@ -36,6 +38,7 @@ interface AuthContextType {
 }
 
 export const CODE_LENGTH = 4;
+const SESSION_EXPIRED = 'Η συνεδρία σου δεν ισχύει πια. Συνδέσου ξανά.';
 
 // Οι κωδικοί ελέγχονται στον server (functions/src/index.ts) και η συνεδρία είναι Firebase Auth, που
 // μένει στο IndexedDB της συσκευής χωρίς λήξη, μέχρι την αποσύνδεση ή τη διαγραφή του κωδικού.
@@ -43,8 +46,8 @@ export const CODE_LENGTH = 4;
 const callable = <Request, Response>(name: string) => (data: Request) => httpsCallable<Request, Response>(functions, name)(data);
 
 const callables = {
-  login: callable<{ label: string; code: string }, { token: string }>('loginWithCode'),
-  register: callable<{ label: string; code: string }, { token: string }>('registerCode'),
+  login: callable<{ orgCode: string; label: string; code: string }, { token: string }>('loginWithCode'),
+  register: callable<{ orgCode: string; label: string; code: string }, { token: string }>('registerCode'),
   create: callable<{ label: string; code: string; role: Role }, AccessCode>('createAccessCode'),
   remove: callable<{ id: string }, { ok: boolean }>('deleteAccessCode'),
   setRole: callable<{ id: string; role: Role }, { id: string; role: Role }>('setAccessCodeRole'),
@@ -115,6 +118,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // `meta/setup` υπάρχει ή όχι. null = δεν το ξέρουμε ακόμη (π.χ. χωρίς σύνδεση).
   const [setupDone, setSetupDone] = useState<boolean | null>(null);
   const canRegister = setupDone === false;
+  const [sessionNotice, setSessionNotice] = useState('');
 
   // Όνομα και ρόλος από τον κωδικό (Firestore cache). Ο ρόλος στο token μένει μόνο ως αρχική
   // τιμή μέχρι να φορτώσει το έγγραφο.
@@ -138,15 +142,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       let label = 'Χρήστης';
       let role: Role = 'worker';
+      let orgId: string | undefined;
       try {
-        const token = await user.getIdTokenResult();
+        let token = await user.getIdTokenResult();
         if (typeof token.claims.label === 'string') label = token.claims.label;
         role = parseRole(token.claims.role);
+        // Συσκευή από πριν τους οργανισμούς: ίσως το claim έχει μπει στο μεταξύ στον λογαριασμό.
+        if (typeof token.claims.orgId !== 'string') token = await user.getIdTokenResult(true);
+        if (typeof token.claims.orgId !== 'string') {
+          setSessionNotice(SESSION_EXPIRED);
+          await signOut(auth);
+          return;
+        }
+        orgId = token.claims.orgId;
       } catch {
-        // offline με ληγμένο token — όνομα και ρόλος θα έρθουν από το έγγραφο του κωδικού
+        // χωρίς δίκτυο δεν αποφασίζουμε: όνομα και ρόλος θα έρθουν από το έγγραφο του κωδικού
       }
 
-      setSessionUser({ id: user.uid, label, role });
+      setSessionUser({ id: user.uid, label, role, orgId });
       setAuthResolved(true);
     });
   }, []);
@@ -203,13 +216,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   }, [sessionUser?.id, isAdmin]);
 
-  const loginWithCode = async (label: string, code: string): Promise<Result> => {
+  const loginWithCode = async (orgCode: string, label: string, code: string): Promise<Result> => {
     const name = cleanLabel(label);
     const cleanCode = code.replace(/\D/g, '');
     if (!name) return { success: false, message: 'Εισάγετε το όνομά σας.' };
+    setSessionNotice('');
 
     try {
-      const { data } = await callables.login({ label: name, code: cleanCode });
+      const { data } = await callables.login({ orgCode: orgCode.trim(), label: name, code: cleanCode });
       await signInWithCustomToken(auth, data.token);
       return { success: true };
     } catch (err) {
@@ -245,7 +259,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Μόνο ο πρώτος κωδικός, που γίνεται Διαχειριστής· τους επόμενους τους προσθέτει εκείνος από
   // τους Κωδικούς. Το αποφασίζει ο server.
-  const registerCode = async (label: string, code: string): Promise<Result> => {
+  const registerCode = async (orgCode: string, label: string, code: string): Promise<Result> => {
     const name = cleanLabel(label);
     const cleanCode = code.replace(/\D/g, '');
 
@@ -254,7 +268,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (invalid) return { success: false, message: invalid };
 
     try {
-      const { data } = await callables.register({ label: name, code: cleanCode });
+      const { data } = await callables.register({ orgCode: orgCode.trim(), label: name, code: cleanCode });
       await signInWithCustomToken(auth, data.token);
       return { success: true };
     } catch (err) {
@@ -315,6 +329,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         resetCode,
         loading,
         loginWithCode,
+        sessionNotice,
         logout,
         addCode,
         registerCode,

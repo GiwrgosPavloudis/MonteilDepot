@@ -21,6 +21,13 @@ export const DATA_COLLECTIONS = [
 
 export type DataCollection = (typeof DATA_COLLECTIONS)[number];
 
+/** Έξω από κάθε οργανισμό: ο ίδιος ο οργανισμός και η αντιστοίχιση κωδικού → οργανισμός. */
+export const GLOBAL_COLLECTIONS = ['orgCodes', 'organizations'] as const;
+
+export type GlobalCollection = (typeof GLOBAL_COLLECTIONS)[number];
+
+export const globalDocPath = (name: GlobalCollection, id: string): string => `${name}/${id}`;
+
 export const dataCollectionPath = (name: DataCollection): string => name;
 
 export const dataDocPath = (name: DataCollection, id: string): string => `${name}/${id}`;

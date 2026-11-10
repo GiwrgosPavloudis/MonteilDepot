@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { FS } from './paths.mjs';
+import { FS, ORG_CODE, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -52,6 +52,7 @@ const phone = async () => {
 const login = async (page, name, code) => {
   await page.goto(APP);
   await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
+  await fillOrg(page);
   await page.locator('#login-name').fill(name);
   for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });
@@ -112,7 +113,7 @@ await worker.screenshot({ path: path.join(OUT, '21-worker-ordered.png') });
 
 // 3β. Ο server απορρίπτει αναφορά Εργάτη όσο εκκρεμεί η παραγγελία (παρακάμπτοντας το UI).
 {
-  const { result } = await (await fetch(`${FN}/loginWithCode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { label: 'Μαρία', code: '1111' } }) })).json();
+  const { result } = await (await fetch(`${FN}/loginWithCode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { orgCode: ORG_CODE, label: 'Μαρία', code: '1111' } }) })).json();
   const { idToken } = await (await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: result.token, returnSecureToken: true }) })).json();
   const res = await fetch(`${FS}/items/${itemId}?updateMask.fieldPaths=status&updateMask.fieldPaths=statusBy`, {
     method: 'PATCH', headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
