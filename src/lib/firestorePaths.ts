@@ -39,18 +39,11 @@ const requireOrg = (orgId: string) => {
   return orgId;
 };
 
-// Μεταβατικό (βήμα 6): χωρίς orgId = root, μέχρι να περάσουν όλα τα σημεία στον οργανισμό.
-export function dataCollection(db: Firestore, name: DataCollection): ReturnType<typeof collection>;
-export function dataCollection(db: Firestore, orgId: string, name: DataCollection): ReturnType<typeof collection>;
-export function dataCollection(db: Firestore, a: string, b?: DataCollection) {
-  return b === undefined ? collection(db, a) : collection(db, ORGANIZATIONS, requireOrg(a), b);
-}
+export const dataCollection = (db: Firestore, orgId: string, name: DataCollection) =>
+  collection(db, ORGANIZATIONS, requireOrg(orgId), name);
 
-export function dataDoc(db: Firestore, name: DataCollection, id: string): ReturnType<typeof doc>;
-export function dataDoc(db: Firestore, orgId: string, name: DataCollection, id: string): ReturnType<typeof doc>;
-export function dataDoc(db: Firestore, a: string, b: string, c?: string) {
-  return c === undefined ? doc(db, a, b) : doc(db, ORGANIZATIONS, requireOrg(a), b, c);
-}
+export const dataDoc = (db: Firestore, orgId: string, name: DataCollection, id: string) =>
+  doc(db, ORGANIZATIONS, requireOrg(orgId), name, id);
 
 /** Η φωτογραφία-απόδειξη μιας εργασίας στο Storage (ίδια διαδρομή με τα storage.rules). */
 export const jobPhotoPath = (orgId: string, uid: string, jobId: string) =>

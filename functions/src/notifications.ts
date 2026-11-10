@@ -15,7 +15,7 @@
  * το `lastSummaryDate` και τον καθαρισμό άκυρων tokens τα γράφει ο server).
  * Κάθε προσπάθεια αποστολής καταγράφεται στο notificationLog του οργανισμού (μόνο server).
  *
- * Μέχρι το βήμα 9 ακούμε και τα παλιά δεδομένα του root (`legacyStore`), που γράφει ακόμη ο client.
+ * Μέχρι το βήμα 9 ακούμε και τα παλιά δεδομένα του root (`legacyStore`). Ο client δεν γράφει πια εκεί (βήμα 6).
  *
  * Email: χρειάζεται το secret RESEND_API_KEY (`firebase functions:secrets:set RESEND_API_KEY`)
  * και αποστολέα από επιβεβαιωμένο domain στο Resend (EMAIL_FROM στο functions/.env). Χωρίς

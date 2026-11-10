@@ -47,6 +47,64 @@ describe('κεντρικές διαδρομές Firestore', () => {
     assert.deepEqual(offenders(files, /\b(doc|collection)\([\w.]+, '/, /'meta', 'setup'/), []);
   });
 
+  describe('ο client δεν αγγίζει τίποτα στο root', () => {
+    // Οι μόνες αναγνώσεις έξω από τον οργανισμό. Το meta/setup φεύγει με τη δημόσια εγγραφή (βήμα 7).
+    const ROOT_ALLOWED = ["doc(db, 'meta', 'setup')"];
+    const clientFiles = filesIn('src', ['.ts', '.tsx']).filter((file) => !file.endsWith('firestorePaths.ts'));
+
+    it('καμία αναφορά Firestore ή Storage έξω από το firestorePaths.ts, εκτός από τις ρητές εξαιρέσεις', () => {
+      const allowed = new RegExp(ROOT_ALLOWED.map((text) => text.replace(/[()]/g, '\\$&')).join('|'));
+      // doc/collection με τη βάση ως πρώτο όρισμα (όχι doc(dataCollection(…)) για νέο id), collectionGroup
+      // (θα έβλεπε όλους τους οργανισμούς), και αναφορές Storage που δεν περνούν από το jobPhotoRef.
+      const direct = /\b(doc|collection)\(\s*db\b|\bcollectionGroup\b|\bref\(\s*storage\b|\bstorageRef\b|\bref\b[^;\n]*from 'firebase\/storage'/;
+      assert.deepEqual(offenders(clientFiles, direct, allowed), []);
+      // Και οι εξαιρέσεις υπάρχουν όντως (αλλιώς σβήνονται από εδώ).
+      const source = clientFiles.map((file) => readFileSync(path.join(ROOT, file), 'utf8')).join('\n');
+      ROOT_ALLOWED.forEach((text) => assert.ok(source.includes(text), text));
+    });
+
+    it('το firestorePaths.ts φτιάχνει διαδρομές μόνο μέσα σε οργανισμό', () => {
+      const text = readFileSync(path.join(ROOT, 'src/lib/firestorePaths.ts'), 'utf8');
+      const calls = [...text.matchAll(/\b(doc|collection|ref)\((db|storage), ([^)\n]*)/g)].map((m) => `${m[1]}(${m[2]}, ${m[3]}`);
+      assert.deepEqual(calls, [
+        'collection(db, ORGANIZATIONS, requireOrg(orgId',
+        'doc(db, ORGANIZATIONS, requireOrg(orgId',
+        'ref(storage, path',
+      ]);
+      assert.doesNotMatch(text, /collectionGroup/);
+    });
+
+    it('οι διαδρομές είναι πάντα organizations/{orgId}/…, και χωρίς έγκυρο οργανισμό δεν υπάρχει διαδρομή', async () => {
+      const { initializeApp, deleteApp } = await import('firebase/app');
+      const { getFirestore } = await import('firebase/firestore');
+      const { getStorage } = await import('firebase/storage');
+      const { dataCollection, dataDoc, jobPhotoPath, jobPhotoRef } = await import('../src/lib/firestorePaths.ts');
+      const app = initializeApp({ apiKey: 'demo', projectId: 'demo-paths', storageBucket: 'demo-paths.appspot.com' }, 'paths-test');
+      try {
+        const db = getFirestore(app);
+        const storage = getStorage(app);
+        for (const name of CLIENT) {
+          assert.equal(dataCollection(db, 'org-a', name).path, `organizations/org-a/${name}`);
+          assert.equal(dataDoc(db, 'org-a', name, 'x').path, `organizations/org-a/${name}/x`);
+        }
+        for (const bad of ['', 'a/b', '__x__', '..', 'α', undefined as unknown as string]) {
+          assert.throws(() => dataCollection(db, bad, 'items'), /Άκυρος οργανισμός/, String(bad));
+          assert.throws(() => dataDoc(db, bad, 'items', 'x'), /Άκυρος οργανισμός/, String(bad));
+          assert.throws(() => jobPhotoPath(bad, 'u', 'j'), /Άκυρος οργανισμός/, String(bad));
+        }
+        const photo = jobPhotoPath('org-a', 'u1', 'j1');
+        assert.equal(photo, 'organizations/org-a/jobPhotos/u1/j1/checkout.jpg');
+        assert.equal(jobPhotoRef(storage, 'org-a', photo).fullPath, photo);
+        // Παλιά διαδρομή στο root, φωτογραφία άλλου οργανισμού, ή έξοδος από τον φάκελο: ούτε ζητιέται.
+        for (const other of ['jobPhotos/u1/j1/checkout.jpg', 'organizations/org-b/jobPhotos/u1/j1/checkout.jpg', 'organizations/org-a/jobPhotos/../../org-b/x.jpg', 'organizations/org-a/items/x']) {
+          assert.throws(() => jobPhotoRef(storage, 'org-a', other), /δεν ανήκει στον οργανισμό/, other);
+        }
+      } finally {
+        await deleteApp(app);
+      }
+    });
+  });
+
   it('ο server και τα scripts δεν γράφουν διαδρομή με το χέρι', () => {
     const files = [...filesIn('functions/src', ['.ts']), ...filesIn('functions/scripts', ['.mjs'])].filter((file) => !file.endsWith('paths.ts'));
     // Το loginAttempts μένει global, και το meta/setup φεύγει μαζί με τη δημόσια εγγραφή.

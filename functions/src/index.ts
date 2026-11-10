@@ -13,8 +13,7 @@
  *   nameIndex/{nameKey}   { codeId, salt, hash }      — μοναδικά ονόματα μέσα στον οργανισμό + έλεγχος στο login
  *
  * Ο οργανισμός μιας callable είναι πάντα αυτός του token (`requireMember`): ένα id από το αίτημα
- * ψάχνεται μόνο μέσα σε αυτόν. Μέχρι το βήμα 6 ο client διαβάζει ακόμη το accessCodes του root, οπότε
- * κάθε αλλαγή κωδικού γράφεται και εκεί (`mirrorCode`). Από το root δεν διαβάζεται τίποτα.
+ * ψάχνεται μόνο μέσα σε αυτόν. Στο root δεν γράφεται ούτε διαβάζεται κανένας κωδικός.
  *
  * Global (έξω από τους οργανισμούς):
  *
@@ -37,7 +36,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
 import { isValidOrgCode, normalizeOrgCode } from './org-logic.js';
-import { db, everyAccessCode, globalDoc, legacyStore, orgStore, parseRole, requireAdmin } from './shared.js';
+import { db, everyAccessCode, globalDoc, orgStore, parseRole, requireAdmin } from './shared.js';
 import type { Role, Store } from './shared.js';
 
 // Ειδοποιήσεις Διαχειριστών (άμεσο «Τελείωσε», ημερήσια σύνοψη, δοκιμές).
@@ -91,13 +90,6 @@ const normalizeLabel = (label: string) =>
 
 const nameDoc = (store: Store, label: string) =>
   store.doc('nameIndex', createHash('sha256').update(normalizeLabel(label)).digest('hex'));
-
-/** Αντίγραφο του κωδικού στο root, μόνο για τον client μέχρι το βήμα 6 (`null` = διαγραφή). */
-const mirrorCode = (tx: Transaction, id: string, data: Record<string, unknown> | null) => {
-  const ref = legacyStore.doc('accessCodes', id);
-  if (data === null) tx.delete(ref);
-  else tx.set(ref, data, { merge: true });
-};
 
 const validateCode = (code: string) => {
   if (code.length !== CODE_LENGTH) {
@@ -195,7 +187,6 @@ const writeNewCode = async (
   const data = { label, role, createdAt, orgId };
   tx.set(codeRef, data);
   tx.set(nameRef, { codeId: codeRef.id, ...secret });
-  mirrorCode(tx, codeRef.id, data);
   return { id: codeRef.id, label, role, createdAt };
 };
 
@@ -419,7 +410,6 @@ export const setAccessCodeRole = onCall(async (request) => {
       throw new HttpsError('failed-precondition', 'Πρέπει να μείνει τουλάχιστον ένας Διαχειριστής.');
     }
     tx.update(target.ref, { role });
-    mirrorCode(tx, id, { role });
   });
 
   return { id, role };
@@ -446,12 +436,9 @@ export const deleteAccessCode = onCall(async (request) => {
     }
     tx.delete(nameDoc(store, String(target.get('label') ?? '')));
     tx.delete(target.ref);
-    // Τα «Συχνά» και οι ρυθμίσεις ειδοποιήσεων φεύγουν μαζί με τον κωδικό, και στο root όσο τα διαβάζει ο client.
-    for (const where of [store, legacyStore]) {
-      tx.delete(where.doc('userPrefs', id));
-      tx.delete(where.doc('notificationSettings', id));
-    }
-    mirrorCode(tx, id, null);
+    // Τα «Συχνά» και οι ρυθμίσεις ειδοποιήσεων φεύγουν μαζί με τον κωδικό.
+    tx.delete(store.doc('userPrefs', id));
+    tx.delete(store.doc('notificationSettings', id));
     return true;
   });
 
