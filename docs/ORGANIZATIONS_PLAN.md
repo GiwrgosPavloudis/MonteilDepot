@@ -17,7 +17,7 @@ tag `pre-organizations` (`7d2b1ef`, το τελευταίο `main` πριν το
 | 1 | Tag `pre-organizations` και κεντρικές διαδρομές Firestore (client, functions, scripts, e2e), χωρίς αλλαγή συμπεριφοράς. Test που απαγορεύει διαδρομές με το χέρι. Έλεγχος Node ≥ 22.18 στα scripts | Έγινε | `bfe539a`, `565fbae` |
 | 2 | Κατάργηση του local mode | Έγινε | `2158fd1` |
 | 3 | `organizations`, `orgCodes`, `orgId` στο login (claim στο token και στον λογαριασμό Auth), «Συνδέσου ξανά» για παλιές συνεδρίες, ομοιόμορφη αποτυχία | Έγινε | `3a9c13b`, `a6775db` |
-| 4 | Rules και Storage rules ανά οργανισμό, δίπλα στα παλιά, και το σενάριο `org-isolation` | Έγινε | βλ. `git log` |
+| 4 | Rules και Storage rules ανά οργανισμό, δίπλα στα παλιά, και το σενάριο `org-isolation` | Έγινε | `b7baf86` |
 | 5 | Callables και triggers ανά οργανισμό: `nameIndex` μέσα στον οργανισμό, «τουλάχιστον ένας Διαχειριστής» ανά οργανισμό, όριο προσπαθειών ανά οργανισμό, `notificationLog`, `locationStats`, `jobCosts`, σύνοψη σε βρόχο ανά οργανισμό | Επόμενο | — |
 | 6 | Client και e2e στις διαδρομές του οργανισμού. Φωτογραφίες μέσω Storage SDK (`getBlob`), με αποθηκευμένη διαδρομή αντί για download URL | Εκκρεμεί | — |
 | 7 | Script `create-organization` με `--dry-run`: οργανισμός, κωδικός με τυχαίο επίθημα (ή δικός μου), πρώτος Διαχειριστής. Αφαίρεση της δημόσιας εγγραφής (`registerCode`, `meta/setup`, `RegisterScreen`) | Εκκρεμεί | — |
