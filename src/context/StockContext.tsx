@@ -241,6 +241,8 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Στη Firestore τα rules επιτρέπουν ανάγνωση μόνο σε συνδεδεμένους, οπότε οι
   // listeners ξεκινούν με τη σύνδεση και σταματούν με την αποσύνδεση.
   const sessionId = currentUser?.id ?? null;
+  // Όλα τα δεδομένα είναι στον οργανισμό της συνεδρίας (organizations/{orgId}/…).
+  const orgId = currentUser?.orgId ?? '';
 
   // ── «Συχνά» του χρήστη ──
   // Firestore: userPrefs/{uid} { favorites: string[] } (μόνο ο ίδιος, βλ. firestore.rules).
@@ -258,7 +260,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!sessionId) return;
 
     return onSnapshot(
-      dataDoc(db, 'userPrefs', sessionId),
+      dataDoc(db, orgId, 'userPrefs', sessionId),
       (snap) => {
         const list: unknown = snap.get('favorites');
         setFavorites(
@@ -272,7 +274,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     );
 
-  }, [sessionId]);
+  }, [sessionId, orgId]);
 
   // Το Απόθεμα ανοίγει στα «Συχνά» αν ο χρήστης έχει (υπαρκτά) συχνά είδη, αλλιώς στα «Όλα».
   // Αποφασίζεται μία φορά ανά σύνδεση, όταν έχουν φορτώσει και τα είδη και τα «Συχνά».
@@ -294,7 +296,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     // arrayUnion/arrayRemove: δύο συσκευές του ίδιου χρήστη δεν σβήνουν η μία τις αλλαγές της άλλης.
     setDoc(
-      dataDoc(db, 'userPrefs', sessionId),
+      dataDoc(db, orgId, 'userPrefs', sessionId),
       { favorites: adding ? arrayUnion(id) : arrayRemove(id) },
       { merge: true }
     ).catch(reportWriteError);
@@ -327,7 +329,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             const batch = writeBatch(db);
             pending
               .slice(start, start + BATCH_LIMIT)
-              .forEach((id) => batch.update(dataDoc(db, 'items', id), { status: 'none' }));
+              .forEach((id) => batch.update(dataDoc(db, orgId, 'items', id), { status: 'none' }));
             await batch.commit();
           }
         } catch (err) {
@@ -339,7 +341,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     // includeMetadataChanges: ειδοποίηση και όταν μια αλλαγή μας φτάσει στον server
     // (hasPendingWrites true → false), για την ένδειξη «Δεν έχει αποθηκευτεί ακόμη».
-    const unsubItems = onSnapshot(dataCollection(db, 'items'), { includeMetadataChanges: true }, (snap) => {
+    const unsubItems = onSnapshot(dataCollection(db, orgId, 'items'), { includeMetadataChanges: true }, (snap) => {
       const loaded: StockItem[] = [];
       const needsStatus: string[] = [];
       snap.forEach((docSnap) => {
@@ -396,7 +398,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return () => unsubItems();
     }
 
-    const q = query(dataCollection(db, 'movements'), orderBy('timestamp', 'desc'), limit(150));
+    const q = query(dataCollection(db, orgId, 'movements'), orderBy('timestamp', 'desc'), limit(150));
     const unsubMovs = onSnapshot(q, (snap) => {
       const loaded: StockMovement[] = [];
       snap.forEach((docSnap) => {
@@ -429,7 +431,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       unsubItems();
       unsubMovs();
     };
-  }, [sessionId, isAdmin]);
+  }, [sessionId, orgId, isAdmin]);
 
   // Τιμές: μόνο ο Διαχειριστής έχει listener, και τα rules απορρίπτουν κάθε άλλον.
   const [allPrices, setAllPrices] = useState<Record<string, number>>({});
@@ -444,7 +446,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!sessionId || !isAdmin) return;
     return onSnapshot(
-      dataCollection(db, 'itemPrices'),
+      dataCollection(db, orgId, 'itemPrices'),
       (snap) => {
         const next = Object.fromEntries(
           snap.docs.flatMap((priceDoc) => {
@@ -457,13 +459,13 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
       (err) => console.warn('Item prices sync failed:', err)
     );
-  }, [sessionId, isAdmin]);
+  }, [sessionId, orgId, isAdmin]);
 
   const setItemPrice: StockContextType['setItemPrice'] = async (id, price) => {
     if (price === pricesRef.current[id]) return;
     const others = Object.fromEntries(Object.entries(pricesRef.current).filter(([key]) => key !== id));
     commitPrices(price === undefined ? others : { ...others, [id]: price });
-    const priceRef = dataDoc(db, 'itemPrices', id);
+    const priceRef = dataDoc(db, orgId, 'itemPrices', id);
     try {
       if (price === undefined) await deleteDoc(priceRef);
       else await setDoc(priceRef, { price, updatedAt: serverTimestamp(), updatedBy: currentUser?.label || 'Προσωπικό' });
@@ -480,7 +482,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     commitPrices(Object.fromEntries(Object.entries(pricesRef.current).filter(([id]) => !removing.has(id))));
     for (let start = 0; start < present.length; start += BATCH_LIMIT) {
       const batch = writeBatch(db);
-      present.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(dataDoc(db, 'itemPrices', id)));
+      present.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(dataDoc(db, orgId, 'itemPrices', id)));
       batch.commit().catch((err) => console.warn('Item price delete failed:', err));
     }
   };
@@ -517,7 +519,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       commitMovements([newMov, ...movementsRef.current]);
 
-      addDoc(dataCollection(db, 'movements'), {
+      addDoc(dataCollection(db, orgId, 'movements'), {
         ...newMov,
         timestamp: serverTimestamp(),
       }).catch(reportWriteError);
@@ -603,7 +605,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const movType: MovementType = netDiff > 0 ? 'προσθήκη' : 'χρήση';
     try {
-      await addDoc(dataCollection(db, 'movements'), {
+      await addDoc(dataCollection(db, orgId, 'movements'), {
         itemId: entry.itemId,
         itemName: entry.itemName,
         type: movType,
@@ -674,7 +676,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const originalBefore = entry.initialQtyBefore;
 
       try {
-        await updateDoc(dataDoc(db, 'items', id), {
+        await updateDoc(dataDoc(db, orgId, 'items', id), {
           quantity: finalQuantity,
           updatedAt: serverTimestamp(),
           updatedBy,
@@ -714,7 +716,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
 
     try {
-      await updateDoc(dataDoc(db, 'items', id), {
+      await updateDoc(dataDoc(db, orgId, 'items', id), {
         quantity: sanitized,
         updatedAt: serverTimestamp(),
         updatedBy,
@@ -732,7 +734,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const updatedBy = currentUser?.label || 'Προσωπικό';
 
     // Είδος και αρχική κίνηση γράφονται μαζί ή καθόλου.
-    const itemRef = doc(dataCollection(db, 'items'));
+    const itemRef = doc(dataCollection(db, orgId, 'items'));
     const batch = writeBatch(db);
     batch.set(itemRef, {
       ...itemData,
@@ -742,7 +744,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
 
     if (itemData.quantity > 0) {
-      batch.set(doc(dataCollection(db, 'movements')), {
+      batch.set(doc(dataCollection(db, orgId, 'movements')), {
         itemId: itemRef.id,
         itemName: itemData.name,
         type: 'προσθήκη' as MovementType,
@@ -775,7 +777,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const now = Date.now();
 
     // Τα ids δημιουργούνται από πριν, ώστε η τοπική λίστα να ταιριάζει με το snapshot που θα ακολουθήσει.
-    const itemRefs = drafts.map(() => doc(dataCollection(db, 'items')));
+    const itemRefs = drafts.map(() => doc(dataCollection(db, orgId, 'items')));
 
     const created: StockItem[] = drafts.map((draft, index) => ({
       ...toItemFields(draft),
@@ -850,12 +852,12 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (draft.price !== undefined) {
         const { price } = draft;
         ops.push((batch) =>
-          batch.set(dataDoc(db, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
+          batch.set(dataDoc(db, orgId, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
         );
       }
       if (draft.quantity > 0) {
         ops.push((batch) =>
-          batch.set(doc(dataCollection(db, 'movements')), {
+          batch.set(doc(dataCollection(db, orgId, 'movements')), {
             itemId: item.id,
             itemName: draft.name,
             type: 'προσθήκη' as MovementType,
@@ -874,12 +876,12 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     applied.forEach(({ item, price, size }) => {
       if (price !== undefined) {
         ops.push((batch) =>
-          batch.set(dataDoc(db, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
+          batch.set(dataDoc(db, orgId, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
         );
       }
       if (size !== undefined) {
         ops.push((batch) =>
-          batch.update(dataDoc(db, 'items', item.id), { packageSizeMl: size, updatedAt: serverTimestamp(), updatedBy })
+          batch.update(dataDoc(db, orgId, 'items', item.id), { packageSizeMl: size, updatedAt: serverTimestamp(), updatedBy })
         );
       }
     });
@@ -887,8 +889,8 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (replace) {
       previousItems.forEach((item) => {
         cancelPendingItemWrite(item.id);
-        ops.push((batch) => batch.delete(dataDoc(db, 'items', item.id)));
-        if (item.id in previousPrices) ops.push((batch) => batch.delete(dataDoc(db, 'itemPrices', item.id)));
+        ops.push((batch) => batch.delete(dataDoc(db, orgId, 'items', item.id)));
+        if (item.id in previousPrices) ops.push((batch) => batch.delete(dataDoc(db, orgId, 'itemPrices', item.id)));
       });
     }
 
@@ -938,7 +940,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       Object.entries(updates).map(([key, value]) => [key, value === undefined ? deleteField() : value])
     );
     try {
-      await updateDoc(dataDoc(db, 'items', id), {
+      await updateDoc(dataDoc(db, orgId, 'items', id), {
         ...firestoreUpdates,
         updatedAt: serverTimestamp(),
         updatedBy,
@@ -956,7 +958,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     commitItems(itemsRef.current.filter((it) => it.id !== id));
 
     try {
-      await deleteDoc(dataDoc(db, 'items', id));
+      await deleteDoc(dataDoc(db, orgId, 'items', id));
     } catch (err) {
       reportWriteError(err);
       return;
@@ -1020,7 +1022,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const previousStatus = item.status;
     const updatedBy = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
-    const movementId = doc(dataCollection(db, 'movements')).id;
+    const movementId = doc(dataCollection(db, orgId, 'movements')).id;
 
     const movement: StockMovement = {
       id: movementId,
@@ -1052,7 +1054,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     //    πριν απαντήσει ο server (trackSave).
     const { id: _movementId, ...movementData } = movement;
     const batch = writeBatch(db);
-    batch.update(dataDoc(db, 'items', id), {
+    batch.update(dataDoc(db, orgId, 'items', id), {
       status,
       statusBy: updatedBy,
       statusAt: serverTimestamp(),
@@ -1060,7 +1062,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy,
     });
-    batch.set(dataDoc(db, 'movements', movementId), { ...movementData, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...movementData, timestamp: serverTimestamp() });
 
     trackSave(batch.commit(), label, {
       action: undo,
@@ -1158,7 +1160,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // της κίνησής της) — ή τη σβήνει, αν πριν δεν υπήρχε. Ο server ελέγχει ότι ταιριάζουν
     // με τα previous* της κίνησης που αναιρείται, και ότι δεν πέρασε το όριο χρόνου.
     const batch = writeBatch(db);
-    batch.update(dataDoc(db, 'items', id), {
+    batch.update(dataDoc(db, orgId, 'items', id), {
       status: previous.status,
       statusBy: previous.statusBy ?? deleteField(),
       statusAt: previous.statusAt ? Timestamp.fromMillis(previous.statusAt) : deleteField(),
@@ -1166,7 +1168,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy,
     });
-    batch.update(dataDoc(db, 'movements', movementId), { undone: true });
+    batch.update(dataDoc(db, orgId, 'movements', movementId), { undone: true });
     trackSave(batch.commit(), `Αναίρεση: ${item.name}`, {
       onSaved: () => showToast('Η αναφορά αναιρέθηκε'),
       onError: reportWriteError,
@@ -1175,7 +1177,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // ── Πορεία έλλειψης: Παραγγέλθηκε → Παρελήφθη (μόνο Διαχειριστής· το επιβάλλουν τα rules) ──
 
-  const newMovementId = () => doc(dataCollection(db, 'movements')).id;
+  const newMovementId = () => doc(dataCollection(db, orgId, 'movements')).id;
 
   const markOrdered = (orders: Array<{ id: string; quantity: number }>) => {
     const by = currentUser?.label || 'Προσωπικό';
@@ -1220,13 +1222,13 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const batch = writeBatch(db);
       targets.slice(start, start + BATCH_LIMIT / 2).forEach(({ item }, offset) => {
         const { id: movementId, ...data } = movements[start + offset];
-        batch.update(dataDoc(db, 'items', item.id), {
+        batch.update(dataDoc(db, orgId, 'items', item.id), {
           orderedBy: by,
           orderedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
           updatedBy: by,
         });
-        batch.set(dataDoc(db, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+        batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
       });
       commits.push(batch.commit());
     }
@@ -1284,7 +1286,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(db);
-    batch.update(dataDoc(db, 'items', id), {
+    batch.update(dataDoc(db, orgId, 'items', id), {
       status: 'none',
       statusBy: deleteField(),
       statusAt: deleteField(),
@@ -1295,7 +1297,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(dataDoc(db, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportWriteError,
@@ -1350,7 +1352,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(db);
-    batch.update(dataDoc(db, 'items', id), {
+    batch.update(dataDoc(db, orgId, 'items', id), {
       faultDescription: description,
       faultBy: by,
       faultAt: serverTimestamp(),
@@ -1358,7 +1360,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(dataDoc(db, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: (err) => {
@@ -1405,7 +1407,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(db);
-    batch.update(dataDoc(db, 'items', id), {
+    batch.update(dataDoc(db, orgId, 'items', id), {
       faultDescription: deleteField(),
       faultBy: deleteField(),
       faultAt: deleteField(),
@@ -1413,7 +1415,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(dataDoc(db, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportWriteError,
@@ -1470,7 +1472,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(db);
-    batch.update(dataDoc(db, 'items', id), {
+    batch.update(dataDoc(db, orgId, 'items', id), {
       status: 'none',
       statusBy: deleteField(),
       statusAt: deleteField(),
@@ -1480,7 +1482,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(dataDoc(db, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportWriteError,
@@ -1554,7 +1556,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const batch = writeBatch(db);
       targets.slice(start, start + BATCH_LIMIT / 2).forEach(({ item }, offset) => {
         const { id: movementId, ...data } = movements[start + offset];
-        batch.update(dataDoc(db, 'items', item.id), {
+        batch.update(dataDoc(db, orgId, 'items', item.id), {
           status: 'none',
           statusBy: deleteField(),
           statusAt: deleteField(),
@@ -1562,7 +1564,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           updatedAt: serverTimestamp(),
           updatedBy: by,
         });
-        batch.set(dataDoc(db, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+        batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
       });
       commits.push(batch.commit());
     }
@@ -1604,7 +1606,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     for (let start = 0; start < restorable.length; start += BATCH_LIMIT / 2) {
       const batch = writeBatch(db);
       restorable.slice(start, start + BATCH_LIMIT / 2).forEach(({ itemId, movementId, previous }) => {
-        batch.update(dataDoc(db, 'items', itemId), {
+        batch.update(dataDoc(db, orgId, 'items', itemId), {
           status: previous.status,
           statusBy: previous.statusBy ?? deleteField(),
           statusAt: previous.statusAt ? Timestamp.fromMillis(previous.statusAt) : deleteField(),
@@ -1612,7 +1614,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           updatedAt: serverTimestamp(),
           updatedBy: by,
         });
-        batch.update(dataDoc(db, 'movements', movementId), { undone: true });
+        batch.update(dataDoc(db, orgId, 'movements', movementId), { undone: true });
       });
       commits.push(batch.commit());
     }
@@ -1633,7 +1635,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       for (let start = 0; start < ids.length; start += BATCH_LIMIT) {
         const batch = writeBatch(db);
-        ids.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(dataDoc(db, 'items', id)));
+        ids.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(dataDoc(db, orgId, 'items', id)));
         await batch.commit();
       }
     } catch (err) {
