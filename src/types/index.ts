@@ -239,8 +239,8 @@ export interface SessionUser {
   id: string;
   label: string;
   role: Role;
-  /** Από το claim του token. Λείπει μόνο σε συσκευή χωρίς δίκτυο με παλιά συνεδρία. */
-  orgId?: string;
+  /** Από το claim του token (χωρίς δίκτυο: από το token της συσκευής). Όλα τα δεδομένα είναι εκεί. */
+  orgId: string;
 }
 
 export interface FilterState {

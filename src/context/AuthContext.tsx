@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { FirebaseError } from 'firebase/app';
 import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { dataCollection, dataDoc } from '../lib/firestorePaths';
+import { dataCollection, dataDoc, isValidOrgId } from '../lib/firestorePaths';
 import { httpsCallable } from 'firebase/functions';
 
 import { auth, db, functions } from '../lib/firebase';
@@ -84,6 +85,23 @@ const toAccessCode = (id: string, data: Record<string, unknown>): AccessCode => 
 
 const cleanLabel = (label: string) => label.replace(/\s+/g, ' ').trim();
 
+/**
+ * Τα claims του token που κρατά η συσκευή, χωρίς δίκτυο και χωρίς έλεγχο λήξης. Μόνο για να ξέρει
+ * το UI τον οργανισμό, το όνομα και τον ρόλο offline: κάθε αίτημα το κρίνουν ξανά τα rules.
+ */
+const cachedClaims = (user: User): Record<string, unknown> | null => {
+  try {
+    const json = user.toJSON() as { stsTokenManager?: { accessToken?: unknown } };
+    const token = json.stsTokenManager?.accessToken;
+    if (typeof token !== 'string') return null;
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+};
+
 // «ΝΙΚΟΣ», «Νίκος» και «νικοσ» είναι το ίδιο όνομα. Ίδια λογική με το functions/src/index.ts.
 const normalizeLabel = (label: string) =>
   label
@@ -130,38 +148,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isAdmin = currentUser?.role === 'admin';
   const loading = !authResolved;
 
-  // Η συνεδρία είναι ο χρήστης του Firebase Auth.
+  // Η συνεδρία είναι ο χρήστης του Firebase Auth. Όλα τα δεδομένα είναι μέσα στον οργανισμό του
+  // token: χωρίς οργανισμό δεν υπάρχει συνεδρία.
   useEffect(() => {
-    return onAuthStateChanged(auth, async (user) => {
+    let retryOnline: (() => void) | null = null;
+    const stopRetry = () => {
+      if (retryOnline) window.removeEventListener('online', retryOnline);
+      retryOnline = null;
+    };
+
+    const resolve = async (user: User) => {
+      let claims: Record<string, unknown> | null;
+      try {
+        claims = (await user.getIdTokenResult()).claims;
+        // Συσκευή από πριν τους οργανισμούς: ίσως το claim έχει μπει στο μεταξύ στον λογαριασμό.
+        if (!isValidOrgId(claims.orgId)) claims = (await user.getIdTokenResult(true)).claims;
+        if (!isValidOrgId(claims.orgId)) {
+          setSessionNotice(SESSION_EXPIRED);
+          await signOut(auth);
+          return;
+        }
+      } catch {
+        // Χωρίς δίκτυο: το token της συσκευής, έστω ληγμένο, λέει ποιος είναι ο οργανισμός.
+        claims = cachedClaims(user);
+      }
+
+      if (!isValidOrgId(claims?.orgId)) {
+        // Παλιά συνεδρία χωρίς δίκτυο: δεν αποσυνδέουμε, ξαναδοκιμάζουμε όταν επανέλθει η σύνδεση.
+        if (!retryOnline) {
+          retryOnline = () => {
+            stopRetry();
+            if (auth.currentUser?.uid === user.uid) void resolve(user);
+          };
+          window.addEventListener('online', retryOnline);
+        }
+        setSessionUser(null);
+        setAuthResolved(true);
+        return;
+      }
+
+      setSessionUser({
+        id: user.uid,
+        label: typeof claims.label === 'string' ? claims.label : 'Χρήστης',
+        role: parseRole(claims.role),
+        orgId: claims.orgId,
+      });
+      setAuthResolved(true);
+    };
+
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      stopRetry();
       if (!user) {
         setSessionUser(null);
         setOwnCode(null);
         setAuthResolved(true);
         return;
       }
-
-      let label = 'Χρήστης';
-      let role: Role = 'worker';
-      let orgId: string | undefined;
-      try {
-        let token = await user.getIdTokenResult();
-        if (typeof token.claims.label === 'string') label = token.claims.label;
-        role = parseRole(token.claims.role);
-        // Συσκευή από πριν τους οργανισμούς: ίσως το claim έχει μπει στο μεταξύ στον λογαριασμό.
-        if (typeof token.claims.orgId !== 'string') token = await user.getIdTokenResult(true);
-        if (typeof token.claims.orgId !== 'string') {
-          setSessionNotice(SESSION_EXPIRED);
-          await signOut(auth);
-          return;
-        }
-        orgId = token.claims.orgId;
-      } catch {
-        // χωρίς δίκτυο δεν αποφασίζουμε: όνομα και ρόλος θα έρθουν από το έγγραφο του κωδικού
-      }
-
-      setSessionUser({ id: user.uid, label, role, orgId });
-      setAuthResolved(true);
+      void resolve(user);
     });
+    return () => {
+      stopRetry();
+      unsubscribe();
+    };
   }, []);
 
   // Έχει γίνει η αρχική εγκατάσταση; Το διαβάζουν όλοι, και πριν συνδεθούν (rules).
@@ -179,11 +227,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [sessionUser]);
 
   // Το δικό μας έγγραφο κωδικού — ρόλος, όνομα, και αποσύνδεση αν διαγραφεί.
+  const orgId = sessionUser?.orgId ?? null;
   useEffect(() => {
-    if (!sessionUser) return;
+    if (!sessionUser || !orgId) return;
 
     return onSnapshot(
-      dataDoc(db, 'accessCodes', sessionUser.id),
+      dataDoc(db, orgId, 'accessCodes', sessionUser.id),
       (snap) => {
         if (snap.exists()) {
           setOwnCode(toAccessCode(snap.id, snap.data()));
@@ -197,24 +246,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (err.code === 'permission-denied') void signOut(auth);
       }
     );
-  }, [sessionUser?.id]);
+  }, [sessionUser?.id, orgId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Λίστα όλων των κωδικών, μόνο για Διαχειριστή.
   useEffect(() => {
-    if (!sessionUser || !isAdmin) {
+    if (!sessionUser || !orgId || !isAdmin) {
       setCodes([]);
       return;
     }
 
     return onSnapshot(
-      dataCollection(db, 'accessCodes'),
+      dataCollection(db, orgId, 'accessCodes'),
       (snap) => {
         const loaded = snap.docs.map((docSnap) => toAccessCode(docSnap.id, docSnap.data()));
         setCodes(loaded.sort((a, b) => a.createdAt - b.createdAt));
       },
       (err) => console.warn('Firestore access codes sync error:', err)
     );
-  }, [sessionUser?.id, isAdmin]);
+  }, [sessionUser?.id, orgId, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loginWithCode = async (orgCode: string, label: string, code: string): Promise<Result> => {
     const name = cleanLabel(label);
