@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, Mail, Send, Smartphone } from 'lucide-react';
 import clsx from 'clsx';
-import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { dataDoc } from '../lib/firestorePaths';
 import { httpsCallable } from 'firebase/functions';
 
 import { useAuth } from '../context/AuthContext';
@@ -129,7 +130,7 @@ export const NotificationSettingsView: React.FC = () => {
   useEffect(() => {
     if (!db || !uid) return;
     return onSnapshot(
-      doc(db, 'notificationSettings', uid),
+      dataDoc(db, 'notificationSettings', uid),
       (snap) => {
         const next = resolve(snap.data());
         setSettings(next);
@@ -154,7 +155,7 @@ export const NotificationSettingsView: React.FC = () => {
     if (!firestore) return;
     setSettings((prev) => ({ ...prev, ...patch }));
     try {
-      await setDoc(doc(firestore, 'notificationSettings', uid), { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+      await setDoc(dataDoc(firestore, 'notificationSettings', uid), { ...patch, updatedAt: serverTimestamp() }, { merge: true });
     } catch {
       showToast('Δεν αποθηκεύτηκε η ρύθμιση. Ελέγξτε τη σύνδεση.', { tone: 'error' });
     }

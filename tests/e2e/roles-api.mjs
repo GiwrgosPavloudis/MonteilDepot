@@ -1,9 +1,8 @@
 // Διαχωρισμός ρόλων — έλεγχος στον server με απευθείας κλήσεις API (χωρίς UI).
 import { provision } from './provision.mjs';
 import { writeFile } from 'node:fs/promises';
+import { DOCS, FS } from './paths.mjs';
 
-const FS = 'http://127.0.0.1:8180/v1/projects/demo-stocktracer/databases/(default)/documents';
-const DOCS = 'projects/demo-stocktracer/databases/(default)/documents';
 const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

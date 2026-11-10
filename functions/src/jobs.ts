@@ -9,20 +9,21 @@ import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 
 import { applyTotals, costOfProducts, JOB_CONFIG, totalsByProduct } from './jobs-logic.js';
 import type { BottleRow } from './jobs-logic.js';
-import { db } from './shared.js';
+import { dataTriggerPath } from './paths.js';
+import { dataCollection, dataDoc, db } from './shared.js';
 
 // Αρκετά ids ώστε μια επανάληψη του trigger να μη μετρήσει την ίδια εργασία δύο φορές.
 const MAX_TRACKED_JOBS = 100;
 
-export const onJobSubmitted = onDocumentUpdated('jobs/{jobId}', async (event) => {
+export const onJobSubmitted = onDocumentUpdated(dataTriggerPath('jobs', 'jobId'), async (event) => {
   const before = event.data?.before.data();
   const after = event.data?.after.data();
   if (!before || !after || before.status === 'submitted' || after.status !== 'submitted') return;
 
   const jobId = event.params.jobId;
-  const jobRef = db.doc(`jobs/${jobId}`);
-  const statsRef = db.doc(`locationStats/${String(after.locationId)}`);
-  const bottlesSnap = await db.collection('jobConsumables').where('jobId', '==', jobId).get();
+  const jobRef = dataDoc('jobs', jobId);
+  const statsRef = dataDoc('locationStats', String(after.locationId));
+  const bottlesSnap = await dataCollection('jobConsumables').where('jobId', '==', jobId).get();
   const bottles: BottleRow[] = bottlesSnap.docs.map((doc) => ({
     productId: String(doc.get('productId')),
     productName: String(doc.get('productName') ?? ''),
@@ -38,8 +39,8 @@ export const onJobSubmitted = onDocumentUpdated('jobs/{jobId}', async (event) =>
   await db.runTransaction(async (tx) => {
     const [stats, itemSnaps, priceSnaps] = await Promise.all([
       tx.get(statsRef),
-      productIds.length > 0 ? tx.getAll(...productIds.map((id) => db.doc(`items/${id}`))) : Promise.resolve([]),
-      productIds.length > 0 ? tx.getAll(...productIds.map((id) => db.doc(`itemPrices/${id}`))) : Promise.resolve([]),
+      productIds.length > 0 ? tx.getAll(...productIds.map((id) => dataDoc('items', id))) : Promise.resolve([]),
+      productIds.length > 0 ? tx.getAll(...productIds.map((id) => dataDoc('itemPrices', id))) : Promise.resolve([]),
     ]);
     const jobIds: string[] = stats.get('jobIds') ?? [];
     if (jobIds.includes(jobId)) return;
@@ -55,7 +56,7 @@ export const onJobSubmitted = onDocumentUpdated('jobs/{jobId}', async (event) =>
       return price === undefined ? [] : [[snap.id, price]];
     }));
     const sizes = Object.fromEntries(itemSnaps.map((snap) => [snap.id, numberField(snap, 'packageSizeMl')]));
-    tx.set(db.doc(`jobCosts/${jobId}`), {
+    tx.set(dataDoc('jobCosts', jobId), {
       jobId,
       workerId: after.workerId,
       workerName: after.workerName,

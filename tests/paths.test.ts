@@ -1,0 +1,62 @@
+// Όλες οι διαδρομές Firestore περνούν από τα κεντρικά αρχεία: ο client, ο server και τα rules δείχνουν τις ίδιες συλλογές.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { DATA_COLLECTIONS as SERVER } from '../functions/src/paths.ts';
+import { DATA_COLLECTIONS as CLIENT } from '../src/lib/firestorePaths.ts';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const SERVER_ONLY = ['nameIndex', 'notificationLog'];
+
+const filesIn = (dir: string, extensions: string[]): string[] =>
+  readdirSync(path.join(ROOT, dir)).flatMap((name) => {
+    const relative = path.join(dir, name);
+    if (statSync(path.join(ROOT, relative)).isDirectory()) return name === 'node_modules' ? [] : filesIn(relative, extensions);
+    return extensions.includes(path.extname(name)) ? [relative] : [];
+  });
+
+const offenders = (files: string[], pattern: RegExp, allowed: RegExp = /$^/) =>
+  files.flatMap((file) =>
+    readFileSync(path.join(ROOT, file), 'utf8')
+      .split('\n')
+      .filter((line) => pattern.test(line) && !allowed.test(line))
+      .map((line) => `${file}: ${line.trim()}`)
+  );
+
+describe('κεντρικές διαδρομές Firestore', () => {
+  it('ο server έχει ό,τι και ο client, και μόνο τις δικές του συλλογές επιπλέον', () => {
+    assert.deepEqual([...SERVER].filter((name) => !SERVER_ONLY.includes(name)), [...CLIENT]);
+  });
+
+  it('κάθε συλλογή του client έχει match στα rules, και καμία δεν περισσεύει', () => {
+    const rules = readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+    const matched = [...rules.matchAll(/^ {4}match \/(\w+)\/\{/gm)].map((m) => m[1]);
+    assert.deepEqual(matched.sort(), [...CLIENT].sort());
+  });
+
+  it('ο client δεν γράφει διαδρομή με το χέρι', () => {
+    const files = filesIn('src', ['.ts', '.tsx']).filter((file) => !file.endsWith('firestorePaths.ts'));
+    // Το meta/setup φεύγει μαζί με τη δημόσια εγγραφή.
+    assert.deepEqual(offenders(files, /\b(doc|collection)\([\w.]+, '/, /'meta', 'setup'/), []);
+  });
+
+  it('ο server και τα scripts δεν γράφουν διαδρομή με το χέρι', () => {
+    const files = [...filesIn('functions/src', ['.ts']), ...filesIn('functions/scripts', ['.mjs'])].filter((file) => !file.endsWith('paths.ts'));
+    // Το loginAttempts μένει global, και το meta/setup φεύγει μαζί με τη δημόσια εγγραφή.
+    assert.deepEqual(offenders(files, /\bdb\.(collection|doc)\([`'"]/, /'loginAttempts'|'meta\/setup'/), []);
+  });
+
+  it('τα triggers δεν γράφουν διαδρομή με το χέρι', () => {
+    assert.deepEqual(offenders(filesIn('functions/src', ['.ts']), /onDocument\w+\('|document: '/), []);
+  });
+
+  it('τα σενάρια browser δεν γράφουν τη διαδρομή της βάσης με το χέρι', () => {
+    const files = readdirSync(path.join(ROOT, 'tests/e2e'))
+      .filter((name) => name.endsWith('.mjs') && name !== 'paths.mjs')
+      .map((name) => path.join('tests/e2e', name));
+    assert.deepEqual(offenders(files, /databases\/\(default\)\/documents/), []);
+  });
+});

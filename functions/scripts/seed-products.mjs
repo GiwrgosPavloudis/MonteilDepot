@@ -8,6 +8,7 @@
 //               npm run seed-products --prefix functions
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { dataCollectionPath } from '../src/paths.ts';
 
 const PRODUCTS = [
   { name: 'Χλωρίνη', packageSizeMl: 1000 },
@@ -27,7 +28,7 @@ const normalize = (value) =>
 
 initializeApp({ projectId: process.env.GCLOUD_PROJECT });
 const db = getFirestore();
-const existing = await db.collection('items').get();
+const existing = await db.collection(dataCollectionPath('items')).get();
 
 for (const product of PRODUCTS) {
   const match = existing.docs.find((doc) => normalize(doc.get('name')) === normalize(product.name));
@@ -37,7 +38,7 @@ for (const product of PRODUCTS) {
     await match.ref.update({ packageSizeMl: product.packageSizeMl, usageActive: true });
     console.log(`«${product.name}»: προστέθηκε συσκευασία ${product.packageSizeMl} ml.`);
   } else {
-    await db.collection('items').add({
+    await db.collection(dataCollectionPath('items')).add({
       ...product,
       usageActive: true,
       category: 'Υγρά',

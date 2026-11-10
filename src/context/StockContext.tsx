@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import {
-  collection,
   onSnapshot,
   doc,
   updateDoc,
@@ -18,6 +17,7 @@ import {
   arrayRemove,
 } from 'firebase/firestore';
 import type { WriteBatch } from 'firebase/firestore';
+import { dataCollection, dataDoc } from '../lib/firestorePaths';
 import { FirebaseError } from 'firebase/app';
 import { db, isFirebaseConfigured } from '../lib/firebase';
 import type { StockItem, StockMovement, StockStatus, MovementType, FilterState, NewStockItem } from '../types';
@@ -318,7 +318,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (remoteDb) {
       return onSnapshot(
-        doc(remoteDb, 'userPrefs', sessionId),
+        dataDoc(remoteDb, 'userPrefs', sessionId),
         (snap) => {
           const list: unknown = snap.get('favorites');
           setFavorites(
@@ -363,7 +363,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (remoteDb) {
       // arrayUnion/arrayRemove: δύο συσκευές του ίδιου χρήστη δεν σβήνουν η μία τις αλλαγές της άλλης.
       setDoc(
-        doc(remoteDb, 'userPrefs', sessionId),
+        dataDoc(remoteDb, 'userPrefs', sessionId),
         { favorites: adding ? arrayUnion(id) : arrayRemove(id) },
         { merge: true }
       ).catch(reportWriteError);
@@ -405,7 +405,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               const batch = writeBatch(firestore);
               pending
                 .slice(start, start + BATCH_LIMIT)
-                .forEach((id) => batch.update(doc(firestore, 'items', id), { status: 'none' }));
+                .forEach((id) => batch.update(dataDoc(firestore, 'items', id), { status: 'none' }));
               await batch.commit();
             }
           } catch (err) {
@@ -417,7 +417,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       // includeMetadataChanges: ειδοποίηση και όταν μια αλλαγή μας φτάσει στον server
       // (hasPendingWrites true → false), για την ένδειξη «Δεν έχει αποθηκευτεί ακόμη».
-      const unsubItems = onSnapshot(collection(remoteDb, 'items'), { includeMetadataChanges: true }, (snap) => {
+      const unsubItems = onSnapshot(dataCollection(remoteDb, 'items'), { includeMetadataChanges: true }, (snap) => {
         const loaded: StockItem[] = [];
         const needsStatus: string[] = [];
         snap.forEach((docSnap) => {
@@ -474,7 +474,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return () => unsubItems();
       }
 
-      const q = query(collection(remoteDb, 'movements'), orderBy('timestamp', 'desc'), limit(150));
+      const q = query(dataCollection(remoteDb, 'movements'), orderBy('timestamp', 'desc'), limit(150));
       const unsubMovs = onSnapshot(q, (snap) => {
         const loaded: StockMovement[] = [];
         snap.forEach((docSnap) => {
@@ -572,7 +572,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!remoteDb || !sessionId || !isAdmin) return;
     return onSnapshot(
-      collection(remoteDb, 'itemPrices'),
+      dataCollection(remoteDb, 'itemPrices'),
       (snap) => {
         const next = Object.fromEntries(
           snap.docs.flatMap((priceDoc) => {
@@ -592,7 +592,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const others = Object.fromEntries(Object.entries(pricesRef.current).filter(([key]) => key !== id));
     commitPrices(price === undefined ? others : { ...others, [id]: price });
     if (!remoteDb) return;
-    const priceRef = doc(remoteDb, 'itemPrices', id);
+    const priceRef = dataDoc(remoteDb, 'itemPrices', id);
     try {
       if (price === undefined) await deleteDoc(priceRef);
       else await setDoc(priceRef, { price, updatedAt: serverTimestamp(), updatedBy: currentUser?.label || 'Προσωπικό' });
@@ -611,7 +611,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!firestore) return;
     for (let start = 0; start < present.length; start += BATCH_LIMIT) {
       const batch = writeBatch(firestore);
-      present.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(doc(firestore, 'itemPrices', id)));
+      present.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(dataDoc(firestore, 'itemPrices', id)));
       batch.commit().catch((err) => console.warn('Item price delete failed:', err));
     }
   };
@@ -665,7 +665,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       persistLocal();
 
       if (remoteDb) {
-        addDoc(collection(remoteDb, 'movements'), {
+        addDoc(dataCollection(remoteDb, 'movements'), {
           ...newMov,
           timestamp: serverTimestamp(),
         }).catch(reportWriteError);
@@ -755,7 +755,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (remoteDb) {
       const movType: MovementType = netDiff > 0 ? 'προσθήκη' : 'χρήση';
       try {
-        await addDoc(collection(remoteDb, 'movements'), {
+        await addDoc(dataCollection(remoteDb, 'movements'), {
           itemId: entry.itemId,
           itemName: entry.itemName,
           type: movType,
@@ -830,7 +830,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (remoteDb) {
         try {
-          await updateDoc(doc(remoteDb, 'items', id), {
+          await updateDoc(dataDoc(remoteDb, 'items', id), {
             quantity: finalQuantity,
             updatedAt: serverTimestamp(),
             updatedBy,
@@ -872,7 +872,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (remoteDb) {
       try {
-        await updateDoc(doc(remoteDb, 'items', id), {
+        await updateDoc(dataDoc(remoteDb, 'items', id), {
           quantity: sanitized,
           updatedAt: serverTimestamp(),
           updatedBy,
@@ -895,7 +895,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (remoteDb) {
       // Είδος και αρχική κίνηση γράφονται μαζί ή καθόλου.
-      const itemRef = doc(collection(remoteDb, 'items'));
+      const itemRef = doc(dataCollection(remoteDb, 'items'));
       const batch = writeBatch(remoteDb);
       batch.set(itemRef, {
         ...itemData,
@@ -905,7 +905,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
 
       if (itemData.quantity > 0) {
-        batch.set(doc(collection(remoteDb, 'movements')), {
+        batch.set(doc(dataCollection(remoteDb, 'movements')), {
           itemId: itemRef.id,
           itemName: itemData.name,
           type: 'προσθήκη' as MovementType,
@@ -973,7 +973,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     // Στη Firestore τα ids δημιουργούνται από πριν, ώστε η τοπική λίστα να
     // ταιριάζει με το snapshot που θα ακολουθήσει.
-    const itemRefs = remoteDb ? drafts.map(() => doc(collection(remoteDb, 'items'))) : [];
+    const itemRefs = remoteDb ? drafts.map(() => doc(dataCollection(remoteDb, 'items'))) : [];
 
     const created: StockItem[] = drafts.map((draft, index) => ({
       ...toItemFields(draft),
@@ -1050,12 +1050,12 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (draft.price !== undefined) {
           const { price } = draft;
           ops.push((batch) =>
-            batch.set(doc(firestore, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
+            batch.set(dataDoc(firestore, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
           );
         }
         if (draft.quantity > 0) {
           ops.push((batch) =>
-            batch.set(doc(collection(firestore, 'movements')), {
+            batch.set(doc(dataCollection(firestore, 'movements')), {
               itemId: item.id,
               itemName: draft.name,
               type: 'προσθήκη' as MovementType,
@@ -1074,12 +1074,12 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       applied.forEach(({ item, price, size }) => {
         if (price !== undefined) {
           ops.push((batch) =>
-            batch.set(doc(firestore, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
+            batch.set(dataDoc(firestore, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
           );
         }
         if (size !== undefined) {
           ops.push((batch) =>
-            batch.update(doc(firestore, 'items', item.id), { packageSizeMl: size, updatedAt: serverTimestamp(), updatedBy })
+            batch.update(dataDoc(firestore, 'items', item.id), { packageSizeMl: size, updatedAt: serverTimestamp(), updatedBy })
           );
         }
       });
@@ -1087,8 +1087,8 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (replace) {
         previousItems.forEach((item) => {
           cancelPendingItemWrite(item.id);
-          ops.push((batch) => batch.delete(doc(firestore, 'items', item.id)));
-          if (item.id in previousPrices) ops.push((batch) => batch.delete(doc(firestore, 'itemPrices', item.id)));
+          ops.push((batch) => batch.delete(dataDoc(firestore, 'items', item.id)));
+          if (item.id in previousPrices) ops.push((batch) => batch.delete(dataDoc(firestore, 'itemPrices', item.id)));
         });
       }
 
@@ -1143,7 +1143,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         Object.entries(updates).map(([key, value]) => [key, value === undefined ? deleteField() : value])
       );
       try {
-        await updateDoc(doc(remoteDb, 'items', id), {
+        await updateDoc(dataDoc(remoteDb, 'items', id), {
           ...firestoreUpdates,
           updatedAt: serverTimestamp(),
           updatedBy,
@@ -1165,7 +1165,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (remoteDb) {
       try {
-        await deleteDoc(doc(remoteDb, 'items', id));
+        await deleteDoc(dataDoc(remoteDb, 'items', id));
       } catch (err) {
         reportWriteError(err);
         return;
@@ -1233,7 +1233,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const updatedBy = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
     const movementId = remoteDb
-      ? doc(collection(remoteDb, 'movements')).id
+      ? doc(dataCollection(remoteDb, 'movements')).id
       : `mov-${now}-${Math.random().toString(36).substring(2, 6)}`;
 
     const movement: StockMovement = {
@@ -1273,7 +1273,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     //    πριν απαντήσει ο server (trackSave).
     const { id: _movementId, ...movementData } = movement;
     const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    batch.update(dataDoc(remoteDb, 'items', id), {
       status,
       statusBy: updatedBy,
       statusAt: serverTimestamp(),
@@ -1281,7 +1281,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...movementData, timestamp: serverTimestamp() });
+    batch.set(dataDoc(remoteDb, 'movements', movementId), { ...movementData, timestamp: serverTimestamp() });
 
     trackSave(batch.commit(), label, {
       action: undo,
@@ -1381,7 +1381,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // της κίνησής της) — ή τη σβήνει, αν πριν δεν υπήρχε. Ο server ελέγχει ότι ταιριάζουν
       // με τα previous* της κίνησης που αναιρείται, και ότι δεν πέρασε το όριο χρόνου.
       const batch = writeBatch(remoteDb);
-      batch.update(doc(remoteDb, 'items', id), {
+      batch.update(dataDoc(remoteDb, 'items', id), {
         status: previous.status,
         statusBy: previous.statusBy ?? deleteField(),
         statusAt: previous.statusAt ? Timestamp.fromMillis(previous.statusAt) : deleteField(),
@@ -1389,7 +1389,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updatedAt: serverTimestamp(),
         updatedBy,
       });
-      batch.update(doc(remoteDb, 'movements', movementId), { undone: true });
+      batch.update(dataDoc(remoteDb, 'movements', movementId), { undone: true });
       trackSave(batch.commit(), `Αναίρεση: ${item.name}`, {
         onSaved: () => showToast('Η αναφορά αναιρέθηκε'),
         onError: reportWriteError,
@@ -1404,7 +1404,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const newMovementId = () =>
     remoteDb
-      ? doc(collection(remoteDb, 'movements')).id
+      ? doc(dataCollection(remoteDb, 'movements')).id
       : `mov-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
 
   const markOrdered = (orders: Array<{ id: string; quantity: number }>) => {
@@ -1456,13 +1456,13 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const batch = writeBatch(firestore);
       targets.slice(start, start + BATCH_LIMIT / 2).forEach(({ item }, offset) => {
         const { id: movementId, ...data } = movements[start + offset];
-        batch.update(doc(firestore, 'items', item.id), {
+        batch.update(dataDoc(firestore, 'items', item.id), {
           orderedBy: by,
           orderedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
           updatedBy: by,
         });
-        batch.set(doc(firestore, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+        batch.set(dataDoc(firestore, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
       });
       commits.push(batch.commit());
     }
@@ -1525,7 +1525,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    batch.update(dataDoc(remoteDb, 'items', id), {
       status: 'none',
       statusBy: deleteField(),
       statusAt: deleteField(),
@@ -1536,7 +1536,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportWriteError,
@@ -1596,7 +1596,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    batch.update(dataDoc(remoteDb, 'items', id), {
       faultDescription: description,
       faultBy: by,
       faultAt: serverTimestamp(),
@@ -1604,7 +1604,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: (err) => {
@@ -1656,7 +1656,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    batch.update(dataDoc(remoteDb, 'items', id), {
       faultDescription: deleteField(),
       faultBy: deleteField(),
       faultAt: deleteField(),
@@ -1664,7 +1664,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportWriteError,
@@ -1726,7 +1726,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    batch.update(dataDoc(remoteDb, 'items', id), {
       status: 'none',
       statusBy: deleteField(),
       statusAt: deleteField(),
@@ -1736,7 +1736,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportWriteError,
@@ -1816,7 +1816,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const batch = writeBatch(firestore);
       targets.slice(start, start + BATCH_LIMIT / 2).forEach(({ item }, offset) => {
         const { id: movementId, ...data } = movements[start + offset];
-        batch.update(doc(firestore, 'items', item.id), {
+        batch.update(dataDoc(firestore, 'items', item.id), {
           status: 'none',
           statusBy: deleteField(),
           statusAt: deleteField(),
@@ -1824,7 +1824,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           updatedAt: serverTimestamp(),
           updatedBy: by,
         });
-        batch.set(doc(firestore, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+        batch.set(dataDoc(firestore, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
       });
       commits.push(batch.commit());
     }
@@ -1872,7 +1872,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     for (let start = 0; start < restorable.length; start += BATCH_LIMIT / 2) {
       const batch = writeBatch(firestore);
       restorable.slice(start, start + BATCH_LIMIT / 2).forEach(({ itemId, movementId, previous }) => {
-        batch.update(doc(firestore, 'items', itemId), {
+        batch.update(dataDoc(firestore, 'items', itemId), {
           status: previous.status,
           statusBy: previous.statusBy ?? deleteField(),
           statusAt: previous.statusAt ? Timestamp.fromMillis(previous.statusAt) : deleteField(),
@@ -1880,7 +1880,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           updatedAt: serverTimestamp(),
           updatedBy: by,
         });
-        batch.update(doc(firestore, 'movements', movementId), { undone: true });
+        batch.update(dataDoc(firestore, 'movements', movementId), { undone: true });
       });
       commits.push(batch.commit());
     }
@@ -1903,7 +1903,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         for (let start = 0; start < ids.length; start += BATCH_LIMIT) {
           const batch = writeBatch(firestore);
-          ids.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(doc(firestore, 'items', id)));
+          ids.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(dataDoc(firestore, 'items', id)));
           await batch.commit();
         }
       } catch (err) {

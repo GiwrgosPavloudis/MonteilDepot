@@ -1,7 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addDoc,
-  collection,
   deleteDoc,
   doc,
   limit,
@@ -15,6 +14,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { DocumentData, DocumentSnapshot } from 'firebase/firestore';
+import { dataCollection, dataDoc } from '../lib/firestorePaths';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 
 import { db, isFirebaseConfigured, storage } from '../lib/firebase';
@@ -226,12 +226,12 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const onError = (err: unknown) => console.warn('Jobs sync failed:', err);
     const unconfirmedBottles = new Map<string, string>();
-    const jobsRef = collection(firestore, 'jobs');
-    const bottlesRef = collection(firestore, 'jobConsumables');
+    const jobsRef = dataCollection(firestore, 'jobs');
+    const bottlesRef = dataCollection(firestore, 'jobConsumables');
     const unsubs = [
-      onSnapshot(collection(firestore, 'locations'), (snap) => setLocations(snap.docs.map(toLocation)), onError),
+      onSnapshot(dataCollection(firestore, 'locations'), (snap) => setLocations(snap.docs.map(toLocation)), onError),
       onSnapshot(
-        collection(firestore, 'locationStats'),
+        dataCollection(firestore, 'locationStats'),
         (snap) =>
           setStats(Object.fromEntries(snap.docs.map((d) => [d.id, (d.get('products') ?? {}) as Record<string, number[]>]))),
         onError
@@ -276,7 +276,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (isAdmin) {
       unsubs.push(
         onSnapshot(
-          query(collection(firestore, 'jobCosts'), orderBy('checkoutAt', 'desc'), limit(ADMIN_JOB_LIMIT)),
+          query(dataCollection(firestore, 'jobCosts'), orderBy('checkoutAt', 'desc'), limit(ADMIN_JOB_LIMIT)),
           (snap) => setRemoteCosts(Object.fromEntries(snap.docs.map((d) => [d.id, toJobCost(d)]))),
           onError
         )
@@ -321,7 +321,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       showToast(label);
       return;
     }
-    trackSave(setDoc(doc(collection(remoteDb, 'locations')), { name, address, active: true, createdAt: serverTimestamp() }), label, {
+    trackSave(setDoc(doc(dataCollection(remoteDb, 'locations')), { name, address, active: true, createdAt: serverTimestamp() }), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportError,
     });
@@ -332,7 +332,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       commitLocal({ locations: localRef.current.locations.map((l) => (l.id === id ? { ...l, active } : l)) });
       return;
     }
-    updateDoc(doc(remoteDb, 'locations', id), { active }).catch(reportError);
+    updateDoc(dataDoc(remoteDb, 'locations', id), { active }).catch(reportError);
   };
 
   const addJob = (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>) => {
@@ -350,7 +350,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       showToast(label);
       return;
     }
-    trackSave(setDoc(doc(collection(remoteDb, 'jobs')), { ...base, createdAt: serverTimestamp() }), label, {
+    trackSave(setDoc(doc(dataCollection(remoteDb, 'jobs')), { ...base, createdAt: serverTimestamp() }), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportError,
     });
@@ -360,7 +360,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!remoteDb) {
       commitLocal({ jobs: localRef.current.jobs.filter((job) => job.id !== id) });
     } else {
-      deleteDoc(doc(remoteDb, 'jobs', id)).catch(reportError);
+      deleteDoc(dataDoc(remoteDb, 'jobs', id)).catch(reportError);
     }
     showToast('Η εργασία διαγράφηκε');
   };
@@ -376,7 +376,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       commitLocal({ locations: [...localRef.current.locations, project] });
       return project;
     }
-    setDoc(doc(remoteDb, 'locations', id), {
+    setDoc(dataDoc(remoteDb, 'locations', id), {
       name,
       address: '',
       active: true,
@@ -442,7 +442,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const firestore = remoteDb;
-    const jobRef = job ? doc(firestore, 'jobs', job.id) : doc(collection(firestore, 'jobs'));
+    const jobRef = job ? dataDoc(firestore, 'jobs', job.id) : doc(dataCollection(firestore, 'jobs'));
     // Τα rules διαβάζουν κάθε προϊόν, με όριο αναγνώσεων ανά batch: η εργασία μπαίνει στο πρώτο.
     const commits: Array<Promise<void>> = [];
     for (let start = 0; start < valid.length; start += START_BATCH_PRODUCTS) {
@@ -454,7 +454,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       valid.slice(start, start + START_BATCH_PRODUCTS).forEach(({ item, count, size }) => {
         for (let n = 0; n < count; n += 1) {
-          batch.set(doc(collection(firestore, 'jobConsumables')), {
+          batch.set(doc(dataCollection(firestore, 'jobConsumables')), {
             ...bottleFields(project.id, item, bottleSize(item, size)),
             jobId: jobRef.id,
             createdAt: serverTimestamp(),
@@ -485,7 +485,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       return;
     }
-    addDoc(collection(remoteDb, 'jobConsumables'), {
+    addDoc(dataCollection(remoteDb, 'jobConsumables'), {
       ...bottleFields(job.locationId, item, packageSize),
       jobId: job.id,
       createdAt: serverTimestamp(),
@@ -498,7 +498,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     removedBottles.current.add(bottle.id);
-    deleteDoc(doc(remoteDb, 'jobConsumables', bottle.id)).catch(reportError);
+    deleteDoc(dataDoc(remoteDb, 'jobConsumables', bottle.id)).catch(reportError);
   };
 
   const setRemaining: JobsContextType['setRemaining'] = (bottle, remainingFraction) => {
@@ -511,7 +511,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       return;
     }
-    updateDoc(doc(remoteDb, 'jobConsumables', bottle.id), {
+    updateDoc(dataDoc(remoteDb, 'jobConsumables', bottle.id), {
       remainingFraction,
       consumedAmount: consumed,
       updatedAt: serverTimestamp(),
@@ -529,7 +529,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const target = storageRef(storage, `jobPhotos/${ownerId}/${jobId}/checkout.jpg`);
       await uploadBytes(target, photo, { contentType: photo.type || 'image/jpeg' });
       const url = await getDownloadURL(target);
-      await updateDoc(doc(remoteDb, 'jobs', jobId), { checkoutPhotoUrl: url, photoPending: false, updatedAt: serverTimestamp() });
+      await updateDoc(dataDoc(remoteDb, 'jobs', jobId), { checkoutPhotoUrl: url, photoPending: false, updatedAt: serverTimestamp() });
       await deleteLocalPhoto(jobId);
     } catch (err) {
       console.warn('Photo upload failed, will retry:', err);
@@ -546,7 +546,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     // Χωρίς await: εκτός σύνδεσης η υπόσχεση δεν ολοκληρώνεται, και η φωτογραφία είναι ήδη στη συσκευή.
-    updateDoc(doc(remoteDb, 'jobs', job.id), { photoPending: true, updatedAt: serverTimestamp() }).catch(reportError);
+    updateDoc(dataDoc(remoteDb, 'jobs', job.id), { photoPending: true, updatedAt: serverTimestamp() }).catch(reportError);
     void uploadPhoto(job.id, job.workerId);
   };
 
@@ -599,7 +599,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     trackSave(
-      updateDoc(doc(remoteDb, 'jobs', job.id), {
+      updateDoc(dataDoc(remoteDb, 'jobs', job.id), {
         status: 'submitted',
         checkoutAt: serverTimestamp(),
         ...(workerNote ? { workerNote } : {}),

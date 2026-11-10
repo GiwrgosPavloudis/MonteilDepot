@@ -61,6 +61,7 @@ StockTracer/
 │  │  └─ NumpadModal             # δεν χρησιμοποιείται (ενότητα 13)
 │  └─ lib/
 │     ├─ firebase.ts             # init Firebase, emulators, isFirebaseConfigured
+│     ├─ firestorePaths.ts       # όλες οι διαδρομές Firestore του client
 │     ├─ stockStatus.ts          # κατάσταση/τύπος είδους, κείμενα αναφορών, helpers λίστας
 │     ├─ consumption.ts          # κατανάλωση, μορφή ποσότητας, ανωμαλία, βήματα, πρόχειρο, JOB_CONFIG
 │     ├─ measure.ts              # τρόπος μέτρησης: Υγρό, Τεμάχιο, Εξοπλισμός, και ο κανόνας αρχικής τιμής
@@ -77,10 +78,12 @@ StockTracer/
 │  ├─ src/notify-logic.ts        # καθαρή λογική ειδοποιήσεων και κείμενα/templates
 │  ├─ src/jobs.ts, jobs-logic.ts # trigger υποβολής εργασίας, ανωμαλία
 │  ├─ src/shared.ts              # init admin, ρόλοι, requireMember/requireAdmin
+│  ├─ src/paths.ts               # όλες οι διαδρομές Firestore του server και των scripts
 │  └─ scripts/                   # set-role, seed-products, set-measure-modes, fix-name-fragments (.mjs, χειροκίνητα)
 ├─ scripts/start-local.mjs       # τοπική εκκίνηση με ένα πάτημα
 ├─ tests/consumption.test.ts     # unit tests κατανάλωσης και ανωμαλίας
 ├─ tests/pdf-import.test.ts      # εισαγωγή PDF/CSV/JSON/Word, με το tests/fixtures/katalogos-dokimi.pdf
+├─ tests/paths.test.ts           # καμία διαδρομή Firestore με το χέρι· client, server και rules δείχνουν τις ίδιες συλλογές
 ├─ tests/e2e/                    # σενάρια browser (npm run test:e2e, οδηγίες στο README)
 ├─ public/                       # εικονίδια PWA
 ├─ firestore.rules, storage.rules # κανόνες ασφαλείας
@@ -408,7 +411,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 | Διπλό κλικ στο `Εκκίνηση StockTracer.cmd` | `scripts/start-local.mjs`: emulators, εφαρμογή, browser. Δεδομένα και logs στο `%LOCALAPPDATA%\StockTracer` |
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | `oxlint` |
-| `npm test` | `node --test tests/consumption.test.ts tests/pdf-import.test.ts` |
+| `npm test` | `node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts` |
 | `npm run test:e2e` | Σενάρια browser, μόνο στο δεύτερο σετ emulators. Περιμένει έως 2 λεπτά να ετοιμαστούν emulators, functions και εφαρμογές (`npm install --prefix tests/e2e` την πρώτη φορά, οδηγίες στο README) |
 | `npm run preview` | Προεπισκόπηση του build |
 | `npm run build --prefix functions` | Build των functions |

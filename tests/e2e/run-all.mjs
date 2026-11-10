@@ -6,12 +6,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { ROOT } from './paths.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, '.output');
 mkdirSync(OUT, { recursive: true });
 
-const CLEAR_URL = 'http://127.0.0.1:8180/emulator/v1/projects/demo-stocktracer/databases/(default)/documents';
+const CLEAR_URL = ROOT;
 const LOGIN_FUNCTION = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1/loginWithCode';
 const APPS = ['http://localhost:5273/', 'http://localhost:5374/'];
 const READY_TIMEOUT_MS = 120_000;

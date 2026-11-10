@@ -8,6 +8,7 @@
 // Το όνομα συγκρίνεται χωρίς κεφαλαία/τόνους, όπως και στη σύνδεση.
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { dataCollectionPath } from '../src/paths.ts';
 
 const [, , label, role] = process.argv;
 if (!label || !['admin', 'worker'].includes(role)) {
@@ -27,7 +28,7 @@ const normalize = (value) =>
 initializeApp({ projectId: process.env.GCLOUD_PROJECT });
 const db = getFirestore();
 
-const snap = await db.collection('accessCodes').get();
+const snap = await db.collection(dataCollectionPath('accessCodes')).get();
 const match = snap.docs.find((doc) => normalize(doc.get('label')) === normalize(label));
 if (!match) {
   console.error(`Δεν βρέθηκε κωδικός με όνομα «${label}».`);

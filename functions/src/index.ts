@@ -28,7 +28,7 @@ import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
-import { db, parseRole, requireAdmin } from './shared.js';
+import { dataCollection, dataDoc, db, parseRole, requireAdmin } from './shared.js';
 import type { Role } from './shared.js';
 
 // Ειδοποιήσεις Διαχειριστών (άμεσο «Τελείωσε», ημερήσια σύνοψη, δοκιμές).
@@ -56,8 +56,8 @@ const REGISTER_LIMIT = { maxFailures: 10, windowMs: 60 * 60_000, lockMs: 60 * 60
 
 type Limit = typeof IP_LIMIT;
 
-const accessCodes = db.collection('accessCodes');
-const nameIndex = db.collection('nameIndex');
+const accessCodes = dataCollection('accessCodes');
+const nameIndex = dataCollection('nameIndex');
 const loginAttempts = db.collection('loginAttempts');
 const setupDoc = db.doc('meta/setup');
 
@@ -374,8 +374,8 @@ export const deleteAccessCode = onCall(async (request) => {
     tx.delete(nameDoc(String(target.get('label') ?? '')));
     tx.delete(target.ref);
     // Τα «Συχνά» και οι ρυθμίσεις ειδοποιήσεων φεύγουν μαζί με τον κωδικό.
-    tx.delete(db.doc(`userPrefs/${id}`));
-    tx.delete(db.doc(`notificationSettings/${id}`));
+    tx.delete(dataDoc('userPrefs', id));
+    tx.delete(dataDoc('notificationSettings', id));
   });
 
   // Τα rules κόβουν ήδη την πρόσβαση (το έγγραφο δεν υπάρχει)· η διαγραφή του χρήστη Auth

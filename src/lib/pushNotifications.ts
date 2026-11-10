@@ -7,7 +7,8 @@
  * iPhone: λειτουργεί μόνο από iOS 16.4 και μόνο όταν η εφαρμογή έχει προστεθεί στην αρχική
  * οθόνη από το Safari και ανοίγει από εκεί· η άδεια ζητείται μόνο μετά από πάτημα κουμπιού.
  */
-import { arrayRemove, arrayUnion, doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, serverTimestamp, setDoc } from 'firebase/firestore';
+import { dataDoc } from './firestorePaths';
 import { deleteToken, getMessaging, getToken, isSupported } from 'firebase/messaging';
 
 import { app, db, isFirebaseConfigured } from './firebase';
@@ -76,7 +77,7 @@ export const enablePush = async (uid: string): Promise<string> => {
     serviceWorkerRegistration: await serviceWorkerReady(),
   });
   await setDoc(
-    doc(db, 'notificationSettings', uid),
+    dataDoc(db, 'notificationSettings', uid),
     { tokens: arrayUnion(token), updatedAt: serverTimestamp() },
     { merge: true }
   );
@@ -93,7 +94,7 @@ export const disablePush = async (uid: string): Promise<void> => {
   const token = getDeviceToken();
   if (db && token) {
     await setDoc(
-      doc(db, 'notificationSettings', uid),
+      dataDoc(db, 'notificationSettings', uid),
       { tokens: arrayRemove(token), updatedAt: serverTimestamp() },
       { merge: true }
     );

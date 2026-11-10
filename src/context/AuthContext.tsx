@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { FirebaseError } from 'firebase/app';
 import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { dataCollection, dataDoc } from '../lib/firestorePaths';
 import { httpsCallable } from 'firebase/functions';
 
 import { auth, db, functions, isFirebaseConfigured } from '../lib/firebase';
@@ -314,7 +315,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const firebaseAuth = remote.auth;
 
     return onSnapshot(
-      doc(remote.db, 'accessCodes', sessionUser.id),
+      dataDoc(remote.db, 'accessCodes', sessionUser.id),
       (snap) => {
         if (snap.exists()) {
           setOwnCode(toAccessCode(snap.id, snap.data()));
@@ -339,7 +340,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     return onSnapshot(
-      collection(remote.db, 'accessCodes'),
+      dataCollection(remote.db, 'accessCodes'),
       (snap) => {
         const loaded = snap.docs.map((docSnap) => toAccessCode(docSnap.id, docSnap.data()));
         setCodes(loaded.sort((a, b) => a.createdAt - b.createdAt));

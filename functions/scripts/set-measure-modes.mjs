@@ -10,6 +10,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 import { inferMeasureMode, MEASURE_LABEL, parseMeasureMode } from '../../src/lib/measure.ts';
+import { dataCollectionPath } from '../src/paths.ts';
 
 const unknown = process.argv.slice(2).filter((arg) => arg !== '--dry-run');
 if (unknown.length > 0) {
@@ -21,7 +22,7 @@ const BATCH_LIMIT = 400;
 
 initializeApp({ projectId: process.env.GCLOUD_PROJECT });
 const db = getFirestore();
-const items = await db.collection('items').get();
+const items = await db.collection(dataCollectionPath('items')).get();
 
 const isMachine = (doc) => doc.get('kind') === 'machine';
 const pending = items.docs.filter((doc) => !isMachine(doc) && parseMeasureMode(doc.get('measureMode')) === 'liquid' && doc.get('measureMode') === undefined);

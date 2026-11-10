@@ -5,6 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { FS, ROOT } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -12,8 +13,6 @@ const OUT = path.join(HERE, 'shots');
 await mkdir(OUT, { recursive: true });
 const PHOTO = process.argv[2] ?? fileURLToPath(new URL('../../public/pwa-512.png', import.meta.url));
 const APP = 'http://localhost:5273/';
-const ROOT = 'http://127.0.0.1:8180/emulator/v1/projects/demo-stocktracer/databases/(default)/documents';
-const FS = 'http://127.0.0.1:8180/v1/projects/demo-stocktracer/databases/(default)/documents';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 
 const results = [];

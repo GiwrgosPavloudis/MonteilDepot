@@ -58,12 +58,15 @@ src/
   lib/roles.ts               # ρόλοι (Εργάτης/Διαχειριστής): ετικέτες, parseRole
   lib/search.ts              # αναζήτηση χωρίς τόνους, φίλτρο κατηγορίας / «Συχνά»
   lib/firebase.ts            # init + isFirebaseConfigured flag
+  lib/firestorePaths.ts      # ΟΛΕΣ οι διαδρομές Firestore του client (dataCollection, dataDoc)
   lib/categories.ts          # DEFAULT_CATEGORIES/DEFAULT_UNITS + sortCategories
   lib/importFile.ts          # parser CSV/JSON, aliases, IMPORT_TEMPLATE_CSV
   context/AuthContext.tsx    # κωδικοί πρόσβασης, συνεδρία χωρίς λήξη, first-run setup
   context/StockContext.tsx   # items/movements/categories state, debounce, optimistic UI
   components/                # MainContent + παρουσιακά components
 functions/src/index.ts       # Cloud Functions: έλεγχος κωδικών, custom tokens, rate limit
+functions/src/paths.ts       # ΟΛΕΣ οι διαδρομές Firestore του server και των scripts (θέλουν Node ≥ 22.18)
+tests/e2e/paths.mjs          # οι διαδρομές Firestore των σεναρίων browser
 functions/scripts/set-role.mjs # αλλαγή ρόλου κωδικού (emulator ή παραγωγή)
 functions/scripts/seed-products.mjs # αρχικά προϊόντα εργασιών (μόνο χειροκίνητα)
 functions/scripts/set-measure-modes.mjs # εφάπαξ «Τρόπος μέτρησης» σε υπάρχοντα είδη (--dry-run)
@@ -72,6 +75,9 @@ firestore.rules              # security rules (ρόλοι, εργασίες)
 storage.rules                # φωτογραφίες εργασιών
 tests/                       # unit tests (npm test)
 ```
+
+**Διαδρομές Firestore:** ποτέ με το χέρι (`doc(db, 'items', id)`, `db.collection('items')`). Κάθε νέα συλλογή
+μπαίνει στα κεντρικά αρχεία και στα rules· το `tests/paths.test.ts` αποτυγχάνει αλλιώς.
 
 ### Σύνδεση με Firebase
 Η σύνδεση γίνεται με **όνομα + 4ψήφιο κωδικό**, και ο έλεγχος **δεν γίνεται ποτέ στον

@@ -33,7 +33,8 @@ import {
   TIME_ZONE,
 } from './notify-logic.js';
 import type { Channels, Message, NotificationSettings, ShortageItem } from './notify-logic.js';
-import { db, requireAdmin } from './shared.js';
+import { dataTriggerPath } from './paths.js';
+import { dataCollection, dataDoc, db, requireAdmin } from './shared.js';
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 // Αποστολέας: διεύθυνση από domain επιβεβαιωμένο στο Resend (functions/.env → EMAIL_FROM).
@@ -67,9 +68,9 @@ interface Delivery {
 
 /** Όλοι οι ενεργοί Διαχειριστές με τις ρυθμίσεις τους (ο ρόλος από το έγγραφο, όπως παντού). */
 const adminRecipients = async (): Promise<Recipient[]> => {
-  const admins = await db.collection('accessCodes').where('role', '==', 'admin').get();
+  const admins = await dataCollection('accessCodes').where('role', '==', 'admin').get();
   if (admins.empty) return [];
-  const settings = await db.getAll(...admins.docs.map((d) => db.doc(`notificationSettings/${d.id}`)));
+  const settings = await db.getAll(...admins.docs.map((d) => dataDoc('notificationSettings', d.id)));
   return admins.docs.map((d, i) => ({
     uid: d.id,
     label: String(d.get('label') ?? ''),
@@ -107,7 +108,7 @@ const sendPush = async (recipient: Recipient, message: Message): Promise<Deliver
     .map((r, i) => (r.error && /registration-token-not-registered|invalid-registration-token|invalid-argument/.test(r.error.code) ? tokens[i] : null))
     .filter((t): t is string => t !== null);
   if (invalid.length) {
-    await db.doc(`notificationSettings/${recipient.uid}`).set({ tokens: FieldValue.arrayRemove(...invalid) }, { merge: true });
+    await dataDoc('notificationSettings', recipient.uid).set({ tokens: FieldValue.arrayRemove(...invalid) }, { merge: true });
   }
 
   return response.successCount > 0
@@ -153,7 +154,7 @@ const deliver = async (
   );
   const batch = db.batch();
   for (const r of results) {
-    batch.set(db.collection('notificationLog').doc(), {
+    batch.set(dataCollection('notificationLog').doc(), {
       kind,
       channel: r.channel,
       status: r.status,
@@ -169,7 +170,7 @@ const deliver = async (
 };
 
 const openShortages = async (): Promise<ShortageItem[]> => {
-  const snap = await db.collection('items').where('status', 'in', ['low', 'out']).get();
+  const snap = await dataCollection('items').where('status', 'in', ['low', 'out']).get();
   return snap.docs.filter((d) => !isMachineItem(d.get('kind'), d.get('category'))).map((d) => ({
     name: String(d.get('name') ?? 'Χωρίς όνομα'),
     status: d.get('status') === 'out' ? 'out' : 'low',
@@ -180,7 +181,7 @@ const openShortages = async (): Promise<ShortageItem[]> => {
 // ── Άμεσο «Τελείωσε» ──────────────────────────────────────────────────────────
 
 export const notifyOnOutReport = onDocumentCreated(
-  { document: 'movements/{movementId}', secrets: [RESEND_API_KEY] },
+  { document: dataTriggerPath('movements', 'movementId'), secrets: [RESEND_API_KEY] },
   async (event) => {
     const data = event.data?.data();
     if (!data || data.type !== 'αναφορά' || data.status !== 'out') return;
@@ -212,7 +213,7 @@ export const runDailySummaries = async (now: Date, onlyUid?: string) => {
   for (const r of recipients) {
     if (summary) deliveries.push(...(await deliver(r, 'daily-summary', summary, r.settings.dailySummary)));
     if (!onlyUid) {
-      await db.doc(`notificationSettings/${r.uid}`).set({ lastSummaryDate: athensClock(now).date }, { merge: true });
+      await dataDoc('notificationSettings', r.uid).set({ lastSummaryDate: athensClock(now).date }, { merge: true });
     }
   }
   return { recipients: recipients.length, empty: summary === null, deliveries };

@@ -10,6 +10,7 @@
 //               npm run fix-name-fragments --prefix functions -- --dry-run
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { dataCollectionPath, dataDocPath } from '../src/paths.ts';
 
 const FIXES = [
   { fragment: '(όξινο)', target: 'Αλατοκαθαριστικό', name: 'Αλατοκαθαριστικό (όξινο)' },
@@ -47,7 +48,7 @@ const joinDescriptions = (target, fragment) => {
 
 initializeApp({ projectId: process.env.GCLOUD_PROJECT });
 const db = getFirestore();
-const items = await db.collection('items').get();
+const items = await db.collection(dataCollectionPath('items')).get();
 const byName = (name) => items.docs.filter((doc) => normalize(doc.get('name')) === normalize(name));
 
 console.log(`${dryRun ? 'ΔΟΚΙΜΗ, δεν γράφεται τίποτα. ' : ''}Project: ${process.env.GCLOUD_PROJECT ?? '(άγνωστο)'}. Είδη: ${items.size}.`);
@@ -69,10 +70,10 @@ for (const fix of FIXES) {
   const [fragment] = fragments;
   const [target] = targets;
   const [price, bottles, favorites, movements] = await Promise.all([
-    db.doc(`itemPrices/${fragment.id}`).get(),
-    db.collection('jobConsumables').where('productId', '==', fragment.id).get(),
-    db.collection('userPrefs').where('favorites', 'array-contains', fragment.id).get(),
-    db.collection('movements').where('itemId', '==', fragment.id).get(),
+    db.doc(dataDocPath('itemPrices', fragment.id)).get(),
+    db.collection(dataCollectionPath('jobConsumables')).where('productId', '==', fragment.id).get(),
+    db.collection(dataCollectionPath('userPrefs')).where('favorites', 'array-contains', fragment.id).get(),
+    db.collection(dataCollectionPath('movements')).where('itemId', '==', fragment.id).get(),
   ]);
   if (price.exists) reasons.push('το κομμάτι έχει τιμή');
   if (!bottles.empty) reasons.push(`το κομμάτι έχει ${bottles.size} μπουκάλια σε εργασίες`);
