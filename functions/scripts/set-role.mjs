@@ -6,9 +6,11 @@
 //               npm run set-role --prefix functions -- "Όνομα" worker
 //
 // Το όνομα συγκρίνεται χωρίς κεφαλαία/τόνους, όπως και στη σύνδεση.
+import './require-node.mjs';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { dataCollectionPath } from '../src/paths.ts';
+
+const { dataCollectionPath } = await import('../src/paths.ts');
 
 const [, , label, role] = process.argv;
 if (!label || !['admin', 'worker'].includes(role)) {

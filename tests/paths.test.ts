@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { nodeVersionError } from '../functions/scripts/require-node.mjs';
 import { DATA_COLLECTIONS as SERVER } from '../functions/src/paths.ts';
 import { DATA_COLLECTIONS as CLIENT } from '../src/lib/firestorePaths.ts';
 
@@ -47,6 +48,24 @@ describe('κεντρικές διαδρομές Firestore', () => {
     const files = [...filesIn('functions/src', ['.ts']), ...filesIn('functions/scripts', ['.mjs'])].filter((file) => !file.endsWith('paths.ts'));
     // Το loginAttempts μένει global, και το meta/setup φεύγει μαζί με τη δημόσια εγγραφή.
     assert.deepEqual(offenders(files, /\bdb\.(collection|doc)\([`'"]/, /'loginAttempts'|'meta\/setup'/), []);
+  });
+
+  it('κάθε script ελέγχει πρώτα την έκδοση του Node και φορτώνει τα .ts μετά από αυτήν', () => {
+    const scripts = filesIn('functions/scripts', ['.mjs']).filter((file) => !file.endsWith('require-node.mjs'));
+    assert.ok(scripts.length >= 4);
+    scripts.forEach((file) => {
+      const text = readFileSync(path.join(ROOT, file), 'utf8');
+      assert.match(text.match(/^import [^\n]*/m)?.[0] ?? '', /require-node\.mjs/, file);
+      assert.doesNotMatch(text, /^import .*\.ts';/m, file);
+    });
+  });
+
+  it('το μήνυμα έκδοσης Node', () => {
+    assert.equal(nodeVersionError('22.18.0'), null);
+    assert.equal(nodeVersionError('22.19.1'), null);
+    assert.equal(nodeVersionError('24.1.0'), null);
+    assert.match(nodeVersionError('22.17.9') ?? '', /Node 22\.18 ή νεότερο.*22\.17\.9/);
+    assert.match(nodeVersionError('20.11.0') ?? '', /20\.11\.0/);
   });
 
   it('τα triggers δεν γράφουν διαδρομή με το χέρι', () => {

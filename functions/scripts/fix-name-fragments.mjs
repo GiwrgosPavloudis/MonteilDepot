@@ -8,9 +8,11 @@
 //               npm run fix-name-fragments --prefix functions -- --dry-run
 //   Παραγωγή:   GOOGLE_APPLICATION_CREDENTIALS=<service-account.json> GCLOUD_PROJECT=<project> \
 //               npm run fix-name-fragments --prefix functions -- --dry-run
+import './require-node.mjs';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import { dataCollectionPath, dataDocPath } from '../src/paths.ts';
+
+const { dataCollectionPath, dataDocPath } = await import('../src/paths.ts');
 
 const FIXES = [
   { fragment: '(όξινο)', target: 'Αλατοκαθαριστικό', name: 'Αλατοκαθαριστικό (όξινο)' },

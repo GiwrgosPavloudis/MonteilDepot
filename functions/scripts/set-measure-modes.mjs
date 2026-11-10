@@ -6,11 +6,13 @@
 //               npm run set-measure-modes --prefix functions -- --dry-run
 //   Παραγωγή:   GOOGLE_APPLICATION_CREDENTIALS=<service-account.json> GCLOUD_PROJECT=<project> \
 //               npm run set-measure-modes --prefix functions -- --dry-run
+import './require-node.mjs';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-import { inferMeasureMode, MEASURE_LABEL, parseMeasureMode } from '../../src/lib/measure.ts';
-import { dataCollectionPath } from '../src/paths.ts';
+const { inferMeasureMode, MEASURE_LABEL, parseMeasureMode } = await import('../../src/lib/measure.ts');
+const { dataCollectionPath } = await import('../src/paths.ts');
+
 
 const unknown = process.argv.slice(2).filter((arg) => arg !== '--dry-run');
 if (unknown.length > 0) {
