@@ -32,6 +32,7 @@ const SUITES = [
   { name: 'order-flow', clear: true, seed: true, users: true },
   { name: 'hide-location', clear: true, seed: true },
   { name: 'roles-api', clear: true },
+  { name: 'org-isolation', clear: true },
 ];
 
 const filters = process.argv.slice(2);

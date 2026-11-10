@@ -34,8 +34,11 @@ describe('κεντρικές διαδρομές Firestore', () => {
 
   it('κάθε συλλογή του client έχει match στα rules, και καμία δεν περισσεύει', () => {
     const rules = readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
-    const matched = [...rules.matchAll(/^ {4}match \/(\w+)\/\{/gm)].map((m) => m[1]);
-    assert.deepEqual(matched.sort(), [...CLIENT].sort());
+    // Τα παλιά στο root μένουν μέχρι το βήμα 9 του docs/ORGANIZATIONS_PLAN.md.
+    const root = [...rules.matchAll(/^ {4}match \/(\w+)\/\{/gm)].map((m) => m[1]).filter((name) => name !== 'organizations');
+    assert.deepEqual(root.sort(), [...CLIENT].sort());
+    const inOrg = [...rules.matchAll(/^ {6}match \/(\w+)\/\{/gm)].map((m) => m[1]);
+    assert.deepEqual(inOrg.sort(), [...CLIENT].sort());
   });
 
   it('ο client δεν γράφει διαδρομή με το χέρι', () => {

@@ -9,6 +9,14 @@ export const FS = `${FIRESTORE}/v1/${DOCS}`;
 /** Το endpoint που αδειάζει ολόκληρη τη δοκιμαστική βάση. */
 export const ROOT = `${FIRESTORE}/emulator/v1/${DATABASE}`;
 
+/** Τα δεδομένα ενός οργανισμού: REST βάση και όνομα εγγράφου για `:commit`. */
+export const orgFs = (orgId) => `${FS}/organizations/${orgId}`;
+export const orgDocs = (orgId) => `${DOCS}/organizations/${orgId}`;
+
+/** Ο κάδος του Storage στο δοκιμαστικό σετ, και η διαδρομή μιας φωτογραφίας εργασίας. */
+export const STORAGE = 'http://127.0.0.1:9290/v0/b/demo-stocktracer.appspot.com/o';
+export const jobPhotoPath = (orgId, uid, jobId, file) => `organizations/${orgId}/jobPhotos/${uid}/${jobId}/${file}`;
+
 /** Ο οργανισμός των σεναρίων. Το έγγραφο το φτιάχνει το ensureOrg του provision.mjs. */
 export const ORG_ID = 'org-e2e';
 export const ORG_CODE = 'δοκιμη-e2e';

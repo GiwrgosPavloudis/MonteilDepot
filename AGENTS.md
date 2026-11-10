@@ -94,6 +94,11 @@ client**. Το `AuthContext` καλεί την callable `loginWithCode`, παί�
 (`requireMember`). Ο κωδικός δεν κάνει διάκριση πεζών/κεφαλαίων/τόνων (`normalizeOrgCode`). Κάθε αποτυχία σύνδεσης
 δίνει το ίδιο «Λάθος στοιχεία» στον ίδιο χρόνο: όλα τα βήματα, και το scrypt, γίνονται πάντα (`NO_DOC`, `DUMMY_SALT`).
 Συσκευή με παλιά συνεδρία χωρίς claim: μία ανανέωση, και μετά αποσύνδεση με «Συνδέσου ξανά»· χωρίς δίκτυο δεν αποσυνδέεται.
+**Rules ανά οργανισμό:** κάθε συλλογή έχει `match` μέσα στο `organizations/{orgId}` **και** (μέχρι το βήμα 9) στο root,
+που καλούν τις ίδιες συναρτήσεις με παράμετρο `org` (`''` = root): `inOrg` (claim = οργανισμός της διαδρομής και έγγραφο
+`accessCodes/{uid}` με το ίδιο `orgId`), `isOrgAdmin` (ρόλος από το έγγραφο). Νέα συλλογή μπαίνει και στα δύο· το
+`tests/paths.test.ts` και το σενάριο `org-isolation` (διαβάζει τη λίστα από τα rules) αποτυγχάνουν αλλιώς. Storage:
+`organizations/{orgId}/jobPhotos/{uid}/…`, με ανάγνωση του ρόλου από τη Firestore (cross-service).
 **Κωδικοί: ποτέ σε καθαρό κείμενο, ποτέ ανάκτηση** (απόφαση του χρήστη, 4/11/2026). Ο server
 κρατά μόνο scrypt hash με τυχαίο salt ανά χρήστη στο `nameIndex/{sha256(όνομα)}` `{ codeId, salt,
 hash }` (σύγκριση με `timingSafeEqual`)· το `accessCodes/{id}` έχει μόνο `{ label, role,

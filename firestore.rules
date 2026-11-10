@@ -2,22 +2,54 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Η σύνδεση γίνεται με όνομα + κωδικό μέσω Cloud Function (functions/src/index.ts), που
-    // δίνει custom token με uid = id του κωδικού. Πρόσβαση έχει μόνο όποιος έχει κωδικό
-    // που υπάρχει ακόμα: η διαγραφή του κόβει αμέσως την πρόσβαση.
+    // Η σύνδεση γίνεται με κωδικό οργανισμού + όνομα + κωδικό μέσω Cloud Function
+    // (functions/src/index.ts), που δίνει custom token με uid = id του κωδικού και claim `orgId`.
+    // Πρόσβαση έχει μόνο όποιος έχει κωδικό που υπάρχει ακόμα: η διαγραφή του κόβει αμέσως την πρόσβαση.
+    //
+    // Τα δεδομένα κάθε οργανισμού είναι στο organizations/{orgId}/… . Τα παλιά match στο root μένουν
+    // μέχρι το βήμα 9 του docs/ORGANIZATIONS_PLAN.md. Η λογική είναι μία, σε συναρτήσεις με παράμετρο
+    // `org`: το id του οργανισμού, ή '' για το root.
     //
     // Ρόλοι (πεδίο `role` στο accessCodes/{uid}, κενό = Εργάτης):
-    //   Διαχειριστής (admin): τα πάντα.
-    //   Εργάτης (worker): βλέπει τα είδη, κάνει αναφορές/βλάβες, αναιρεί τη δική του αναφορά\n    //   μέσα στο όριο χρόνου και διαχειρίζεται τα δικά του «Συχνά» — τίποτε άλλο.\n    // ΚΑΘΕ ενέργεια Διαχειριστή ελέγχεται εδώ ή με requireAdmin στις functions — όχι μόνο στο UI.
+    //   Διαχειριστής (admin): τα πάντα μέσα στον οργανισμό του.
+    //   Εργάτης (worker): βλέπει τα είδη, κάνει αναφορές/βλάβες, αναιρεί τη δική του αναφορά
+    //   μέσα στο όριο χρόνου, διαχειρίζεται τα δικά του «Συχνά» και τις δικές του εργασίες.
+    // ΚΑΘΕ ενέργεια Διαχειριστή ελέγχεται εδώ ή με requireAdmin στις functions — όχι μόνο στο UI.
     // Ο ρόλος διαβάζεται από τη βάση σε κάθε αίτημα (όχι από το token), ώστε να ισχύει αμέσως.
-    function isMember() {
-      return request.auth != null
-        && exists(/databases/$(database)/documents/accessCodes/$(request.auth.uid));
+
+    function docPath(org, coll, id) {
+      return org == ''
+        ? /databases/$(database)/documents/$(coll)/$(id)
+        : /databases/$(database)/documents/organizations/$(org)/$(coll)/$(id);
     }
 
-    function isAdmin() {
-      return isMember()
-        && get(/databases/$(database)/documents/accessCodes/$(request.auth.uid)).data.get('role', 'worker') == 'admin';
+    function claimedOrg() {
+      return request.auth == null ? '' : request.auth.token.get('orgId', '');
+    }
+
+    function myCodePath(org) {
+      return docPath(org, 'accessCodes', request.auth.uid);
+    }
+
+    // Μέλος: ο οργανισμός του token είναι αυτός της διαδρομής, και το έγγραφο του χρήστη υπάρχει
+    // στον ίδιο οργανισμό. Token χωρίς claim, ή με claim άλλου οργανισμού, δεν περνά πουθενά (ούτε
+    // στο root, όπου το έγγραφο του χρήστη γράφει κι αυτό τον οργανισμό του).
+    function inOrg(org) {
+      let claim = claimedOrg();
+      return claim is string
+        && claim != ''
+        && (org == '' || org == claim)
+        && exists(myCodePath(org))
+        && get(myCodePath(org)).data.get('orgId', '') == claim;
+    }
+
+    // Ρόλος από το έγγραφο, ποτέ από το token. Ίδιο έγγραφο με το inOrg: καμία επιπλέον ανάγνωση.
+    function isOrgAdmin(org) {
+      return inOrg(org) && get(myCodePath(org)).data.get('role', 'worker') == 'admin';
+    }
+
+    function myLabel(org) {
+      return get(myCodePath(org)).data.get('label', '');
     }
 
     function isValidStatus(status) {
@@ -32,8 +64,8 @@ service cloud.firestore {
     // το batch το είδος ΔΕΝ έχει αυτή την κατάσταση, και μετά το batch την έχει. Έτσι δύο
     // ταυτόχρονα «Τελείωσε» στο ίδιο είδος δεν γράφουν διπλή εγγραφή στο Ιστορικό — ο
     // δεύτερος απορρίπτεται και ο client δείχνει «Έχει ήδη δηλωθεί». Ισχύει για όλους τους ρόλους.
-    function isNewReport() {
-      let item = /databases/$(database)/documents/items/$(request.resource.data.itemId);
+    function isNewReport(org) {
+      let item = docPath(org, 'items', request.resource.data.itemId);
       return request.resource.data.type != 'αναφορά'
         || (get(item).data.get('status', 'none') != request.resource.data.status
           && getAfter(item).data.get('status', 'none') == request.resource.data.status);
@@ -61,18 +93,14 @@ service cloud.firestore {
 
     // Μία βλάβη τη φορά: η κίνηση «βλάβη» γράφεται μόνο αν πριν το batch το μηχάνημα δεν είχε
     // ανοιχτή βλάβη και μετά έχει (όπως το isNewReport). Ισχύει για όλους τους ρόλους.
-    function isNewFault() {
-      let item = /databases/$(database)/documents/items/$(request.resource.data.itemId);
+    function isNewFault(org) {
+      let item = docPath(org, 'items', request.resource.data.itemId);
       return request.resource.data.type != 'βλάβη'
         || (!hasOpenFault(get(item).data) && hasOpenFault(getAfter(item).data));
     }
 
-    function movementPath(id) {
-      return /databases/$(database)/documents/movements/$(id);
-    }
-
-    function myLabel() {
-      return get(/databases/$(database)/documents/accessCodes/$(request.auth.uid)).data.get('label', '');
+    function movementPath(org, id) {
+      return docPath(org, 'movements', id);
     }
 
     // Αναίρεση: ο Εργάτης έχει 5" στο UI (UNDO_DURATION_MS)· ο server δέχεται έως 10" από την
@@ -84,16 +112,16 @@ service cloud.firestore {
     // Νέα αναφορά Εργάτη σε αναλώσιμο: η αλλαγή κατάστασης συνοδεύεται, στο ίδιο batch, από
     // δική του κίνηση «αναφορά» με id = statusReportId, που καταγράφει τι υπήρχε πριν (ώστε η
     // αναίρεση να επαναφέρει ακριβώς αυτό). Το «Το δήλωσε» είναι πάντα το δικό του όνομα.
-    function isOwnReport() {
+    function isOwnReport(org) {
       let after = request.resource.data;
       let reportId = after.get('statusReportId', '');
-      let m = getAfter(movementPath(reportId)).data;
+      let m = getAfter(movementPath(org, reportId)).data;
       return reportId is string
         && reportId != ''
         && reportId != resource.data.get('statusReportId', '')
-        && !exists(movementPath(reportId))
+        && !exists(movementPath(org, reportId))
         && after.status in ['low', 'out']
-        && after.get('statusBy', '') == myLabel()
+        && after.get('statusBy', '') == myLabel(org)
         && after.get('statusAt', null) == request.time
         && m.type == 'αναφορά'
         && m.userId == request.auth.uid
@@ -102,15 +130,15 @@ service cloud.firestore {
 
     // Αναίρεση της δικής του τελευταίας αναφοράς, μέσα στο όριο χρόνου: η κίνηση σημειώνεται
     // `undone` στο ίδιο batch και το είδος παίρνει ακριβώς τα previous* της κίνησης.
-    function isOwnUndo() {
+    function isOwnUndo(org) {
       let after = request.resource.data;
       let reportId = resource.data.get('statusReportId', '');
-      let before = get(movementPath(reportId)).data;
+      let before = get(movementPath(org, reportId)).data;
       return reportId != ''
         && before.type == 'αναφορά'
         && before.userId == request.auth.uid
         && before.get('undone', false) == false
-        && getAfter(movementPath(reportId)).data.get('undone', false) == true
+        && getAfter(movementPath(org, reportId)).data.get('undone', false) == true
         && withinUndoWindow(before)
         && after.status == before.get('previousStatus', 'none')
         && after.get('statusBy', '') == before.get('previousStatusBy', '')
@@ -119,15 +147,15 @@ service cloud.firestore {
 
     // Νέα βλάβη Εργάτη σε μηχάνημα: συνοδεύεται από δική του κίνηση «βλάβη» (id = faultReportId)
     // με την ίδια περιγραφή.
-    function isOwnFault() {
+    function isOwnFault(org) {
       let after = request.resource.data;
       let reportId = after.get('faultReportId', '');
-      let m = getAfter(movementPath(reportId)).data;
+      let m = getAfter(movementPath(org, reportId)).data;
       return reportId is string
         && reportId != ''
-        && !exists(movementPath(reportId))
+        && !exists(movementPath(org, reportId))
         && isValidFaultText(after.faultDescription)
-        && after.get('faultBy', '') == myLabel()
+        && after.get('faultBy', '') == myLabel(org)
         && after.faultAt == request.time
         && m.type == 'βλάβη'
         && m.userId == request.auth.uid
@@ -138,20 +166,18 @@ service cloud.firestore {
     // αναφοράς και «Επισκευάστηκε» μόνο ο Διαχειριστής. Ο Εργάτης μόνο:
     //   - σε αναλώσιμα (χωρίς εκκρεμή παραγγελία): νέα δική του αναφορά ή αναίρεση της δικής του·
     //   - σε μηχανήματα χωρίς ανοιχτή βλάβη: δήλωση βλάβης.
-    match /items/{itemId} {
-      allow read: if isMember();
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin()
-        || (isMember()
+    function canUpdateItem(org) {
+      return isOrgAdmin(org)
+        || (inOrg(org)
           && !isMachine(resource.data)
           && resource.data.get('orderedAt', null) == null
           && changesOnly(['status', 'statusBy', 'statusAt', 'statusReportId', 'updatedAt', 'updatedBy'])
-          && (isOwnReport() || isOwnUndo()))
-        || (isMember()
+          && (isOwnReport(org) || isOwnUndo(org)))
+        || (inOrg(org)
           && isMachine(resource.data)
           && !hasOpenFault(resource.data)
           && changesOnly(['faultDescription', 'faultBy', 'faultAt', 'faultReportId', 'updatedAt', 'updatedBy'])
-          && isOwnFault());
+          && isOwnFault(org));
     }
 
     // Κινήσεις: δεν διαγράφονται ποτέ — το ιστορικό μένει ακέραιο. Το Ιστορικό το βλέπει
@@ -161,54 +187,53 @@ service cloud.firestore {
     //   - δική του «βλάβη», μαζί με τη βλάβη του είδους (faultReportId = αυτή η κίνηση)·
     //   - `undone` σε δική του αναφορά, μέσα στο όριο χρόνου, μαζί με την επαναφορά του είδους.
     // Όλα τα άλλα (παραγγελία, παραλαβή, επισκευή, ακύρωση, ποσότητες) μόνο ο Διαχειριστής.
-    match /movements/{movementId} {
-      allow read: if isAdmin();
-      allow create: if isNewReport()
-        && isNewFault()
-        && (isAdmin()
-          || (isMember()
+    function movementItemPath(org) {
+      return docPath(org, 'items', request.resource.data.itemId);
+    }
+
+    // Η κίνηση είναι η τρέχουσα αναφορά του είδους μετά το batch, και τα previous* είναι
+    // αυτά που είχε το είδος πριν — ώστε η αναίρεση να μη μπορεί να «επαναφέρει» κάτι ψεύτικο.
+    function workerReportMatchesItem(org, movementId) {
+      let before = get(movementItemPath(org)).data;
+      let m = request.resource.data;
+      return getAfter(movementItemPath(org)).data.get('statusReportId', '') == movementId
+        && m.get('previousStatus', 'none') == before.get('status', 'none')
+        && m.get('previousStatusBy', '') == before.get('statusBy', '')
+        && m.get('previousReportId', '') == before.get('statusReportId', '');
+    }
+
+    function canCreateMovement(org, movementId) {
+      return isNewReport(org)
+        && isNewFault(org)
+        && (isOrgAdmin(org)
+          || (inOrg(org)
             && request.resource.data.type == 'αναφορά'
             && request.resource.data.userId == request.auth.uid
             && request.resource.data.status in ['low', 'out']
-            && workerReportMatchesItem())
-          || (isMember()
+            && workerReportMatchesItem(org, movementId))
+          || (inOrg(org)
             && request.resource.data.type == 'βλάβη'
             && request.resource.data.userId == request.auth.uid
             && isValidFaultText(request.resource.data.note)
-            && getAfter(itemPath()).data.get('faultReportId', '') == movementId));
-      allow update: if isAdmin()
-        || (isMember()
+            && getAfter(movementItemPath(org)).data.get('faultReportId', '') == movementId));
+    }
+
+    function canUpdateMovement(org) {
+      return isOrgAdmin(org)
+        || (inOrg(org)
           && resource.data.type == 'αναφορά'
           && resource.data.userId == request.auth.uid
           && changesOnly(['undone'])
           && request.resource.data.undone == true
           && withinUndoWindow(resource.data)
-          && getAfter(itemPath()).data.get('statusReportId', '') == resource.data.get('previousReportId', ''));
-      allow delete: if false;
-
-      function itemPath() {
-        return /databases/$(database)/documents/items/$(request.resource.data.itemId);
-      }
-
-      // Η κίνηση είναι η τρέχουσα αναφορά του είδους μετά το batch, και τα previous* είναι
-      // αυτά που είχε το είδος πριν — ώστε η αναίρεση να μη μπορεί να «επαναφέρει» κάτι ψεύτικο.
-      function workerReportMatchesItem() {
-        let before = get(itemPath()).data;
-        let m = request.resource.data;
-        return getAfter(itemPath()).data.get('statusReportId', '') == movementId
-          && m.get('previousStatus', 'none') == before.get('status', 'none')
-          && m.get('previousStatusBy', '') == before.get('statusBy', '')
-          && m.get('previousReportId', '') == before.get('statusReportId', '');
-      }
+          && getAfter(movementItemPath(org)).data.get('statusReportId', '') == resource.data.get('previousReportId', ''));
     }
 
     // ── Εργασίες και κατανάλωση ──
     // Έργα (στη βάση `locations`): τα βλέπουν όλοι. Νέο έργο φτιάχνει και ο Εργάτης, μόνο με
     // όνομα, από την καταχώρηση· αλλαγές (διεύθυνση, απενεργοποίηση) μόνο ο Διαχειριστής.
-    match /locations/{locationId} {
-      allow read: if isMember();
-      allow write: if isAdmin();
-      allow create: if isMember()
+    function canCreateLocation(org) {
+      return inOrg(org)
         && request.resource.data.keys().hasOnly(['name', 'address', 'active', 'createdAt', 'createdBy'])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 1
@@ -218,24 +243,18 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid;
     }
 
-    // Ιστορικό κατανάλωσης ανά τοποθεσία (μέσος όρος για την προειδοποίηση): μόνο server.
-    match /locationStats/{locationId} {
-      allow read: if isMember();
-      allow write: if false;
-    }
-
-    function jobPath(id) {
-      return /databases/$(database)/documents/jobs/$(id);
+    function jobPath(org, id) {
+      return docPath(org, 'jobs', id);
     }
 
     // Εργασία που ξεκινά ο ίδιος ο εργάτης διαλέγοντας έργο: γράφεται μαζί με το πρώτο μπουκάλι,
     // στο δικό του όνομα και με τα στοιχεία του έργου.
-    function isOwnNewJob() {
+    function isOwnNewJob(org) {
       let job = request.resource.data;
-      let project = /databases/$(database)/documents/locations/$(job.locationId);
+      let project = docPath(org, 'locations', job.locationId);
       return job.keys().hasOnly(['locationId', 'locationName', 'locationAddress', 'workerId', 'workerName', 'status', 'createdAt', 'checkinAt', 'updatedAt'])
         && job.workerId == request.auth.uid
-        && job.workerName == myLabel()
+        && job.workerName == myLabel(org)
         && job.status == 'in_progress'
         && job.createdAt == request.time
         && job.checkinAt == request.time
@@ -268,16 +287,21 @@ service cloud.firestore {
         && changesOnly(['status', 'checkoutAt', 'workerNote', 'updatedAt']);
     }
 
-    match /jobs/{jobId} {
-      allow read: if isAdmin() || (isMember() && resource.data.workerId == request.auth.uid);
-      allow create: if (isAdmin() && request.resource.data.status == 'assigned')
-        || (isMember() && isOwnNewJob());
-      // Ο Διαχειριστής αλλάζει ανάθεση ή σβήνει μόνο όσο δεν έχει ξεκινήσει.
-      allow delete: if isAdmin() && resource.data.status == 'assigned';
-      allow update: if (isAdmin()
+    function canReadOwn(org) {
+      return isOrgAdmin(org) || (inOrg(org) && resource.data.workerId == request.auth.uid);
+    }
+
+    function canCreateJob(org) {
+      return (isOrgAdmin(org) && request.resource.data.status == 'assigned')
+        || (inOrg(org) && isOwnNewJob(org));
+    }
+
+    // Ο Διαχειριστής αλλάζει ανάθεση ή σβήνει μόνο όσο δεν έχει ξεκινήσει.
+    function canUpdateJob(org) {
+      return (isOrgAdmin(org)
           && resource.data.status == 'assigned'
           && changesOnly(['workerId', 'workerName', 'locationId', 'locationName', 'locationAddress', 'updatedAt']))
-        || (isMember()
+        || (inOrg(org)
           && resource.data.workerId == request.auth.uid
           && (isJobCheckin() || isJobPhotoUpdate() || isJobSubmit()));
     }
@@ -285,8 +309,8 @@ service cloud.firestore {
     // Είδος με συσκευασία: ακριβώς αυτή. Είδος χωρίς συσκευασία: ό,τι διάλεξε ο εργάτης, 50–20000 ml
     // (ίδια όρια στο `isValidPackageSize` του client). Όχι σε μηχανήματα. Τρόπος μέτρησης: χωρίς πεδίο
     // είναι Υγρό. Το τεμάχιο γράφει `measureMode: 'piece'` και μέγεθος 0, ο εξοπλισμός δεν μπαίνει.
-    function isValidBottleSize(data) {
-      let item = get(/databases/$(database)/documents/items/$(data.productId)).data;
+    function isValidBottleSize(org, data) {
+      let item = get(docPath(org, 'items', data.productId)).data;
       let known = item.get('packageSizeMl', 0);
       let hasKnown = known is number && known > 0;
       let size = data.packageSizeSnapshot;
@@ -302,82 +326,58 @@ service cloud.firestore {
 
     // Ένα έγγραφο ανά μπουκάλι, με το μέγεθος συσκευασίας εκείνη τη στιγμή. Μέχρι την υποβολή ο
     // εργάτης προσθέτει μπουκάλια, αλλάζει το υπόλοιπο και διορθώνει αφαιρώντας.
-    match /jobConsumables/{bottleId} {
-      allow read: if isAdmin() || (isMember() && resource.data.workerId == request.auth.uid);
-      allow create: if isMember()
+    function canCreateBottle(org) {
+      let job = getAfter(jobPath(org, request.resource.data.jobId)).data;
+      return inOrg(org)
         && request.resource.data.keys().hasOnly(['jobId', 'workerId', 'locationId', 'productId', 'productName', 'packageSizeSnapshot', 'remainingFraction', 'consumedAmount', 'createdAt', 'measureMode'])
         && request.resource.data.workerId == request.auth.uid
         && request.resource.data.remainingFraction == null
         && request.resource.data.consumedAmount == null
-        && getAfter(jobPath(request.resource.data.jobId)).data.workerId == request.auth.uid
-        && getAfter(jobPath(request.resource.data.jobId)).data.locationId == request.resource.data.locationId
-        && getAfter(jobPath(request.resource.data.jobId)).data.status == 'in_progress'
-        && isValidBottleSize(request.resource.data);
-      allow update: if isMember()
+        && job.workerId == request.auth.uid
+        && job.locationId == request.resource.data.locationId
+        && job.status == 'in_progress'
+        && isValidBottleSize(org, request.resource.data);
+    }
+
+    function canUpdateBottle(org) {
+      return inOrg(org)
         && resource.data.workerId == request.auth.uid
-        && get(jobPath(resource.data.jobId)).data.status == 'in_progress'
+        && get(jobPath(org, resource.data.jobId)).data.status == 'in_progress'
         && changesOnly(['remainingFraction', 'consumedAmount', 'updatedAt'])
         && (resource.data.get('measureMode', '') == 'piece'
           ? (request.resource.data.remainingFraction in [0, 1]
             && request.resource.data.consumedAmount == 1 - request.resource.data.remainingFraction)
           : (request.resource.data.remainingFraction in [0, 0.25, 0.5, 0.75, 1]
             && request.resource.data.consumedAmount == resource.data.packageSizeSnapshot * (1 - request.resource.data.remainingFraction)));
-      allow delete: if isMember()
+    }
+
+    function canDeleteBottle(org) {
+      return inOrg(org)
         && resource.data.workerId == request.auth.uid
-        && get(jobPath(resource.data.jobId)).data.status == 'in_progress';
+        && get(jobPath(org, resource.data.jobId)).data.status == 'in_progress';
     }
 
     // Τιμές ειδών: μόνο Διαχειριστής (το items το διαβάζουν όλοι).
-    match /itemPrices/{itemId} {
-      allow read, delete: if isAdmin();
-      allow create, update: if isAdmin()
+    function canWritePrice(org) {
+      return isOrgAdmin(org)
         && request.resource.data.keys().hasOnly(['price', 'updatedAt', 'updatedBy'])
         && request.resource.data.price is number
         && request.resource.data.price > 0
         && request.resource.data.price < 1000000;
     }
 
-    // Κόστος εργασίας: το γράφει μόνο το trigger, το διαβάζει μόνο ο Διαχειριστής.
-    match /jobCosts/{jobId} {
-      allow read: if isAdmin();
-      allow write: if false;
-    }
-
-    // Κωδικοί πρόσβασης: ο καθένας βλέπει τον δικό του (όνομα, ρόλος), ο Διαχειριστής όλους.
-    // Τους γράφει μόνο ο server.
-    match /accessCodes/{codeId} {
-      allow get: if isMember() && (request.auth.uid == codeId || isAdmin());
-      allow list: if isAdmin();
-      allow write: if false;
-    }
-
     // Προτιμήσεις χρήστη («Συχνά»): ο καθένας διαβάζει και γράφει μόνο το δικό του έγγραφο,
     // όποιος κι αν είναι ο ρόλος του. Μόνο λίστα ids, με όριο μεγέθους.
-    match /userPrefs/{uid} {
-      allow read: if isMember() && request.auth.uid == uid;
-      allow create, update: if isMember()
+    function canWritePrefs(org, uid) {
+      return inOrg(org)
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['favorites'])
         && request.resource.data.favorites is list
         && request.resource.data.favorites.size() <= 500;
-      allow delete: if isMember() && request.auth.uid == uid;
     }
 
     // Ρυθμίσεις ειδοποιήσεων: μόνο ο ίδιος Διαχειριστής, για τον εαυτό του. Τα `tokens` είναι
     // οι συσκευές του για Web Push. Το `lastSummaryDate` το γράφει μόνο ο server.
-    match /notificationSettings/{uid} {
-      allow read: if isAdmin() && request.auth.uid == uid;
-      allow create: if isAdmin()
-        && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['email', 'instantOut', 'dailySummary', 'tokens', 'updatedAt'])
-        && validNotificationSettings();
-      allow update: if isAdmin()
-        && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'instantOut', 'dailySummary', 'tokens', 'updatedAt'])
-        && validNotificationSettings();
-      allow delete: if request.auth != null && request.auth.uid == uid;
-    }
-
     function validNotificationSettings() {
       let d = request.resource.data;
       return (!('email' in d) || (d.email is string && d.email.size() <= 200))
@@ -386,9 +386,178 @@ service cloud.firestore {
         && (!('dailySummary' in d) || d.dailySummary is map);
     }
 
+    function canCreateNotificationSettings(org, uid) {
+      return isOrgAdmin(org)
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'instantOut', 'dailySummary', 'tokens', 'updatedAt'])
+        && validNotificationSettings();
+    }
+
+    function canUpdateNotificationSettings(org, uid) {
+      return isOrgAdmin(org)
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'instantOut', 'dailySummary', 'tokens', 'updatedAt'])
+        && validNotificationSettings();
+    }
+
+    // Ο ίδιος σβήνει τις ρυθμίσεις του και μετά από υποβιβασμό (χωρίς έλεγχο ρόλου), μόνο στον οργανισμό του token.
+    function canDeleteNotificationSettings(org, uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && (org == '' || claimedOrg() == org);
+    }
+
+    // ── Οργανισμοί ──
+    // Ο οργανισμός: τον βλέπουν μόνο τα μέλη του, τον γράφει μόνο ο server. Το orgCodes (κωδικός →
+    // οργανισμός) δεν έχει match: καμία πρόσβαση από τον client.
+    match /organizations/{orgId} {
+      allow read: if inOrg(orgId);
+      allow write: if false;
+
+      match /items/{itemId} {
+        allow read: if inOrg(orgId);
+        allow create, delete: if isOrgAdmin(orgId);
+        allow update: if canUpdateItem(orgId);
+      }
+
+      match /movements/{movementId} {
+        allow read: if isOrgAdmin(orgId);
+        allow create: if canCreateMovement(orgId, movementId);
+        allow update: if canUpdateMovement(orgId);
+        allow delete: if false;
+      }
+
+      match /locations/{locationId} {
+        allow read: if inOrg(orgId);
+        allow write: if isOrgAdmin(orgId);
+        allow create: if canCreateLocation(orgId);
+      }
+
+      // Ιστορικό κατανάλωσης ανά έργο (μέσος όρος για την προειδοποίηση): μόνο server.
+      match /locationStats/{locationId} {
+        allow read: if inOrg(orgId);
+        allow write: if false;
+      }
+
+      match /jobs/{jobId} {
+        allow read: if canReadOwn(orgId);
+        allow create: if canCreateJob(orgId);
+        allow delete: if isOrgAdmin(orgId) && resource.data.status == 'assigned';
+        allow update: if canUpdateJob(orgId);
+      }
+
+      match /jobConsumables/{bottleId} {
+        allow read: if canReadOwn(orgId);
+        allow create: if canCreateBottle(orgId);
+        allow update: if canUpdateBottle(orgId);
+        allow delete: if canDeleteBottle(orgId);
+      }
+
+      match /itemPrices/{itemId} {
+        allow read, delete: if isOrgAdmin(orgId);
+        allow create, update: if canWritePrice(orgId);
+      }
+
+      // Κόστος εργασίας: το γράφει μόνο το trigger, το διαβάζει μόνο ο Διαχειριστής.
+      match /jobCosts/{jobId} {
+        allow read: if isOrgAdmin(orgId);
+        allow write: if false;
+      }
+
+      // Κωδικοί πρόσβασης: ο καθένας βλέπει τον δικό του (όνομα, ρόλος), ο Διαχειριστής όλους.
+      // Τους γράφει μόνο ο server.
+      match /accessCodes/{codeId} {
+        allow get: if inOrg(orgId) && (request.auth.uid == codeId || isOrgAdmin(orgId));
+        allow list: if isOrgAdmin(orgId);
+        allow write: if false;
+      }
+
+      match /userPrefs/{uid} {
+        allow read, delete: if inOrg(orgId) && request.auth.uid == uid;
+        allow create, update: if canWritePrefs(orgId, uid);
+      }
+
+      match /notificationSettings/{uid} {
+        allow read: if isOrgAdmin(orgId) && request.auth.uid == uid;
+        allow create: if canCreateNotificationSettings(orgId, uid);
+        allow update: if canUpdateNotificationSettings(orgId, uid);
+        allow delete: if canDeleteNotificationSettings(orgId, uid);
+      }
+
+      // nameIndex, notificationLog: μόνο server (καμία πρόσβαση από τον client).
+    }
+
+    // ── Τα παλιά δεδομένα στο root (φεύγουν στο βήμα 9) ──
+
+    match /items/{itemId} {
+      allow read: if inOrg('');
+      allow create, delete: if isOrgAdmin('');
+      allow update: if canUpdateItem('');
+    }
+
+    match /movements/{movementId} {
+      allow read: if isOrgAdmin('');
+      allow create: if canCreateMovement('', movementId);
+      allow update: if canUpdateMovement('');
+      allow delete: if false;
+    }
+
+    match /locations/{locationId} {
+      allow read: if inOrg('');
+      allow write: if isOrgAdmin('');
+      allow create: if canCreateLocation('');
+    }
+
+    match /locationStats/{locationId} {
+      allow read: if inOrg('');
+      allow write: if false;
+    }
+
+    match /jobs/{jobId} {
+      allow read: if canReadOwn('');
+      allow create: if canCreateJob('');
+      allow delete: if isOrgAdmin('') && resource.data.status == 'assigned';
+      allow update: if canUpdateJob('');
+    }
+
+    match /jobConsumables/{bottleId} {
+      allow read: if canReadOwn('');
+      allow create: if canCreateBottle('');
+      allow update: if canUpdateBottle('');
+      allow delete: if canDeleteBottle('');
+    }
+
+    match /itemPrices/{itemId} {
+      allow read, delete: if isOrgAdmin('');
+      allow create, update: if canWritePrice('');
+    }
+
+    match /jobCosts/{jobId} {
+      allow read: if isOrgAdmin('');
+      allow write: if false;
+    }
+
+    match /accessCodes/{codeId} {
+      allow get: if inOrg('') && (request.auth.uid == codeId || isOrgAdmin(''));
+      allow list: if isOrgAdmin('');
+      allow write: if false;
+    }
+
+    match /userPrefs/{uid} {
+      allow read, delete: if inOrg('') && request.auth.uid == uid;
+      allow create, update: if canWritePrefs('', uid);
+    }
+
+    match /notificationSettings/{uid} {
+      allow read: if isOrgAdmin('') && request.auth.uid == uid;
+      allow create: if canCreateNotificationSettings('', uid);
+      allow update: if canUpdateNotificationSettings('', uid);
+      allow delete: if canDeleteNotificationSettings('', uid);
+    }
+
     // notificationLog: μόνο server (καμία πρόσβαση από τον client).
 
-    // Δημόσιο: αν έχει γίνει η πρώτη ρύθμιση.
+    // Δημόσιο: αν έχει γίνει η πρώτη ρύθμιση (φεύγει στο βήμα 7).
     match /meta/setup {
       allow read: if true;
       allow write: if false;
