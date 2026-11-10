@@ -1,6 +1,6 @@
 /**
  * Web Push (Firebase Cloud Messaging) για τους Διαχειριστές: εγγραφή/διαγραφή αυτής της συσκευής.
- * Τα tokens αποθηκεύονται στο notificationSettings/{uid}.tokens (μία εγγραφή ανά συσκευή) και
+ * Τα tokens αποθηκεύονται στο organizations/{orgId}/notificationSettings/{uid}.tokens (μία εγγραφή ανά συσκευή) και
  * τα χρησιμοποιεί ο server (functions/src/notifications.ts). Τις ειδοποιήσεις τις εμφανίζει ο
  * service worker της εφαρμογής (sw/sw.ts).
  *
@@ -62,7 +62,7 @@ const serviceWorkerReady = (): Promise<ServiceWorkerRegistration> =>
   ]);
 
 /** Ζητά άδεια (πρέπει να καλείται από πάτημα κουμπιού) και εγγράφει τη συσκευή. */
-export const enablePush = async (uid: string): Promise<string> => {
+export const enablePush = async (orgId: string, uid: string): Promise<string> => {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
     throw new Error(
@@ -76,7 +76,7 @@ export const enablePush = async (uid: string): Promise<string> => {
     serviceWorkerRegistration: await serviceWorkerReady(),
   });
   await setDoc(
-    dataDoc(db, 'notificationSettings', uid),
+    dataDoc(db, orgId, 'notificationSettings', uid),
     { tokens: arrayUnion(token), updatedAt: serverTimestamp() },
     { merge: true }
   );
@@ -89,11 +89,11 @@ export const enablePush = async (uid: string): Promise<string> => {
 };
 
 /** Σταματά τις ειδοποιήσεις σε αυτή τη συσκευή (οι άλλες συσκευές του χρήστη δεν επηρεάζονται). */
-export const disablePush = async (uid: string): Promise<void> => {
+export const disablePush = async (orgId: string, uid: string): Promise<void> => {
   const token = getDeviceToken();
   if (token) {
     await setDoc(
-      dataDoc(db, 'notificationSettings', uid),
+      dataDoc(db, orgId, 'notificationSettings', uid),
       { tokens: arrayRemove(token), updatedAt: serverTimestamp() },
       { merge: true }
     );

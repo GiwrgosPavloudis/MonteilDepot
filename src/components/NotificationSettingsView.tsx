@@ -111,6 +111,7 @@ export const NotificationSettingsView: React.FC = () => {
   const { currentUser } = useAuth();
   const { showToast } = useStock();
   const uid = currentUser?.id;
+  const orgId = currentUser?.orgId ?? '';
 
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const [loaded, setLoaded] = useState(false);
@@ -128,7 +129,7 @@ export const NotificationSettingsView: React.FC = () => {
   useEffect(() => {
     if (!uid) return;
     return onSnapshot(
-      dataDoc(db, 'notificationSettings', uid),
+      dataDoc(db, orgId, 'notificationSettings', uid),
       (snap) => {
         const next = resolve(snap.data());
         setSettings(next);
@@ -138,14 +139,14 @@ export const NotificationSettingsView: React.FC = () => {
       () => setLoaded(true)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- το loaded διαβάζεται μόνο για την πρώτη τιμή
-  }, [uid]);
+  }, [uid, orgId]);
 
   if (!uid) return null;
 
   const save = async (patch: Partial<Settings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
     try {
-      await setDoc(dataDoc(db, 'notificationSettings', uid), { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+      await setDoc(dataDoc(db, orgId, 'notificationSettings', uid), { ...patch, updatedAt: serverTimestamp() }, { merge: true });
     } catch {
       showToast('Δεν αποθηκεύτηκε η ρύθμιση. Ελέγξτε τη σύνδεση.', { tone: 'error' });
     }
@@ -168,7 +169,7 @@ export const NotificationSettingsView: React.FC = () => {
   const handleEnablePush = async () => {
     setBusy('enable');
     try {
-      const token = await enablePush(uid);
+      const token = await enablePush(orgId, uid);
       setDeviceToken(token);
       showToast('Οι ειδοποιήσεις ενεργοποιήθηκαν σε αυτή τη συσκευή');
     } catch (err) {
@@ -182,7 +183,7 @@ export const NotificationSettingsView: React.FC = () => {
   const handleDisablePush = async () => {
     setBusy('disable');
     try {
-      await disablePush(uid);
+      await disablePush(orgId, uid);
       setDeviceToken(null);
       showToast('Οι ειδοποιήσεις σταμάτησαν σε αυτή τη συσκευή');
     } finally {
