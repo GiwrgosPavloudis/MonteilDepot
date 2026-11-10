@@ -28,9 +28,19 @@ export type GlobalCollection = (typeof GLOBAL_COLLECTIONS)[number];
 
 export const globalDocPath = (name: GlobalCollection, id: string): string => `${name}/${id}`;
 
+/** Τα δεδομένα ενός οργανισμού: `organizations/{orgId}/…`. */
+export const orgCollectionPath = (orgId: string, name: DataCollection): string => `organizations/${orgId}/${name}`;
+
+export const orgDocPath = (orgId: string, name: DataCollection, id: string): string => `organizations/${orgId}/${name}/${id}`;
+
+/** Η διαδρομή ενός trigger ανά οργανισμό, π.χ. «organizations/{orgId}/movements/{movementId}». */
+export const orgTriggerPath = (name: DataCollection, param: string): string => `organizations/{orgId}/${name}/{${param}}`;
+
+// ── Τα παλιά δεδομένα στο root: μόνο για τη μετάβαση (docs/ORGANIZATIONS_PLAN.md, βήματα 6–9) ──
+
 export const dataCollectionPath = (name: DataCollection): string => name;
 
 export const dataDocPath = (name: DataCollection, id: string): string => `${name}/${id}`;
 
-/** Η διαδρομή ενός trigger, π.χ. «movements/{movementId}». */
+/** Η διαδρομή ενός trigger στο root, π.χ. «movements/{movementId}». */
 export const dataTriggerPath = (name: DataCollection, param: string): string => `${name}/{${param}}`;

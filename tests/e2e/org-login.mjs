@@ -121,7 +121,8 @@ check('Το claim είναι και στον λογαριασμό Auth', JSON.pa
 
 // ── 5. Δικαιώματα ──
 const asMaria = { Authorization: `Bearer ${first.idToken}` };
-check('5. Εργάτης: 403 στο organizations', (await fetch(`${FS}/organizations/${ORG_ID}`, { headers: asMaria })).status === 403);
+check('5. Εργάτης: βλέπει τον οργανισμό του', (await fetch(`${FS}/organizations/${ORG_ID}`, { headers: asMaria })).status === 200);
+check('Εργάτης: 403 σε άλλον οργανισμό', (await fetch(`${FS}/organizations/org-b`, { headers: asMaria })).status === 403);
 check('Εργάτης: 403 στο orgCodes', (await fetch(`${FS}/orgCodes/${encodeURIComponent(ORG_CODE)}`, { headers: asMaria })).status === 403);
 check('Χωρίς σύνδεση: 403 στο orgCodes', (await fetch(`${FS}/orgCodes/${encodeURIComponent(ORG_CODE)}`)).status === 403);
 

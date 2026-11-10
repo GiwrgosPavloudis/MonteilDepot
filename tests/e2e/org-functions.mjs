@@ -1,0 +1,259 @@
+// Callables και triggers ανά οργανισμό, με απευθείας κλήσεις (χωρίς UI). Τρεις οργανισμοί: Α και Β ενεργοί, Γ ανενεργός.
+// Ο πρώτος Διαχειριστής κάθε οργανισμού γράφεται εδώ με hash, όπως θα το κάνει το script του βήματος 7.
+import { createHash, randomBytes, scryptSync } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { FS, orgDocs, orgFs } from './paths.mjs';
+
+const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
+const AUTH = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1';
+const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+const A = 'org-fn-a';
+const B = 'org-fn-b';
+const C = 'org-fn-c';
+// Ήδη κανονικοποιημένοι (normalizeOrgCode): είναι το id του εγγράφου στο orgCodes.
+const CODES = { [A]: 'λειτουργια-α', [B]: 'λειτουργια-β', [C]: 'λειτουργια-γ' };
+const COLLECTIONS = ['accessCodes', 'nameIndex', 'items', 'movements', 'locations', 'locationStats', 'jobs', 'jobConsumables', 'itemPrices', 'jobCosts', 'userPrefs', 'notificationSettings', 'notificationLog'];
+
+const results = [];
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  if (!ok) failures += 1;
+  results.push(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+const section = (title) => results.push(`— ${title} —`);
+const save = () => writeFile(new URL('./.output/org-functions.txt', import.meta.url), `${results.join('\n')}\n\n${results.filter((r) => !r.startsWith('—')).length - failures} επιτυχίες, ${failures} αποτυχίες`, 'utf8');
+const die = async (e) => { results.push(`✗ ΔΙΑΚΟΠΗ: ${e?.stack || e}`); failures += 1; await save(); process.exit(1); };
+process.on('uncaughtException', die);
+process.on('unhandledRejection', die);
+
+// ── Βοηθοί ──
+const S = (v) => ({ stringValue: v });
+const I = (v) => ({ integerValue: String(v) });
+const D = (v) => ({ doubleValue: v });
+const NULL = { nullValue: null };
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const rand = () => Math.random().toString(36).slice(2, 8);
+const decode = (jwt) => JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString());
+const waitFor = async (fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(250); } return false; };
+
+const call = async (name, data, token) =>
+  (await fetch(`${FN}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ data }) })).json();
+const outcome = (r) => (r.error ? r.error.status : 'OK');
+const exchange = async (customToken) => {
+  const body = await (await fetch(`${AUTH}/accounts:signInWithCustomToken?key=demo-api-key`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: customToken, returnSecureToken: true }) })).json();
+  if (!body.idToken) throw new Error(JSON.stringify(body));
+  return body.idToken;
+};
+const login = async (org, label, code) => {
+  const r = await call('loginWithCode', { orgCode: CODES[org], label, code });
+  if (r.error) throw new Error(`login ${label}: ${r.error.message}`);
+  const token = await exchange(r.result.token);
+  return { token, uid: decode(token).user_id, label, org };
+};
+const authUser = async (uid) => (await (await fetch(`${AUTH}/projects/demo-stocktracer/accounts:lookup`, { method: 'POST', headers: OWNER, body: JSON.stringify({ localId: [uid] }) })).json()).users?.[0];
+
+const ownerPut = async (url, fields) => {
+  const res = await fetch(url, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields }) });
+  if (!res.ok) throw new Error(`owner ${url}: ${res.status} ${await res.text()}`);
+};
+const ownerGet = async (url) => (await (await fetch(url, { headers: OWNER })).json()).fields;
+const ownerList = async (url) => (await (await fetch(`${url}?pageSize=300`, { headers: OWNER })).json()).documents || [];
+const headers = (user) => ({ Authorization: `Bearer ${user.token}`, 'Content-Type': 'application/json' });
+const commit = async (user, writes) => (await fetch(`${FS}:commit`, { method: 'POST', headers: headers(user), body: JSON.stringify({ writes }) })).status;
+
+/** Όλα τα έγγραφα του οργανισμού, με την ώρα τελευταίας αλλαγής: οποιαδήποτε εγγραφή φαίνεται. */
+const snapshotOrg = async (org) => {
+  const parts = await Promise.all(COLLECTIONS.map(async (coll) => (await ownerList(`${orgFs(org)}/${coll}`)).map((d) => `${d.name} ${d.updateTime} ${JSON.stringify(d.fields)}`)));
+  const orgDoc = await (await fetch(`${FS}/organizations/${org}`, { headers: OWNER })).json();
+  return [`${orgDoc.name} ${orgDoc.updateTime}`, ...parts.flat()].sort().join('\n');
+};
+
+// Όπως ο server: ίδιο όνομα χωρίς τόνους/κεφαλαία, scrypt με τυχαίο salt.
+const normalizeLabel = (label) => label.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('el').replace(/ς/g, 'σ').replace(/\s+/g, ' ').trim();
+const seedAdmin = async (org, label, code) => {
+  const uid = `${org}-${rand()}`;
+  const salt = randomBytes(16);
+  const data = { label: S(label), role: S('admin'), orgId: S(org), createdAt: I(Date.now()) };
+  await ownerPut(`${orgFs(org)}/accessCodes/${uid}`, data);
+  await ownerPut(`${orgFs(org)}/nameIndex/${createHash('sha256').update(normalizeLabel(label)).digest('hex')}`, { codeId: S(uid), salt: S(salt.toString('hex')), hash: S(scryptSync(code, salt, 32).toString('hex')) });
+  await ownerPut(`${FS}/accessCodes/${uid}`, data);
+  return login(org, label, code);
+};
+
+// ── Setup ──
+for (const org of [A, B, C]) {
+  await ownerPut(`${FS}/organizations/${org}`, { name: S(org), code: S(CODES[org]), active: { booleanValue: org !== C } });
+  await ownerPut(`${FS}/orgCodes/${encodeURIComponent(CODES[org])}`, { orgId: S(org) });
+}
+// Για τον Γ η σύνδεση είναι κλειστή (ανενεργός): μόνο έγγραφα.
+const cAdminUid = `${C}-admin`;
+await ownerPut(`${orgFs(C)}/accessCodes/${cAdminUid}`, { label: S('Γάμμα Διαχειριστής'), role: S('admin'), orgId: S(C) });
+
+const aAdmin = await seedAdmin(A, 'Άλφα Διαχειριστής', '1000');
+const bAdmin = await seedAdmin(B, 'Βήτα Διαχειριστής', '2000');
+const created = {};
+for (const [admin, label, code, role] of [[aAdmin, 'Μαρία', '1111', 'worker'], [bAdmin, 'Μαρία', '2111', 'worker'], [bAdmin, 'Βήτα Δεύτερος', '2222', 'admin']]) {
+  const r = await call('createAccessCode', { label, code, role }, admin.token);
+  if (r.error) throw new Error(`createAccessCode ${label}: ${r.error.message}`);
+  created[`${admin.org}:${label}`] = r.result.id;
+}
+check('Setup: ίδιο όνομα («Μαρία») σε δύο οργανισμούς', Boolean(created[`${A}:Μαρία`] && created[`${B}:Μαρία`]));
+const aWorker = await login(A, 'Μαρία', '1111');
+const bWorker = await login(B, 'Μαρία', '2111');
+const bAdmin2 = await login(B, 'Βήτα Δεύτερος', '2222');
+check('Setup: κάθε «Μαρία» μπαίνει στον δικό της οργανισμό', decode(aWorker.token).orgId === A && decode(bWorker.token).orgId === B && aWorker.uid !== bWorker.uid);
+check('Ο νέος κωδικός γράφτηκε στον οργανισμό του Διαχειριστή', Boolean(await ownerGet(`${orgFs(A)}/accessCodes/${aWorker.uid}`)) && !(await ownerGet(`${orgFs(B)}/accessCodes/${aWorker.uid}`)));
+check('…και στο αντίγραφο του root για τον client', (await ownerGet(`${FS}/accessCodes/${aWorker.uid}`))?.orgId?.stringValue === A);
+check('Σωστά στοιχεία της Μαρίας του Β με κωδικό του Α → λάθος', outcome(await call('loginWithCode', { orgCode: CODES[A], label: 'Μαρία', code: '2111' })) === 'PERMISSION_DENIED');
+
+// Στοιχεία για τη σύνοψη: ένα είδος σε έλλειψη σε κάθε οργανισμό.
+await ownerPut(`${orgFs(B)}/items/b-item`, { name: S('Υγρό Β'), category: S('Υγρά'), status: S('low'), kind: S('consumable') });
+await ownerPut(`${orgFs(C)}/items/c-item`, { name: S('Υγρό Γ'), category: S('Υγρά'), status: S('out'), kind: S('consumable') });
+
+// ── 1. Το orgId μόνο από το token ──
+section('Ο Διαχειριστής του Α με id/orgId του Β στο αίτημα');
+const before = await snapshotOrg(B);
+const bWorkerAuth = await authUser(bWorker.uid);
+const injected = await call('createAccessCode', { label: 'Εισβολέας', code: '9999', role: 'admin', orgId: B, orgCode: CODES[B] }, aAdmin.token);
+check('createAccessCode με orgId του Β → γράφεται στον Α', Boolean(injected.result?.id) && Boolean(await ownerGet(`${orgFs(A)}/accessCodes/${injected.result?.id}`)) && !(await ownerGet(`${orgFs(B)}/accessCodes/${injected.result?.id}`)), JSON.stringify(injected));
+const attacks = {
+  'setAccessCodeRole (Εργάτης Β → admin)': await call('setAccessCodeRole', { id: bWorker.uid, role: 'admin', orgId: B }, aAdmin.token),
+  'setAccessCodeRole (Διαχειριστής Β → worker)': await call('setAccessCodeRole', { id: bAdmin.uid, role: 'worker', orgId: B }, aAdmin.token),
+  resetAccessCode: await call('resetAccessCode', { id: bWorker.uid, code: '0000', orgId: B }, aAdmin.token),
+  deleteAccessCode: await call('deleteAccessCode', { id: bWorker.uid, orgId: B }, aAdmin.token),
+  'deleteAccessCode (Διαχειριστής Β)': await call('deleteAccessCode', { id: bAdmin.uid, orgId: B }, aAdmin.token),
+  sendSummaryNow: await call('sendSummaryNow', { orgId: B }, aAdmin.token),
+  sendTestNotification: await call('sendTestNotification', { orgId: B, uid: bAdmin.uid }, aAdmin.token),
+};
+for (const [name, r] of Object.entries(attacks)) results.push(`  · ${name}: ${outcome(r)}${r.error ? ` (${r.error.message})` : ''}`);
+check('Ρόλος/νέος κωδικός σε χρήστη του Β → «δεν υπάρχει»', ['setAccessCodeRole (Εργάτης Β → admin)', 'setAccessCodeRole (Διαχειριστής Β → worker)', 'resetAccessCode'].every((k) => outcome(attacks[k]) === 'NOT_FOUND'));
+check('Διαγραφή χρήστη του Β → ίδια απάντηση με άγνωστο id, τίποτα δεν σβήνεται', outcome(attacks.deleteAccessCode) === 'OK' && outcome(attacks['deleteAccessCode (Διαχειριστής Β)']) === 'OK');
+// Ο Εργάτης του Α, και token με πλαστό claim του Β.
+const workerAttack = await call('setAccessCodeRole', { id: bWorker.uid, role: 'admin', orgId: B }, aWorker.token);
+check('Εργάτης του Α με orgId του Β → PERMISSION_DENIED', outcome(workerAttack) === 'PERMISSION_DENIED');
+const forge = async (uid, claims) => {
+  const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  return exchange(`${part({ alg: 'none', typ: 'JWT' })}.${part({ iss: 'firebase-auth-emulator@example.com', sub: 'firebase-auth-emulator@example.com', aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 3600, uid, claims })}.`);
+};
+const forged = await forge(aAdmin.uid, { orgId: B, role: 'admin' });
+check('Πλαστό token: claim του Β, χρήστης του Α', decode(forged).orgId === B);
+const forgedCalls = {
+  createAccessCode: await call('createAccessCode', { label: 'Πλαστός', code: '8888', role: 'admin' }, forged),
+  setAccessCodeRole: await call('setAccessCodeRole', { id: bWorker.uid, role: 'admin' }, forged),
+  deleteAccessCode: await call('deleteAccessCode', { id: bWorker.uid }, forged),
+  sendSummaryNow: await call('sendSummaryNow', {}, forged),
+};
+const forgedLeaks = Object.entries(forgedCalls).filter(([, r]) => outcome(r) !== 'PERMISSION_DENIED');
+check('…κάθε callable → PERMISSION_DENIED', forgedLeaks.length === 0, forgedLeaks.map(([k, r]) => `${k} ${outcome(r)}`).join(', '));
+await sleep(1500);
+const after = await snapshotOrg(B);
+check('Ο Β έμεινε ανέπαφος (όλα τα έγγραφα και οι ώρες αλλαγής τους)', before === after, before === after ? '' : 'διαφορά στο στιγμιότυπο');
+const bWorkerAuthAfter = await authUser(bWorker.uid);
+check('…και ο λογαριασμός Auth της Μαρίας του Β', Boolean(bWorkerAuthAfter) && JSON.stringify(bWorkerAuthAfter.customAttributes) === JSON.stringify(bWorkerAuth.customAttributes));
+check('…και συνδέεται ακόμη με τον παλιό κωδικό', outcome(await call('loginWithCode', { orgCode: CODES[B], label: 'Μαρία', code: '2111' })) === 'OK');
+const aLog = await ownerList(`${orgFs(A)}/notificationLog`);
+check('Οι ειδοποιήσεις «τώρα» του Α γράφτηκαν στον Α', aLog.length > 0 && aLog.every((d) => d.fields.uid.stringValue === aAdmin.uid), `${aLog.length} εγγραφές`);
+check('Το root δεν πήρε τίποτα από τα παραπάνω', (await ownerList(`${FS}/notificationLog`)).length === 0);
+
+// ── 2. «Τουλάχιστον ένας Διαχειριστής» ανά οργανισμό ──
+section('Τουλάχιστον ένας Διαχειριστής, ανά οργανισμό');
+const adminCount = async (org) => (await ownerList(`${orgFs(org)}/accessCodes`)).filter((d) => d.fields.role.stringValue === 'admin').length;
+// Ο «Εισβολέας» φτιάχτηκε admin στον Α: φεύγει, ώστε ο Α να μείνει με έναν και ο Β να έχει δύο.
+check('(Διαγραφή του δεύτερου Διαχειριστή του Α)', outcome(await call('deleteAccessCode', { id: injected.result.id }, aAdmin.token)) === 'OK');
+check('(Ο Α έχει έναν Διαχειριστή, ο Β δύο)', (await adminCount(A)) === 1 && (await adminCount(B)) === 2);
+const lastDemote = await call('setAccessCodeRole', { id: aAdmin.uid, role: 'worker' }, aAdmin.token);
+check('Ο τελευταίος Διαχειριστής του Α δεν υποβιβάζεται', outcome(lastDemote) === 'FAILED_PRECONDITION', lastDemote.error?.message);
+const lastDelete = await call('deleteAccessCode', { id: aAdmin.uid }, aAdmin.token);
+check('Ο τελευταίος Διαχειριστής του Α δεν διαγράφεται', outcome(lastDelete) === 'FAILED_PRECONDITION', lastDelete.error?.message);
+check('…και είναι ακόμη Διαχειριστής', (await ownerGet(`${orgFs(A)}/accessCodes/${aAdmin.uid}`))?.role?.stringValue === 'admin');
+check('Ο Β, με δύο, υποβιβάζει τον έναν', outcome(await call('setAccessCodeRole', { id: bAdmin2.uid, role: 'worker' }, bAdmin.token)) === 'OK');
+check('…και μετά ούτε ο Β υποβιβάζει τον τελευταίο του', outcome(await call('setAccessCodeRole', { id: bAdmin.uid, role: 'worker' }, bAdmin.token)) === 'FAILED_PRECONDITION');
+check('Η αλλαγή ρόλου πέρασε και στο αντίγραφο του root', (await ownerGet(`${FS}/accessCodes/${bAdmin2.uid}`))?.role?.stringValue === 'worker');
+check('Ο Β ξαναδίνει τον ρόλο', outcome(await call('setAccessCodeRole', { id: bAdmin2.uid, role: 'admin' }, bAdmin.token)) === 'OK');
+
+// ── 3. Triggers ──
+section('Triggers: αναφορά «Τελείωσε»');
+const A_ITEM = `a-item-${rand()}`;
+await fetch(`${orgFs(A)}/items?documentId=${A_ITEM}`, { method: 'POST', headers: headers(aAdmin), body: JSON.stringify({ fields: { name: S('Υγρό Α'), category: S('Υγρά'), unit: S('τεμ.'), status: S('none'), kind: S('consumable'), quantity: I(2) } }) });
+const bLogBefore = (await ownerList(`${orgFs(B)}/notificationLog`)).length;
+const instantOf = async (org, itemName) => (await ownerList(`${orgFs(org)}/notificationLog`)).filter((d) => d.fields.kind.stringValue === 'instant-out' && d.fields.title.stringValue === `Τελείωσε: ${itemName}`);
+
+// Παλιά κίνηση (όπως από τη μεταφορά): γράφεται πρώτη, ώστε να έχει περάσει από το trigger πριν ελέγξουμε.
+const OLD = new Date(Date.now() - 60 * 60_000).toISOString();
+await ownerPut(`${orgFs(A)}/movements/old-${rand()}`, { itemId: S(A_ITEM), itemName: S('Παλιό είδος'), type: S('αναφορά'), status: S('out'), userId: S(aWorker.uid), userDisplayName: S('Μαρία'), timestamp: { timestampValue: OLD } });
+const movId = `rep-${rand()}`;
+check('Ο Εργάτης του Α δηλώνει «Τελείωσε»', (await commit(aWorker, [
+  { update: { name: `${orgDocs(A)}/items/${A_ITEM}`, fields: { status: S('out'), statusBy: S('Μαρία'), statusReportId: S(movId), updatedBy: S('Μαρία') } },
+    updateMask: { fieldPaths: ['status', 'statusBy', 'statusReportId', 'updatedBy'] },
+    updateTransforms: [{ fieldPath: 'statusAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
+  { update: { name: `${orgDocs(A)}/movements/${movId}`, fields: { itemId: S(A_ITEM), itemName: S('Υγρό Α'), type: S('αναφορά'), status: S('out'), previousStatus: S('none'), userId: S(aWorker.uid), userDisplayName: S('Μαρία') } },
+    currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
+])) === 200);
+check('Ειδοποιήθηκε ο Διαχειριστής του Α', await waitFor(async () => (await instantOf(A, 'Υγρό Α')).some((d) => d.fields.uid.stringValue === aAdmin.uid)));
+await sleep(2000);
+const aInstant = await instantOf(A, 'Υγρό Α');
+check('…μόνο Διαχειριστές του Α (όχι ο ίδιος ο Εργάτης)', aInstant.length > 0 && aInstant.every((d) => d.fields.uid.stringValue === aAdmin.uid), aInstant.map((d) => d.fields.recipient.stringValue).join(', '));
+check('Κανένας Διαχειριστής του Β δεν ειδοποιήθηκε', (await ownerList(`${orgFs(B)}/notificationLog`)).length === bLogBefore);
+check('Η παλιά κίνηση (1 ώρα πριν) αγνοήθηκε', (await instantOf(A, 'Παλιό είδος')).length === 0);
+check('Τίποτα στο root', (await ownerList(`${FS}/notificationLog`)).length === 0);
+
+section('Triggers: υποβολή εργασίας');
+const A_LOC = `a-loc-${rand()}`;
+const A_JOB = `a-job-${rand()}`;
+const OLD_JOB = `a-old-${rand()}`;
+await fetch(`${orgFs(A)}/locations?documentId=${A_LOC}`, { method: 'POST', headers: headers(aWorker), body: JSON.stringify({ fields: { name: S('Έργο Α'), address: S(''), active: { booleanValue: true }, createdBy: S(aWorker.uid) } }) });
+// Παλιά εργασία που «υποβάλλεται» με ώρα μιας ώρας πριν (όπως η αντιγραφή): δεν μετρά.
+await ownerPut(`${orgFs(A)}/jobs/${OLD_JOB}`, { locationId: S(A_LOC), locationName: S('Έργο Α'), workerId: S(aWorker.uid), workerName: S('Μαρία'), status: S('in_progress') });
+await ownerPut(`${orgFs(A)}/jobConsumables/${OLD_JOB}-1`, { jobId: S(OLD_JOB), workerId: S(aWorker.uid), locationId: S(A_LOC), productId: S(A_ITEM), productName: S('Υγρό Α'), packageSizeSnapshot: I(1000), remainingFraction: D(0), consumedAmount: D(1000) });
+await ownerPut(`${orgFs(A)}/jobs/${OLD_JOB}`, { locationId: S(A_LOC), locationName: S('Έργο Α'), workerId: S(aWorker.uid), workerName: S('Μαρία'), status: S('submitted'), checkoutAt: { timestampValue: OLD } });
+
+const bottle = `${A_JOB}-1`;
+check('Ο Εργάτης ξεκινά εργασία με μπουκάλι', (await commit(aWorker, [
+  { update: { name: `${orgDocs(A)}/jobs/${A_JOB}`, fields: { locationId: S(A_LOC), locationName: S('Έργο Α'), locationAddress: S(''), workerId: S(aWorker.uid), workerName: S('Μαρία'), status: S('in_progress') } },
+    currentDocument: { exists: false }, updateTransforms: ['createdAt', 'checkinAt', 'updatedAt'].map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })) },
+  { update: { name: `${orgDocs(A)}/jobConsumables/${bottle}`, fields: { jobId: S(A_JOB), workerId: S(aWorker.uid), locationId: S(A_LOC), productId: S(A_ITEM), productName: S('Υγρό Α'), packageSizeSnapshot: I(750), remainingFraction: NULL, consumedAmount: NULL } },
+    currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }] },
+])) === 200);
+const patch = async (user, url, fields, transforms = []) => commit(user, [{ update: { name: url, fields }, updateMask: { fieldPaths: Object.keys(fields) }, updateTransforms: transforms }]);
+check('…«Άδειο»', (await patch(aWorker, `${orgDocs(A)}/jobConsumables/${bottle}`, { remainingFraction: I(0), consumedAmount: I(750) })) === 200);
+check('…και υποβάλλει', (await patch(aWorker, `${orgDocs(A)}/jobs/${A_JOB}`, { status: S('submitted'), workerNote: S('') }, [{ fieldPath: 'checkoutAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }])) === 200);
+check('Το κόστος γράφτηκε στον Α', await waitFor(async () => Boolean(await ownerGet(`${orgFs(A)}/jobCosts/${A_JOB}`))));
+const stats = await ownerGet(`${orgFs(A)}/locationStats/${A_LOC}`);
+check('Το locationStats γράφτηκε στον Α, με 750 ml', JSON.stringify(stats?.products?.mapValue?.fields?.[A_ITEM]) === JSON.stringify({ arrayValue: { values: [{ integerValue: '750' }] } }) || stats?.products?.mapValue?.fields?.[A_ITEM]?.arrayValue?.values?.[0]?.doubleValue === 750, JSON.stringify(stats?.products));
+check('…και τα σύνολα στην εργασία', Boolean((await ownerGet(`${orgFs(A)}/jobs/${A_JOB}`))?.totals));
+await sleep(2000);
+check('Η παλιά εργασία αγνοήθηκε (χωρίς κόστος, χωρίς σύνολα)', !(await ownerGet(`${orgFs(A)}/jobCosts/${OLD_JOB}`)) && !(await ownerGet(`${orgFs(A)}/jobs/${OLD_JOB}`))?.totals);
+check('…και δεν μέτρησε στον μέσο όρο', !(stats?.jobIds?.arrayValue?.values ?? []).some((v) => v.stringValue === OLD_JOB));
+check('Τίποτα στον Β', (await ownerList(`${orgFs(B)}/jobCosts`)).length === 0 && (await ownerList(`${orgFs(B)}/locationStats`)).length === 0);
+check('Τίποτα στο root', (await ownerList(`${FS}/jobCosts`)).length === 0 && (await ownerList(`${FS}/locationStats`)).length === 0);
+
+// ── 4. Ημερήσια σύνοψη ──
+section('Ημερήσια σύνοψη');
+const clock = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((p) => [p.type, p.value]));
+const time = `${clock.hour}:${clock.minute}`;
+const dueSettings = { dailySummary: { mapValue: { fields: { push: { booleanValue: true }, email: { booleanValue: false }, time: S(time) } } } };
+for (const [org, uid] of [[A, aAdmin.uid], [B, bAdmin.uid], [C, cAdminUid]]) await ownerPut(`${orgFs(org)}/notificationSettings/${uid}`, dueSettings);
+const summaryLog = async (org) => (await ownerList(`${orgFs(org)}/notificationLog`)).filter((d) => d.fields.kind.stringValue === 'daily-summary');
+
+const run = await call('e2eRunDailySummaries', { now: new Date().toISOString() });
+const byOrg = Object.fromEntries((run.result?.results ?? []).map((r) => [r.id, r]));
+check('Ο βρόχος πέρασε μόνο από τους ενεργούς (Α, Β)', Object.keys(byOrg).sort().join(',') === [A, B].join(','), JSON.stringify(Object.keys(byOrg)) + (run.error ? JSON.stringify(run.error) : ''));
+const textOf = (org) => byOrg[org]?.value?.summary ?? '';
+check('Σύνοψη Α: μόνο το είδος του Α', textOf(A).includes('Υγρό Α') && !textOf(A).includes('Υγρό Β') && !textOf(A).includes('Υγρό Γ'), textOf(A).split('\n')[0]);
+check('Σύνοψη Β: μόνο το είδος του Β', textOf(B).includes('Υγρό Β') && !textOf(B).includes('Υγρό Α') && !textOf(B).includes('Υγρό Γ'), textOf(B).split('\n')[0]);
+check('Κάθε σύνοψη πήγε στον Διαχειριστή του οργανισμού της', byOrg[A]?.value?.recipients === 1 && byOrg[B]?.value?.recipients === 1);
+const [aSummary, bSummary, cSummary] = await Promise.all([summaryLog(A), summaryLog(B), summaryLog(C)]);
+check('Καταγραφή στον Α: μόνο ο Διαχειριστής του Α, μόνο «Υγρό Α»', aSummary.length > 0 && aSummary.every((d) => d.fields.uid.stringValue === aAdmin.uid && d.fields.body.stringValue.includes('Υγρό Α') && !d.fields.body.stringValue.includes('Υγρό Β')));
+check('Καταγραφή στον Β: μόνο ο Διαχειριστής του Β, μόνο «Υγρό Β»', bSummary.length > 0 && bSummary.every((d) => d.fields.uid.stringValue === bAdmin.uid && d.fields.body.stringValue.includes('Υγρό Β') && !d.fields.body.stringValue.includes('Υγρό Α')));
+check('Ο ανενεργός Γ: καμία σύνοψη', cSummary.length === 0 && !(await ownerGet(`${orgFs(C)}/notificationSettings/${cAdminUid}`))?.lastSummaryDate);
+
+// Δεύτερη φορά, με σφάλμα στον Α: ο Β συνεχίζει. Ο Α ταξινομείται πρώτος, άρα το σφάλμα γίνεται πριν τον Β.
+for (const [org, uid] of [[A, aAdmin.uid], [B, bAdmin.uid]]) await ownerPut(`${orgFs(org)}/notificationSettings/${uid}`, dueSettings);
+const failing = await call('e2eRunDailySummaries', { now: new Date().toISOString(), failOrgs: [A] });
+const failed = Object.fromEntries((failing.result?.results ?? []).map((r) => [r.id, r]));
+check('Σφάλμα στον Α: καταγράφεται', failed[A]?.ok === false && /δοκιμαστικό σφάλμα/.test(failed[A]?.error ?? ''), JSON.stringify(failed[A]));
+check('…και ο Β στέλνει κανονικά', failed[B]?.ok === true && failed[B]?.value?.recipients === 1 && (await summaryLog(B)).length === bSummary.length * 2, JSON.stringify(failed[B]?.value?.recipients));
+check('…ο Α δεν έστειλε δεύτερη φορά', (await summaryLog(A)).length === aSummary.length);
+
+await save();

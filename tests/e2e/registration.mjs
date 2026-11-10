@@ -5,7 +5,7 @@ import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { ensureOrg } from './provision.mjs';
-import { FS, ORG_CODE, ROOT, fillOrg } from './paths.mjs';
+import { FS, ORG_CODE, ORG_ID, ROOT, fillOrg, orgFs } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -32,7 +32,8 @@ const clear = async () => {
 const call = async (name, data, token) => (await fetch(`${FN}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ data }) })).json();
 const signIn = async (t) => (await (await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t, returnSecureToken: true }) })).json()).idToken;
 const tokenOf = async (label, code) => signIn((await call('loginWithCode', { orgCode: ORG_CODE, label, code })).result.token);
-const list = async (name) => (await (await fetch(`${FS}/${name}?pageSize=100`, { headers: OWNER })).json()).documents || [];
+// Κωδικοί και nameIndex: μέσα στον οργανισμό, όπου τους γράφει ο server.
+const list = async (name) => (await (await fetch(`${orgFs(ORG_ID)}/${name}?pageSize=100`, { headers: OWNER })).json()).documents || [];
 const getDoc = async (p) => (await (await fetch(`${FS}/${p}`, { headers: OWNER })).json()).fields;
 const codes = async () => (await list('accessCodes')).map((d) => ({ label: d.fields.label.stringValue, role: d.fields.role.stringValue }));
 

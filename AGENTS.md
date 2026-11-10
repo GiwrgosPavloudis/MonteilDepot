@@ -84,7 +84,7 @@ tests/                       # unit tests (npm test)
 client**. Το `AuthContext` καλεί την callable `loginWithCode`, παίρνει custom token και κάνει
 `signInWithCustomToken`. Κάθε κωδικός είναι χρήστης Auth με `uid` = id του εγγράφου
 `accessCodes/{id}`, και τα rules ελέγχουν ότι το έγγραφο υπάρχει (`isMember()`).
-Τα ονόματα είναι μοναδικά χωρίς διάκριση κεφαλαίων/τόνων (`normalizeLabel`, ίδια συνάρτηση
+Τα ονόματα είναι μοναδικά μέσα στον οργανισμό, χωρίς διάκριση κεφαλαίων/τόνων (`normalizeLabel`, ίδια συνάρτηση
 σε client και server). Οι κωδικοί μπορούν να επαναλαμβάνονται μεταξύ ατόμων.
 **Οργανισμοί: πλήρες πλάνο, αποφάσεις και κατάσταση στο [`docs/ORGANIZATIONS_PLAN.md`](docs/ORGANIZATIONS_PLAN.md).**
 Μετά από κάθε βήμα: έλεγχοι, commit, push στο `organizations`, στάση και αναμονή για ΟΚ. Ποτέ merge χωρίς έγκριση.
@@ -99,6 +99,12 @@ client**. Το `AuthContext` καλεί την callable `loginWithCode`, παί�
 `accessCodes/{uid}` με το ίδιο `orgId`), `isOrgAdmin` (ρόλος από το έγγραφο). Νέα συλλογή μπαίνει και στα δύο· το
 `tests/paths.test.ts` και το σενάριο `org-isolation` (διαβάζει τη λίστα από τα rules) αποτυγχάνουν αλλιώς. Storage:
 `organizations/{orgId}/jobPhotos/{uid}/…`, με ανάγνωση του ρόλου από τη Firestore (cross-service).
+**Functions ανά οργανισμό:** κάθε callable παίρνει `{ snap, orgId, store }` από το `requireMember`/`requireAdmin` και
+διαβάζει/γράφει **μόνο** μέσω του `store` (`orgStore` στο `shared.ts`)· ποτέ `orgId` ή διαδρομή από το αίτημα, και ένα id
+του αιτήματος ψάχνεται μόνο μέσα στο `store`. Το «τουλάχιστον ένας Διαχειριστής» μετρά μέσα στον οργανισμό. Τα triggers
+ακούν `organizations/{orgId}/…` (`orgTriggerPath`) και αγνοούν γεγονότα παλαιότερα από 5' (`isFreshEvent`). Η σύνοψη
+τρέχει σε βρόχο στους ενεργούς οργανισμούς με `runEach`. Το `legacyStore` (root) υπάρχει μόνο για τη μετάβαση
+(`docs/ORGANIZATIONS_PLAN.md`). Δοκιμές: `org-isolation` (rules) και `org-functions` (callables, triggers, σύνοψη).
 **Κωδικοί: ποτέ σε καθαρό κείμενο, ποτέ ανάκτηση** (απόφαση του χρήστη, 4/11/2026). Ο server
 κρατά μόνο scrypt hash με τυχαίο salt ανά χρήστη στο `nameIndex/{sha256(όνομα)}` `{ codeId, salt,
 hash }` (σύγκριση με `timingSafeEqual`)· το `accessCodes/{id}` έχει μόνο `{ label, role,

@@ -8,9 +8,15 @@
  *
  * Ρόλοι: `admin` (Διαχειριστής) και `worker` (Εργάτης) — βλ. shared.ts.
  *
- * Συλλογές που γράφει μόνο ο server:
- *   accessCodes/{id}      { label, role, createdAt }  — ο καθένας το δικό του, ο admin όλα
- *   nameIndex/{nameKey}   { codeId, salt, hash }      — μοναδικά ονόματα + έλεγχος στο login
+ * Συλλογές που γράφει μόνο ο server, μέσα στο organizations/{orgId}/:
+ *   accessCodes/{id}      { label, role, createdAt, orgId } — ο καθένας το δικό του, ο admin όλα
+ *   nameIndex/{nameKey}   { codeId, salt, hash }      — μοναδικά ονόματα μέσα στον οργανισμό + έλεγχος στο login
+ *
+ * Ο οργανισμός μιας callable είναι πάντα αυτός του token (`requireMember`): ένα id από το αίτημα
+ * ψάχνεται μόνο μέσα σε αυτόν. Μέχρι το βήμα 6 ο client διαβάζει ακόμη το accessCodes του root, οπότε
+ * κάθε αλλαγή κωδικού γράφεται και εκεί (`mirrorCode`). Από το root δεν διαβάζεται τίποτα.
+ *
+ * Global (έξω από τους οργανισμούς):
  *
  * Ο κωδικός **δεν αποθηκεύεται πουθενά σε καθαρό κείμενο**: μόνο scrypt hash με τυχαίο salt
  * ανά χρήστη, στο `nameIndex` που δεν διαβάζει κανένας client. Κωδικοί από παλαιότερες
@@ -31,8 +37,8 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
 import { isValidOrgCode, normalizeOrgCode } from './org-logic.js';
-import { dataCollection, dataDoc, db, globalDoc, parseRole, requireAdmin } from './shared.js';
-import type { Role } from './shared.js';
+import { db, everyAccessCode, globalDoc, legacyStore, orgStore, parseRole, requireAdmin } from './shared.js';
+import type { Role, Store } from './shared.js';
 
 // Ειδοποιήσεις Διαχειριστών (άμεσο «Τελείωσε», ημερήσια σύνοψη, δοκιμές).
 export * from './notifications.js';
@@ -60,8 +66,6 @@ const REGISTER_LIMIT = { maxFailures: 10, windowMs: 60 * 60_000, lockMs: 60 * 60
 
 type Limit = typeof IP_LIMIT;
 
-const accessCodes = dataCollection('accessCodes');
-const nameIndex = dataCollection('nameIndex');
 const loginAttempts = db.collection('loginAttempts');
 const setupDoc = db.doc('meta/setup');
 
@@ -85,8 +89,15 @@ const normalizeLabel = (label: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const nameDoc = (label: string) =>
-  nameIndex.doc(createHash('sha256').update(normalizeLabel(label)).digest('hex'));
+const nameDoc = (store: Store, label: string) =>
+  store.doc('nameIndex', createHash('sha256').update(normalizeLabel(label)).digest('hex'));
+
+/** Αντίγραφο του κωδικού στο root, μόνο για τον client μέχρι το βήμα 6 (`null` = διαγραφή). */
+const mirrorCode = (tx: Transaction, id: string, data: Record<string, unknown> | null) => {
+  const ref = legacyStore.doc('accessCodes', id);
+  if (data === null) tx.delete(ref);
+  else tx.set(ref, data, { merge: true });
+};
 
 const validateCode = (code: string) => {
   if (code.length !== CODE_LENGTH) {
@@ -137,7 +148,9 @@ const verifyCode = async (index: DocumentSnapshot, code: string) => {
  * `nameIndex` και σβήσιμο του `code` από το `nameIndex` και το `accessCodes`. Όταν δεν έχει
  * μείνει κανένας, κοστίζει ένα κενό query.
  */
-const migrateLegacyCodes = async () => {
+const migrateLegacyCodes = async (store: Store) => {
+  const nameIndex = store.collection('nameIndex');
+  const accessCodes = store.collection('accessCodes');
   const legacy = await nameIndex.where('code', '>=', '').limit(200).get();
   for (const index of legacy.docs) {
     const code = index.get('code');
@@ -166,20 +179,23 @@ const migrateLegacyCodes = async () => {
  */
 const writeNewCode = async (
   tx: Transaction,
+  orgId: string,
   label: string,
   secret: { salt: string; hash: string },
-  role: Role,
-  orgId: string
+  role: Role
 ) => {
-  const nameRef = nameDoc(label);
+  const store = orgStore(orgId);
+  const nameRef = nameDoc(store, label);
   const existing = await tx.get(nameRef);
   if (existing.exists) {
     throw new HttpsError('already-exists', 'Υπάρχει ήδη χρήστης με αυτό το όνομα.');
   }
-  const codeRef = accessCodes.doc();
+  const codeRef = store.collection('accessCodes').doc();
   const createdAt = Date.now();
-  tx.set(codeRef, { label, role, createdAt, orgId });
+  const data = { label, role, createdAt, orgId };
+  tx.set(codeRef, data);
   tx.set(nameRef, { codeId: codeRef.id, ...secret });
+  mirrorCode(tx, codeRef.id, data);
   return { id: codeRef.id, label, role, createdAt };
 };
 
@@ -259,11 +275,13 @@ export const loginWithCode = onCall(async (request) => {
 
   await assertNotLocked([ipRef, orgRef]);
 
-  // Όλα τα βήματα γίνονται πάντα, για ίδια απάντηση και ίδιο χρόνο σε κάθε αποτυχία.
+  // Όλα τα βήματα γίνονται πάντα, για ίδια απάντηση και ίδιο χρόνο σε κάθε αποτυχία. Με άγνωστο
+  // οργανισμό οι αναγνώσεις γίνονται σε οργανισμό που δεν υπάρχει.
   const orgId = await resolveOrg(orgCode);
-  const indexSnap = await nameDoc(label).get();
+  const store = orgStore(orgId ?? NO_DOC);
+  const indexSnap = await nameDoc(store, label).get();
   const codeMatches = (await verifyCode(indexSnap, code)) && code.length === CODE_LENGTH;
-  const codeSnap = await accessCodes.doc(String(indexSnap.get('codeId') ?? NO_DOC)).get();
+  const codeSnap = await store.doc('accessCodes', String(indexSnap.get('codeId') ?? NO_DOC)).get();
 
   if (orgId === null || !codeMatches || !codeSnap.exists || codeSnap.get('orgId') !== orgId) {
     const [ipLock, orgLock] = await Promise.all([
@@ -276,7 +294,7 @@ export const loginWithCode = onCall(async (request) => {
 
   await ipRef.delete();
   // Αυτόματη μετατροπή παλιών κωδικών σε hash. Ένα σφάλμα εδώ δεν πρέπει να εμποδίσει τη σύνδεση.
-  await migrateLegacyCodes().catch((err) => console.error('migrateLegacyCodes failed', err));
+  await migrateLegacyCodes(store).catch((err) => console.error('migrateLegacyCodes failed', err));
   return {
     token: await createSession(
       codeSnap.id,
@@ -287,7 +305,7 @@ export const loginWithCode = onCall(async (request) => {
   };
 });
 
-/** Εγγραφή χωρίς σύνδεση: μόνο για τον πρώτο κωδικό, εκτός αν OPEN_REGISTRATION. */
+/** Εγγραφή χωρίς σύνδεση: μόνο για τον πρώτο κωδικό όλης της εγκατάστασης (φεύγει στο βήμα 7). */
 export const registerCode = onCall(async (request) => {
   // Πρώτα αυτό: κάθε αίτημα μετά την εγκατάσταση απορρίπτεται, χωρίς να ξοδεύει scrypt.
   if (!OPEN_REGISTRATION && (await setupDoc.get()).exists) {
@@ -301,8 +319,8 @@ export const registerCode = onCall(async (request) => {
   const registerRef = loginAttempts.doc(`register_${ipKey(request)}`);
   await assertNotLocked([registerRef]);
 
-  // Με υπάρχοντες χρήστες η εγγραφή είναι κλειστή, ό,τι οργανισμό κι αν γράψει κανείς (το ξαναελέγχει το transaction).
-  if (!OPEN_REGISTRATION && !(await accessCodes.limit(1).get()).empty) {
+  // Με χρήστες σε οποιονδήποτε οργανισμό η εγγραφή είναι κλειστή (το ξαναελέγχει το transaction).
+  if (!OPEN_REGISTRATION && !(await everyAccessCode().limit(1).get()).empty) {
     throw new HttpsError('failed-precondition', REGISTRATION_CLOSED);
   }
   const orgId = await resolveOrg(normalizeOrgCode(request.data?.orgCode));
@@ -314,7 +332,7 @@ export const registerCode = onCall(async (request) => {
   const entry = await db.runTransaction(async (tx) => {
     // Η οριστική απόφαση, μέσα στο transaction: από δύο ταυτόχρονες πρώτες εγγραφές περνά μία.
     // Κοιτάζει και τους χρήστες, ώστε ένα χαμένο `meta/setup` να μην ξανανοίγει την εγγραφή.
-    const [setup, anyUser] = await Promise.all([tx.get(setupDoc), tx.get(accessCodes.limit(1))]);
+    const [setup, anyUser] = await Promise.all([tx.get(setupDoc), tx.get(everyAccessCode().limit(1))]);
     const installed = setup.exists || !anyUser.empty;
     if (installed && !OPEN_REGISTRATION) {
       throw new HttpsError('failed-precondition', REGISTRATION_CLOSED);
@@ -322,7 +340,7 @@ export const registerCode = onCall(async (request) => {
     // Ο πρώτος κωδικός της εγκατάστασης είναι ο Διαχειριστής· η ελεύθερη εγγραφή
     // δεν δίνει ποτέ δικαιώματα διαχειριστή.
     const role: Role = installed ? 'worker' : 'admin';
-    const created = await writeNewCode(tx, label, secret, role, orgId);
+    const created = await writeNewCode(tx, orgId, label, secret, role);
     if (!setup.exists) tx.set(setupDoc, { done: true, at: created.createdAt });
     return created;
   });
@@ -340,8 +358,16 @@ export const createAccessCode = onCall(async (request) => {
   validateNewCode(label, code);
 
   const secret = await hashCode(code);
-  return db.runTransaction((tx) => writeNewCode(tx, label, secret, role, String(admin.get('orgId'))));
+  return db.runTransaction((tx) => writeNewCode(tx, admin.orgId, label, secret, role));
 });
+
+/** Το `id` του αιτήματος: ψάχνεται μόνο μέσα στον οργανισμό του Διαχειριστή. */
+const requestedId = (data: unknown) => {
+  const id = (data as { id?: unknown } | undefined)?.id;
+  return typeof id === 'string' && id.length > 0 && id.length <= 128 && !id.includes('/') ? id : '';
+};
+
+const NOT_FOUND = 'Ο χρήστης δεν υπάρχει πλέον.';
 
 /**
  * «Νέος κωδικός» για υπάρχοντα χρήστη (μόνο Διαχειριστής) — η μόνη λύση για ξεχασμένο κωδικό,
@@ -349,9 +375,9 @@ export const createAccessCode = onCall(async (request) => {
  * δεν εμφανίζεται ξανά πουθενά.
  */
 export const resetAccessCode = onCall(async (request) => {
-  await requireAdmin(request);
+  const { store } = await requireAdmin(request);
 
-  const id = typeof request.data?.id === 'string' ? request.data.id : '';
+  const id = requestedId(request.data);
   const code = cleanCode(request.data?.code);
   if (!id) {
     throw new HttpsError('invalid-argument', 'Λείπει ο χρήστης.');
@@ -360,79 +386,83 @@ export const resetAccessCode = onCall(async (request) => {
 
   const secret = await hashCode(code);
   await db.runTransaction(async (tx) => {
-    const target = await tx.get(accessCodes.doc(id));
+    const target = await tx.get(store.doc('accessCodes', id));
     if (!target.exists) {
-      throw new HttpsError('not-found', 'Ο χρήστης δεν υπάρχει πλέον.');
+      throw new HttpsError('not-found', NOT_FOUND);
     }
-    tx.set(nameDoc(String(target.get('label') ?? '')), { codeId: id, ...secret });
+    tx.set(nameDoc(store, String(target.get('label') ?? '')), { codeId: id, ...secret });
     tx.update(target.ref, { code: FieldValue.delete() });
   });
 
   return { ok: true };
 });
 
+/** Οι Διαχειριστές του οργανισμού: ο κανόνας «τουλάχιστον ένας» μετρά μόνο μέσα σε αυτόν. */
+const adminsOf = (store: Store) => store.collection('accessCodes').where('role', '==', 'admin');
+
 /** Αλλαγή ρόλου υπάρχοντος κωδικού. Ισχύει αμέσως (τα rules διαβάζουν τον ρόλο από το έγγραφο). */
 export const setAccessCodeRole = onCall(async (request) => {
-  await requireAdmin(request);
+  const { store } = await requireAdmin(request);
 
-  const id = typeof request.data?.id === 'string' ? request.data.id : '';
+  const id = requestedId(request.data);
   const role = request.data?.role === 'admin' || request.data?.role === 'worker' ? (request.data.role as Role) : null;
   if (!id || !role) {
     throw new HttpsError('invalid-argument', 'Λείπει ο χρήστης ή ο ρόλος.');
   }
 
   await db.runTransaction(async (tx) => {
-    const [target, all] = await Promise.all([
-      tx.get(accessCodes.doc(id)),
-      tx.get(accessCodes.select('role')),
-    ]);
+    const [target, admins] = await Promise.all([tx.get(store.doc('accessCodes', id)), tx.get(adminsOf(store))]);
     if (!target.exists) {
-      throw new HttpsError('not-found', 'Ο χρήστης δεν υπάρχει πλέον.');
+      throw new HttpsError('not-found', NOT_FOUND);
     }
-    const admins = all.docs.filter((snap) => parseRole(snap.get('role')) === 'admin');
-    if (role === 'worker' && parseRole(target.get('role')) === 'admin' && admins.length <= 1) {
+    if (role === 'worker' && parseRole(target.get('role')) === 'admin' && admins.size <= 1) {
       throw new HttpsError('failed-precondition', 'Πρέπει να μείνει τουλάχιστον ένας Διαχειριστής.');
     }
     tx.update(target.ref, { role });
+    mirrorCode(tx, id, { role });
   });
 
   return { id, role };
 });
 
 export const deleteAccessCode = onCall(async (request) => {
-  await requireAdmin(request);
+  const { store } = await requireAdmin(request);
 
-  const id = typeof request.data?.id === 'string' ? request.data.id : '';
+  const id = requestedId(request.data);
   if (!id) {
     throw new HttpsError('invalid-argument', 'Λείπει ο κωδικός προς διαγραφή.');
   }
 
-  await db.runTransaction(async (tx) => {
-    const [target, all] = await Promise.all([
-      tx.get(accessCodes.doc(id)),
-      tx.get(accessCodes.select('role')),
-    ]);
-    if (!target.exists) return;
+  const deleted = await db.runTransaction(async (tx) => {
+    const [target, admins] = await Promise.all([tx.get(store.doc('accessCodes', id)), tx.get(adminsOf(store))]);
+    // Χρήστης άλλου οργανισμού δεν υπάρχει εδώ: τίποτα δεν σβήνεται, ούτε ο λογαριασμός Auth.
+    if (!target.exists) return false;
     // Χωρίς Διαχειριστή δεν μπορεί κανείς να φτιάξει ή να σβήσει κωδικούς.
-    const admins = all.docs.filter((snap) => parseRole(snap.get('role')) === 'admin');
-    if (parseRole(target.get('role')) === 'admin' && admins.length <= 1) {
+    if (parseRole(target.get('role')) === 'admin' && admins.size <= 1) {
       throw new HttpsError(
         'failed-precondition',
         'Δεν μπορείτε να διαγράψετε τον τελευταίο Διαχειριστή.'
       );
     }
-    tx.delete(nameDoc(String(target.get('label') ?? '')));
+    tx.delete(nameDoc(store, String(target.get('label') ?? '')));
     tx.delete(target.ref);
-    // Τα «Συχνά» και οι ρυθμίσεις ειδοποιήσεων φεύγουν μαζί με τον κωδικό.
-    tx.delete(dataDoc('userPrefs', id));
-    tx.delete(dataDoc('notificationSettings', id));
+    // Τα «Συχνά» και οι ρυθμίσεις ειδοποιήσεων φεύγουν μαζί με τον κωδικό, και στο root όσο τα διαβάζει ο client.
+    for (const where of [store, legacyStore]) {
+      tx.delete(where.doc('userPrefs', id));
+      tx.delete(where.doc('notificationSettings', id));
+    }
+    mirrorCode(tx, id, null);
+    return true;
   });
 
   // Τα rules κόβουν ήδη την πρόσβαση (το έγγραφο δεν υπάρχει)· η διαγραφή του χρήστη Auth
   // ακυρώνει και τα refresh tokens, ώστε καμία συσκευή να μην μπορεί να ανανεώσει τη συνεδρία.
-  await getAuth()
-    .deleteUser(id)
-    .catch(() => undefined);
+  if (deleted) {
+    await getAuth()
+      .deleteUser(id)
+      .catch(() => undefined);
+  }
 
   return { ok: true };
 });
+

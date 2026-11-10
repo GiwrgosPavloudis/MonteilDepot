@@ -10,7 +10,7 @@ import './require-node.mjs';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-const { dataCollectionPath } = await import('../src/paths.ts');
+const { dataCollectionPath, orgDocPath } = await import('../src/paths.ts');
 
 const [, , label, role] = process.argv;
 if (!label || !['admin', 'worker'].includes(role)) {
@@ -30,12 +30,28 @@ const normalize = (value) =>
 initializeApp({ projectId: process.env.GCLOUD_PROJECT });
 const db = getFirestore();
 
+// Μέχρι το βήμα 9 (`--org`) ψάχνει στα αντίγραφα του root, που έχουν το `orgId` κάθε χρήστη, και
+// αλλάζει τον ρόλο στον οργανισμό του (εκεί τον διαβάζουν functions και rules) και στο αντίγραφο.
 const snap = await db.collection(dataCollectionPath('accessCodes')).get();
-const match = snap.docs.find((doc) => normalize(doc.get('label')) === normalize(label));
-if (!match) {
+const matches = snap.docs.filter((doc) => normalize(doc.get('label')) === normalize(label));
+if (matches.length === 0) {
   console.error(`Δεν βρέθηκε κωδικός με όνομα «${label}».`);
   process.exit(1);
 }
+if (matches.length > 1) {
+  console.error(`Το όνομα «${label}» υπάρχει σε ${matches.length} οργανισμούς. Άλλαξε τον ρόλο από την εφαρμογή.`);
+  process.exit(1);
+}
 
-await match.ref.update({ role });
-console.log(`«${match.get('label')}» (${match.id}) → ${role}`);
+const [match] = matches;
+const orgId = match.get('orgId');
+const inOrg = typeof orgId === 'string' && orgId ? db.doc(orgDocPath(orgId, 'accessCodes', match.id)) : null;
+if (inOrg && !(await inOrg.get()).exists) {
+  console.error(`Ο κωδικός «${match.get('label')}» δεν υπάρχει στον οργανισμό ${orgId}.`);
+  process.exit(1);
+}
+const batch = db.batch();
+batch.update(match.ref, { role });
+if (inOrg) batch.update(inOrg, { role });
+await batch.commit();
+console.log(`«${match.get('label')}» (${match.id}${inOrg ? `, ${orgId}` : ''}) → ${role}`);
