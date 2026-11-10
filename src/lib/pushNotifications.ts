@@ -11,7 +11,7 @@ import { arrayRemove, arrayUnion, serverTimestamp, setDoc } from 'firebase/fires
 import { dataDoc } from './firestorePaths';
 import { deleteToken, getMessaging, getToken, isSupported } from 'firebase/messaging';
 
-import { app, db, isFirebaseConfigured } from './firebase';
+import { app, db } from './firebase';
 
 // Δημόσιο κλειδί Web Push (Firebase Console → Project settings → Cloud Messaging → Web Push certificates).
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || '';
@@ -22,7 +22,7 @@ export type PushSupport =
   | 'ready' // υποστηρίζεται — μπορεί να ζητηθεί άδεια
   | 'ios-install' // iPhone/iPad σε Safari: πρώτα «Προσθήκη στην οθόνη αφετηρίας»
   | 'unsupported' // ο browser δεν υποστηρίζει Web Push
-  | 'not-configured'; // λείπει Firebase ή VAPID key
+  | 'not-configured'; // λείπει το VAPID key
 
 const isIos = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -33,7 +33,7 @@ export const isStandalone = () =>
   Boolean((navigator as { standalone?: boolean }).standalone);
 
 export const getPushSupport = async (): Promise<PushSupport> => {
-  if (!isFirebaseConfigured || !app || !db || !VAPID_KEY) return 'not-configured';
+  if (!VAPID_KEY) return 'not-configured';
   // Στο iPhone το PushManager υπάρχει μόνο στην εγκατεστημένη εφαρμογή.
   if (isIos() && !isStandalone()) return 'ios-install';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
@@ -63,7 +63,6 @@ const serviceWorkerReady = (): Promise<ServiceWorkerRegistration> =>
 
 /** Ζητά άδεια (πρέπει να καλείται από πάτημα κουμπιού) και εγγράφει τη συσκευή. */
 export const enablePush = async (uid: string): Promise<string> => {
-  if (!app || !db) throw new Error('Δεν υπάρχει σύνδεση με Firebase.');
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
     throw new Error(
@@ -92,14 +91,14 @@ export const enablePush = async (uid: string): Promise<string> => {
 /** Σταματά τις ειδοποιήσεις σε αυτή τη συσκευή (οι άλλες συσκευές του χρήστη δεν επηρεάζονται). */
 export const disablePush = async (uid: string): Promise<void> => {
   const token = getDeviceToken();
-  if (db && token) {
+  if (token) {
     await setDoc(
       dataDoc(db, 'notificationSettings', uid),
       { tokens: arrayRemove(token), updatedAt: serverTimestamp() },
       { merge: true }
     );
   }
-  if (app) await deleteToken(getMessaging(app)).catch(() => undefined);
+  await deleteToken(getMessaging(app)).catch(() => undefined);
   try {
     localStorage.removeItem(DEVICE_TOKEN_KEY);
   } catch {

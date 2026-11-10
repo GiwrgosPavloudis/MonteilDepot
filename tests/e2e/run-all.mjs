@@ -14,7 +14,7 @@ mkdirSync(OUT, { recursive: true });
 
 const CLEAR_URL = ROOT;
 const LOGIN_FUNCTION = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1/loginWithCode';
-const APPS = ['http://localhost:5273/', 'http://localhost:5374/'];
+const APPS = ['http://localhost:5273/'];
 const READY_TIMEOUT_MS = 120_000;
 
 // clear: άδεια βάση πριν το σενάριο. seed: δοκιμαστικά είδη. users: Διαχειριστής, Μαρία, Νίκος.
@@ -27,7 +27,6 @@ const SUITES = [
   { name: 'job-details' },
   { name: 'photo-optional' },
   { name: 'product-picker' },
-  { name: 'jobs-local' },
   { name: 'pdf-preview' },
   { name: 'order-flow', clear: true, seed: true, users: true },
   { name: 'hide-location', clear: true, seed: true },

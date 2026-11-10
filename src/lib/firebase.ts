@@ -26,7 +26,7 @@ export const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
 };
 
-export const isFirebaseConfigured = Boolean(
+const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey &&
   firebaseConfig.projectId &&
   firebaseConfig.apiKey !== 'YOUR_API_KEY'
@@ -45,11 +45,13 @@ const AUTH_PORT = emulatorPort(import.meta.env.VITE_EMULATOR_AUTH_PORT, 9099);
 const FUNCTIONS_PORT = emulatorPort(import.meta.env.VITE_EMULATOR_FUNCTIONS_PORT, 5001);
 const STORAGE_PORT = emulatorPort(import.meta.env.VITE_EMULATOR_STORAGE_PORT, 9190);
 
-let app: FirebaseApp | null = null;
-let db: Firestore | null = null;
-let auth: Auth | null = null;
-let functions: Functions | null = null;
-let storage: FirebaseStorage | null = null;
+// Χωρίς ρυθμίσεις το App δείχνει μόνο μήνυμα (`firebaseReady`), οπότε κανείς δεν τα διαβάζει κενά.
+let app!: FirebaseApp;
+let db!: Firestore;
+let auth!: Auth;
+let functions!: Functions;
+let storage!: FirebaseStorage;
+let firebaseReady = false;
 
 if (isFirebaseConfigured) {
   try {
@@ -84,9 +86,10 @@ if (isFirebaseConfigured) {
     auth = firebaseAuth;
     functions = firebaseFunctions;
     storage = firebaseStorage;
+    firebaseReady = true;
   } catch (error) {
-    console.warn('Firebase initialization error, fallback to local reactive store:', error);
+    console.warn('Firebase initialization error:', error);
   }
 }
 
-export { app, db, auth, functions, storage };
+export { app, db, auth, functions, storage, firebaseReady };

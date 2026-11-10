@@ -1,4 +1,4 @@
-// Εγγραφή μόνο από τον Διαχειριστή (δοκιμαστικοί emulators, 360px), και το ίδιο σε local mode.
+// Εγγραφή μόνο από τον Διαχειριστή (δοκιμαστικοί emulators, 360px).
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -11,7 +11,6 @@ mkdirSync(HERE, { recursive: true });
 const OUT = path.join(HERE, 'shots');
 await mkdir(OUT, { recursive: true });
 const APP = 'http://localhost:5273/';
-const LOCAL = 'http://localhost:5374/';
 const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const CLOSED = 'Η εγγραφή γίνεται μόνο από τον Διαχειριστή';
@@ -56,11 +55,6 @@ const pinLogin = async (page, name, code) => {
 };
 const nav = (page) => page.locator('nav button', { hasText: 'Απόθεμα' });
 const tabs = async (page) => (await page.locator('nav button').allInnerTexts()).map((t) => t.replace(/\s*\d+$/, '').trim()).join(',');
-const logout = async (page, who) => {
-  await page.locator('header button', { hasText: who }).first().click();
-  await page.locator('header .animate-fade button', { hasText: 'Αποσύνδεση' }).click();
-  await page.getByText('Εισάγετε τον κωδικό σας').waitFor({ timeout: 10000 });
-};
 const addWorker = async (page, who, name, code) => {
   await page.locator('header button', { hasText: who }).first().click();
   await page.locator('header .animate-fade button', { hasText: 'Διαχείριση κωδικών' }).click();
@@ -180,34 +174,6 @@ const race = await Promise.all([call('registerCode', { label: 'Α', code: '1111'
 const winners = race.filter((r) => r.result?.token);
 const raceCodes = await codes();
 check('5. Δύο ταυτόχρονες πρώτες εγγραφές: περνά μία', winners.length === 1 && race.find((r) => r.error)?.error?.message === CLOSED && raceCodes.length === 1 && raceCodes[0].role === 'admin', JSON.stringify({ race: race.map((r) => r.error?.message ?? 'ok'), raceCodes }));
-
-// ── 6. Local mode ──
-const local = await phone();
-await local.goto(LOCAL);
-await local.evaluate(() => localStorage.clear());
-await local.reload();
-check('6. Local, άδειο: φαίνεται η εγγραφή', await regBtn(local).waitFor({ timeout: 15000 }).then(() => true, () => false) && (await hint(local).count()) === 0);
-const tab2 = await local.context().newPage();
-await tab2.goto(LOCAL);
-await regBtn(tab2).click();
-await tab2.getByRole('button', { name: 'Δημιουργία και είσοδος' }).waitFor();
-await regBtn(local).click();
-await register(local, 'Τοπικός', '1234');
-await nav(local).waitFor({ timeout: 10000 });
-await local.waitForTimeout(300);
-check('Local: ο πρώτος γίνεται Διαχειριστής', (await tabs(local)) === 'Απόθεμα,Εργασίες,Παραγγελία,Βλάβες,Ιστορικό', await tabs(local));
-await register(tab2, 'Δεύτερη Καρτέλα', '4321');
-check('Local: δεύτερη εγγραφή από άλλη καρτέλα → απορρίπτεται', await tab2.getByText(CLOSED, { exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false));
-await tab2.close();
-check('Local: η φόρμα ανοίγει με προεπιλογή Εργάτη', await addWorker(local, 'Τοπικός', 'Τοπική Εργάτρια', '5678'));
-await local.waitForTimeout(300);
-await logout(local, 'Τοπικός');
-await local.waitForTimeout(200);
-check('Local: μετά την εγκατάσταση, το μήνυμα χωρίς σύνδεσμο', (await hint(local).count()) === 1 && (await regBtn(local).count()) === 0);
-await pinLogin(local, 'Τοπική Εργάτρια', '5678');
-await nav(local).waitFor({ timeout: 10000 });
-await local.waitForTimeout(300);
-check('Local: ο Εργάτης συνδέεται με καρτέλες Εργάτη', (await tabs(local)) === 'Απόθεμα,Εργασίες', await tabs(local));
 
 await browser.close();
 const unexpected = pageErrors.filter((m) => !/Failed to fetch|network|ERR_FAILED|offline/i.test(m));

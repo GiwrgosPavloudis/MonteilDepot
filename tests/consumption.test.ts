@@ -16,7 +16,6 @@ import {
   formatDuration,
   formatJobPeriod,
   groupCheckinProducts,
-  historyFromJobs,
   isCheckoutReady,
   isValidFraction,
   isValidPackageSize,
@@ -199,8 +198,6 @@ describe('τεμάχια σε εργασία', () => {
     assert.deepEqual(history.p, [0, 0, 0]);
     assert.equal(history.x.length, 4);
     assert.equal(liquidTotals(summarizeBottles([piece('a', 'p', 0), bottle('b', 'x', 1000, 0)])).length, 1);
-    const jobs = [{ id: 'j', locationId: 'L', status: 'submitted', checkoutAt: 1 }];
-    assert.deepEqual(historyFromJobs(jobs, [{ jobId: 'j', productId: 'p', consumedAmount: 1, measureMode: 'piece' }], 'L', 'p'), []);
   });
 
   it('«Μεγέθη από εργάτες»: μόνο υγρά χωρίς μέγεθος', () => {
@@ -311,26 +308,6 @@ describe('ιστορικό τοποθεσίας', () => {
     assert.equal(history.Α.length, 10);
     assert.equal(history.Α.at(-1), 1000);
     assert.deepEqual(history.Β, [0]);
-  });
-
-  it('local mode: μόνο ολοκληρωμένες εργασίες της τοποθεσίας που χρησιμοποίησαν το προϊόν', () => {
-    const jobs = [
-      { id: 'j1', locationId: 'L', status: 'submitted', checkoutAt: 2 },
-      { id: 'j2', locationId: 'L', status: 'submitted', checkoutAt: 1 },
-      { id: 'j3', locationId: 'L', status: 'in_progress' },
-      { id: 'j4', locationId: 'Άλλη', status: 'submitted', checkoutAt: 3 },
-      { id: 'j5', locationId: 'L', status: 'submitted', checkoutAt: 4 },
-    ];
-    const bottles = [
-      { jobId: 'j1', productId: 'Α', consumedAmount: 100 },
-      { jobId: 'j1', productId: 'Α', consumedAmount: 50 },
-      { jobId: 'j2', productId: 'Α', consumedAmount: 200 },
-      { jobId: 'j3', productId: 'Α', consumedAmount: 999 },
-      { jobId: 'j4', productId: 'Α', consumedAmount: 999 },
-      { jobId: 'j5', productId: 'Β', consumedAmount: 999 },
-    ];
-    assert.deepEqual(historyFromJobs(jobs, bottles, 'L', 'Α'), [200, 150]);
-    assert.deepEqual(historyFromJobs(jobs, bottles, 'L', 'Α', 'j1'), [200]);
   });
 });
 

@@ -12,8 +12,7 @@
 παραγγελίας (Παραγγέλθηκε → Παρελήφθη), τις βλάβες, το ιστορικό κινήσεων και τους κωδικούς χρηστών,
 και λαμβάνει ειδοποιήσεις με Web Push και email. Η εφαρμογή καταγράφει επίσης την κατανάλωση
 αναλώσιμων ανά έργο, ανά μπουκάλι ή τεμάχιο, με προαιρετική φωτογραφία-απόδειξη, προειδοποίηση για ασυνήθιστη
-κατανάλωση και κόστος υλικών χωρίς ΦΠΑ, μόνο για τον Διαχειριστή. Δουλεύει και χωρίς σύνδεση, και χωρίς ρυθμισμένο Firebase λειτουργεί τοπικά στη συσκευή
-(«local mode»).
+κατανάλωση και κόστος υλικών χωρίς ΦΠΑ, μόνο για τον Διαχειριστή. Δουλεύει και χωρίς σύνδεση. Χρειάζεται πάντα Firebase, και τοπικά τρέχει με τους emulators.
 
 ## 2. Tech stack
 
@@ -60,7 +59,7 @@ StockTracer/
 │  │  ├─ ToastContainer, InstallBanner
 │  │  └─ NumpadModal             # δεν χρησιμοποιείται (ενότητα 13)
 │  └─ lib/
-│     ├─ firebase.ts             # init Firebase, emulators, isFirebaseConfigured
+│     ├─ firebase.ts             # init Firebase, emulators, firebaseReady
 │     ├─ firestorePaths.ts       # όλες οι διαδρομές Firestore του client
 │     ├─ stockStatus.ts          # κατάσταση/τύπος είδους, κείμενα αναφορών, helpers λίστας
 │     ├─ consumption.ts          # κατανάλωση, μορφή ποσότητας, ανωμαλία, βήματα, πρόχειρο, JOB_CONFIG
@@ -69,7 +68,6 @@ StockTracer/
 │     ├─ jobPhotos.ts            # φωτογραφίες στο IndexedDB, συμπίεση
 │     ├─ search.ts, categories.ts, roles.ts, useOnlineStatus.ts
 │     ├─ importFile.ts, pdf.ts, docx.ts   # εισαγωγή CSV/JSON/PDF/Word
-│     ├─ codeHash.ts             # hash κωδικών σε local mode (PBKDF2)
 │     └─ pushNotifications.ts    # εγγραφή συσκευής για Web Push
 ├─ sw/sw.ts                      # service worker: precache, εμφάνιση push, πάτημα ειδοποίησης
 ├─ functions/
@@ -187,8 +185,6 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
   `stocktracer_job_checkin_v2_<uid>_<projectId>` (πρόχειρο check-in, μέχρι την «Έναρξη εργασίας»),
   `stocktracer_job_sizes_v1` (τελευταίο μέγεθος ανά είδος χωρίς συσκευασία).
 - **IndexedDB:** `stocktracer_job_photos` (φωτογραφίες που δεν έχουν ανέβει).
-- **Μόνο local mode:** `stocktracer_access_codes_v3`, `stocktracer_session_v2`, `stocktracer_items_v4`,
-  `stocktracer_movements_v3`, `stocktracer_favorites_v1_<uid>`, `stocktracer_jobs_v1`, `stocktracer_item_prices_v1`.
 
 ## 5. Χρήστες και ρόλοι
 
@@ -199,7 +195,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 **Εγγραφή:** `RegisterScreen` → callable `registerCode`, μόνο για τον πρώτο χρήστη, που γίνεται
 `admin`. Με οποιονδήποτε χρήστη ή `meta/setup` ο server απορρίπτει με «Η εγγραφή γίνεται μόνο από τον
 Διαχειριστή» (`OPEN_REGISTRATION = false`, `functions/src/index.ts`). Οι υπόλοιποι προστίθενται από
-τους Κωδικούς (`createAccessCode`, προεπιλογή `worker`). Σε local mode ισχύει το ίδιο.
+τους Κωδικούς (`createAccessCode`, προεπιλογή `worker`).
 
 **Κωδικοί:** αποθηκεύονται μόνο ως hash και δεν ανακτώνται. Για ξεχασμένο κωδικό, ο Διαχειριστής
 ορίζει νέο (`resetAccessCode`). Rate limit στο `index.ts`:
@@ -224,7 +220,6 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 - `functions/src/shared.ts`: `requireMember`, `requireAdmin` στις callables.
 - UI: `isAdmin` στο `AuthContext`, μόνο για απόκρυψη.
 - Ο ρόλος στο token είναι μόνο αρχική τιμή για το UI.
-- Σε local mode οι ρόλοι ισχύουν μόνο στο UI.
 
 **Διαγραφή χρήστη:** `deleteAccessCode` σβήνει `accessCodes`, `nameIndex`, `userPrefs`,
 `notificationSettings` και τον χρήστη Auth. Ο listener στο `AuthContext` αποσυνδέει τις ανοιχτές
@@ -346,7 +341,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 
 **Μισό:** το `notificationLog` γράφεται, αλλά δεν υπάρχει οθόνη που να το δείχνει (φαίνεται μόνο στην Firestore Console).
 
-**Λείπει:** κέντρο ειδοποιήσεων μέσα στην εφαρμογή, ειδοποιήσεις για τα γεγονότα της προηγούμενης λίστας, ειδοποιήσεις σε Εργάτες ή εξωτερικούς παραλήπτες, ειδοποιήσεις σε local mode.
+**Λείπει:** κέντρο ειδοποιήσεων μέσα στην εφαρμογή, ειδοποιήσεις για τα γεγονότα της προηγούμενης λίστας, ειδοποιήσεις σε Εργάτες ή εξωτερικούς παραλήπτες.
 
 ## 9. Βασικές ροές
 
@@ -380,7 +375,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 **Client (`src/lib/firebase.ts`, `src/lib/pushNotifications.ts`; αρχεία `.env`, `.env.emulator`):**
 | Μεταβλητή | Αφορά |
 |---|---|
-| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | Ρυθμίσεις Firebase. Χωρίς API key και project id: local mode |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | Ρυθμίσεις Firebase. Χωρίς API key και project id η εφαρμογή δείχνει μόνο μήνυμα |
 | `VITE_FIREBASE_VAPID_KEY` | Δημόσιο κλειδί Web Push |
 | `VITE_FIREBASE_EMULATORS` | Σύνδεση με τους emulators |
 | `VITE_EMULATOR_FIRESTORE_PORT`, `VITE_EMULATOR_AUTH_PORT`, `VITE_EMULATOR_FUNCTIONS_PORT`, `VITE_EMULATOR_STORAGE_PORT` | Θύρες για δεύτερο σετ emulators (δοκιμές) |
@@ -405,7 +400,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 
 | Εντολή | Τι κάνει |
 |---|---|
-| `npm run dev` | Dev server (`vite`). Χωρίς `.env`: local mode |
+| `npm run dev` | Dev server (`vite`). Χωρίς `.env` δείχνει ότι λείπουν οι ρυθμίσεις |
 | `npm run dev:emulator` | Dev server με `.env.emulator` |
 | `npm run emulators` | Build functions και Firebase emulators, project `demo-stocktracer` (θέλει Java) |
 | Διπλό κλικ στο `Εκκίνηση StockTracer.cmd` | `scripts/start-local.mjs`: emulators, εφαρμογή, browser. Δεδομένα και logs στο `%LOCALAPPDATA%\StockTracer` |
@@ -434,7 +429,7 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 - **Κλήσεις στη βάση:** απευθείας Firebase SDK μέσα στα contexts, με `onSnapshot` για ανάγνωση και `writeBatch`, `updateDoc`, `setDoc` για εγγραφή. Τα components καλούν ενέργειες του context.
 - **Optimistic UI:** αλλαγή στην οθόνη αμέσως, με `trackSave` για το μήνυμα.
 - **Κινήσεις:** κάθε ενέργεια είδους γράφει `movements` στο ίδιο batch. Οι κινήσεις δεν διαγράφονται, μόνο σημειώνονται `undone`.
-- **Local mode:** κάθε ενέργεια έχει και κλάδο χωρίς Firebase (`remoteDb`), με `localStorage` και `BroadcastChannel`.
+- **Στη συσκευή:** μόνο προτιμήσεις και πρόχειρα (ενότητα 4), ποτέ δεδομένα της εφαρμογής.
 - **Ασφάλεια:** κάθε ενέργεια Διαχειριστή ελέγχεται στον server. Ό,τι γράφει μόνο ο server: `accessCodes`, `nameIndex`, `loginAttempts`, `meta/setup`, `notificationLog`, `locationStats`, `jobCosts`.
 - **Styling:** Tailwind με tokens του `src/index.css` (`bg-canvas`, `text-fg`, `border-line` κ.λπ.) και κλάσεις `.panel`, `.btn`, `.input`, `.label`, `.num`. Μόνο dark theme, mobile-first στα 360px, touch targets ≥ 44px.
 - **Κείμενα:** ελληνικά, απευθείας στον κώδικα, χωρίς i18n. Τα σχόλια είναι κυρίως στα ελληνικά.
@@ -469,8 +464,6 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 - Όρια φόρτωσης: Ιστορικό 150 κινήσεις, Διαχειριστής 500 εργασίες και 3000 μπουκάλια. Παλαιότερα δεν μετρούν στην αναφορά κατανάλωσης.
 - Δεν υπάρχει error boundary.
 - Unit tests μόνο για κατανάλωση, ανωμαλία, κόστος, τρόπο μέτρησης και εισαγωγή αρχείων. Τα σενάρια browser (`tests/e2e/`) δεν καλύπτουν Κωδικούς, Βλάβες και το UI των ειδοποιήσεων: τα παλιότερα σενάρια τους είναι στο `tests/e2e/unverified/` και δεν έχουν ξανατρέξει.
-- Σε local mode, είδη από πριν τον τρόπο μέτρησης λογίζονται Υγρά: το `set-measure-modes` αφορά μόνο τη Firestore.
-- Σε local mode οι ρόλοι ισχύουν μόνο στο UI.
 
 **Μικρές ασυνέπειες σε σχόλια:**
 - `firestore.rules` γραμμή 11: περιέχει κυριολεκτικό `\n` μέσα στο σχόλιο.

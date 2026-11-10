@@ -7,7 +7,7 @@ import { httpsCallable } from 'firebase/functions';
 
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
-import { db, functions, isFirebaseConfigured } from '../lib/firebase';
+import { db, functions } from '../lib/firebase';
 import {
   disablePush,
   enablePush,
@@ -76,12 +76,10 @@ const describeDeliveries = (deliveries: Delivery[]) =>
     .map((d) => `${d.channel === 'push' ? 'Push' : 'Email'}: ${DELIVERY_TEXT[d.status] ?? d.status}${d.detail ? ` (${d.detail})` : ''}`)
     .join(' · ');
 
-const callables = functions
-  ? {
-      test: httpsCallable<void, { deliveries: Delivery[] }>(functions, 'sendTestNotification'),
-      summary: httpsCallable<void, { empty: boolean; deliveries: Delivery[] }>(functions, 'sendSummaryNow'),
-    }
-  : null;
+const callables = {
+  test: () => httpsCallable<void, { deliveries: Delivery[] }>(functions, 'sendTestNotification')(),
+  summary: () => httpsCallable<void, { empty: boolean; deliveries: Delivery[] }>(functions, 'sendSummaryNow')(),
+};
 
 const ChannelToggle: React.FC<{
   label: string;
@@ -128,7 +126,7 @@ export const NotificationSettingsView: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!db || !uid) return;
+    if (!uid) return;
     return onSnapshot(
       dataDoc(db, 'notificationSettings', uid),
       (snap) => {
@@ -142,20 +140,12 @@ export const NotificationSettingsView: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- το loaded διαβάζεται μόνο για την πρώτη τιμή
   }, [uid]);
 
-  if (!isFirebaseConfigured || !db || !uid) {
-    return (
-      <section className="panel px-4 py-10 text-center text-[12.5px] text-fg-3">
-        Οι ειδοποιήσεις χρειάζονται σύνδεση με Firebase.
-      </section>
-    );
-  }
+  if (!uid) return null;
 
   const save = async (patch: Partial<Settings>) => {
-    const firestore = db;
-    if (!firestore) return;
     setSettings((prev) => ({ ...prev, ...patch }));
     try {
-      await setDoc(dataDoc(firestore, 'notificationSettings', uid), { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+      await setDoc(dataDoc(db, 'notificationSettings', uid), { ...patch, updatedAt: serverTimestamp() }, { merge: true });
     } catch {
       showToast('Δεν αποθηκεύτηκε η ρύθμιση. Ελέγξτε τη σύνδεση.', { tone: 'error' });
     }
@@ -201,7 +191,6 @@ export const NotificationSettingsView: React.FC = () => {
   };
 
   const runCallable = async (name: 'test' | 'summary') => {
-    if (!callables) return;
     setBusy(name);
     setResult('');
     try {

@@ -33,7 +33,7 @@ export const JobSummaryStep: React.FC<{
   // Ο μέσος όρος έρχεται από το `locationStats`, που το διαβάζει κάθε ρόλος· χωρίς αρκετό ιστορικό
   // το `anomalyAverage` δίνει null και η κάρτα δεν εμφανίζεται.
   const warnings = liquidTotals(summarizeBottles(bottles)).flatMap((total) => {
-    const average = anomalyAverage(total.consumed, locationHistory(job.locationId, total.productId, job.id));
+    const average = anomalyAverage(total.consumed, locationHistory(job.locationId, total.productId));
     return average === null ? [] : [{ ...total, average }];
   });
 

@@ -57,7 +57,7 @@ src/
   lib/stockStatus.ts         # κατάσταση είδους (none/low/out): helpers για φίλτρα, counts, ταξινόμηση
   lib/roles.ts               # ρόλοι (Εργάτης/Διαχειριστής): ετικέτες, parseRole
   lib/search.ts              # αναζήτηση χωρίς τόνους, φίλτρο κατηγορίας / «Συχνά»
-  lib/firebase.ts            # init + isFirebaseConfigured flag
+  lib/firebase.ts            # init + firebaseReady flag
   lib/firestorePaths.ts      # ΟΛΕΣ οι διαδρομές Firestore του client (dataCollection, dataDoc)
   lib/categories.ts          # DEFAULT_CATEGORIES/DEFAULT_UNITS + sortCategories
   lib/importFile.ts          # parser CSV/JSON, aliases, IMPORT_TEMPLATE_CSV
@@ -103,7 +103,7 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
 `registerCode` δέχεται μόνο τον πρώτο χρήστη, που γίνεται Διαχειριστής, αν δεν υπάρχει ούτε `meta/setup`
 ούτε κανένας κωδικός. Κάθε άλλη κλήση απορρίπτεται με «Η εγγραφή γίνεται μόνο από τον Διαχειριστή».
 Οι υπόλοιποι προστίθενται από τους Κωδικούς (`createAccessCode`, προεπιλογή Εργάτης). Ο client
-(`canRegister` στο `AuthContext`, από το `meta/setup` ή, σε local mode, από τη λίστα κωδικών) δείχνει
+(`canRegister` στο `AuthContext`, από το `meta/setup`) δείχνει
 το «Δεν έχω κωδικό — Δημιουργία» μόνο πριν την αρχική εγκατάσταση, αλλιώς το «Δεν έχεις λογαριασμό;
 Ζήτησε από τον Διαχειριστή να σε προσθέσει.». Ο έλεγχος αυτός είναι μόνο για εμφάνιση.
 Οι functions έχουν δικό τους `package.json` (TypeScript 5, Node 22) και region `europe-west1`,
@@ -300,16 +300,13 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
    επικαλύπτονται, κάθε είδος μετράει σε ένα. Η μπάρα «x είδη σε έλλειψη», ο αριθμός στην
    καρτέλα Παραγγελία και η λίστα παραγγελίας (`orderListItems`) μετρούν **και τα δύο**
    (`isShortage`), οπότε `Λίγο έμεινε + Τελείωσε = έλλειψη`.
-6. Χωρίς Firebase config, η εφαρμογή δουλεύει σε **local mode** με `localStorage`
-   + `BroadcastChannel` για multi-tab sync. Κράτα αυτό το fallback λειτουργικό.
-   Κλειδιά: `stocktracer_access_codes_v3` (κωδικός μόνο ως PBKDF2 `salt`+`hash`, `lib/codeHash.ts`·
-   τα v2 (καθαρό κείμενο) / v1 (χωρίς ρόλο — ο παλαιότερος γίνεται Διαχειριστής) μεταφέρονται
-   και γίνονται hash αυτόματα, και τα παλιά κλειδιά σβήνονται), `stocktracer_session_v2`,
-   `stocktracer_items_v4`, `stocktracer_movements_v3`. Άλλαξέ τα (v+1) αν αλλάξει το σχήμα
-   ή αν χρειάζεται να καθαρίσουν παλιά δεδομένα από τις συσκευές.
-   **Migration κατάστασης:** local: `items_v3` → `items_v4` με `status: 'none'` για όλα (στο
-   `loadLocalData`). Firestore: όσα είδη δεν έχουν έγκυρο `status` παίρνουν `none` με
-   batch update από το snapshot (μόνο το πεδίο, χωρίς `updatedAt`).
+6. **Δεν υπάρχει local mode** (απόφαση του χρήστη, 10/11/2026). Η εφαρμογή χρειάζεται πάντα Firebase, και τοπικά τρέχει με
+   τους emulators (`Εκκίνηση StockTracer.cmd`). Χωρίς ρυθμίσεις δείχνει μόνο μήνυμα (`firebaseReady`, `App.tsx`). Στη συσκευή
+   μένουν **μόνο προτιμήσεις και πρόχειρα**: `stocktracer_last_name`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
+   `stocktracer_job_draft_v2_*`, `stocktracer_job_project_v1_*`, `stocktracer_job_checkin_v2_*`, `stocktracer_job_sizes_v1` και το
+   IndexedDB `stocktracer_job_photos`. Νέο κλειδί μπαίνει ρητά στη λίστα του `tests/paths.test.ts`, ποτέ για δεδομένα.
+   **Migration κατάστασης:** όσα είδη δεν έχουν έγκυρο `status` παίρνουν `none` με batch update από το snapshot (μόνο το
+   πεδίο, χωρίς `updatedAt`).
 6α. **Αναζήτηση και «Συχνά»** (`lib/search.ts`): η αναζήτηση («Αναζήτηση είδους») ψάχνει
    **μόνο στο όνομα** — όχι στην τοποθεσία (απόφαση του χρήστη, 4/11/2026) — και αγνοεί
    τόνους, πεζά/κεφαλαία και ς/σ (`normalizeSearch`, `matchesSearch`)· μη γράψεις ξανά
@@ -318,7 +315,6 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
    πρώτο chip. Σε κάθε σύνδεση τα φίλτρα μηδενίζονται και το Απόθεμα ανοίγει στα «Συχνά» αν ο
    χρήστης έχει (υπαρκτά) συχνά είδη, αλλιώς στα «Όλα» — μία φορά, αφού φορτώσουν είδη και
    «Συχνά». Το αστέρι **δεν** ξαναϋπολογίζει τη σειρά (κανόνας 3: `favoritesRef`).
-   Local mode: `stocktracer_favorites_v1_<userId>`.
 6β. **Τοποθεσία** (απόφαση του χρήστη, 4/11/2026): το πεδίο `location` μένει στη βάση και στα
    δεδομένα, αλλά **δεν εμφανίζεται ποτέ στη λίστα του Αποθέματος**. Κάτω από το όνομα: μόνο
    η ένδειξη («Εξαντλήθηκε»/«Έλλειψη»/«Βλάβη», χωρίς «·») και η γραμμή «Το δήλωσε»· είδος χωρίς
@@ -402,8 +398,7 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
      `stocktracer_job_draft_v2_<jobId>`, το ανοιχτό έργο στο `stocktracer_job_project_v1_<userId>`,
      το πρόχειρο του check-in στο `stocktracer_job_checkin_v2_<userId>_<projectId>`, η φωτογραφία στο IndexedDB
      (`lib/jobPhotos.ts`, συμπιεσμένη) μέχρι να ανέβει (`photoPending`). Ανεβαίνει μόνη της με το
-     άνοιγμα της εφαρμογής και με το `online`, και μετά την υποβολή. Local mode:
-     `stocktracer_jobs_v1`, η φωτογραφία μένει στο IndexedDB (`checkoutPhotoUrl: 'local'`).
+     άνοιγμα της εφαρμογής και με το `online`, και μετά την υποβολή.
    - **Storage:** `storage.rules` — μόνο ο ίδιος στο `jobPhotos/{uid}/…`, εικόνες έως 10 MB. Ο
      Διαχειριστής βλέπει τη φωτογραφία με το download URL της εργασίας. Emulator: θύρα 9190.
    - **Tests:** `npm test` (`tests/consumption.test.ts`, `node --test` χωρίς dependencies).
@@ -421,7 +416,7 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
      γράφει «· χωρίς N προϊόντα». Παλιές εργασίες χωρίς snapshot: «—», ποτέ με τις σημερινές τιμές.
    - **Οθόνες, μόνο Διαχειριστής, με την ένδειξη «χωρίς ΦΠΑ»:** Σύνοψη (τρέχουσες τιμές), Λεπτομέρειες
      (snapshot), Κατανάλωση (σύνολο, ανά έργο, ανά εργάτη· Από/Έως φιλτράρει όλη την οθόνη εκτός από τα
-     «Μεγέθη από εργάτες»). Local mode: `stocktracer_item_prices_v1`, `jobCosts` μέσα στο `stocktracer_jobs_v1`.
+     «Μεγέθη από εργάτες»).
 6ε. **Τρόπος μέτρησης (απόφαση του χρήστη, 9/11/2026).** `items.measureMode`: `liquid` (Υγρό), `piece` (Τεμάχιο),
    `equipment` (Εξοπλισμός). Χωρίς πεδίο = Υγρό, σε client και rules (`parseMeasureMode`, `lib/measure.ts`).
    - **Αρχική τιμή:** `inferMeasureMode` (όνομα, κατηγορία, μέγεθος), ίδια σε φόρμα, εισαγωγή και
@@ -535,10 +530,6 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
 - Οι 4ψήφιοι κωδικοί έχουν μόνο 10.000 συνδυασμούς: το hash εμποδίζει να τους **βλέπει** κανείς
   (Διαχειριστής, κονσόλα, backups), αλλά δεν αντέχει σε όποιον κλέψει ολόκληρη τη βάση. Γι' αυτό
   το `nameIndex` μένει μόνο στον server και το login έχει rate limit.
-- Στο **local mode** (χωρίς Firebase) οι ρόλοι είναι μόνο στο UI — δεν υπάρχει server να
-  τους επιβάλει.
 - Οι 4ψήφιοι κωδικοί είναι αδύναμοι από τη φύση τους· το όνομα και το rate limit (ανά IP
   + συνολικό) περιορίζουν αλλά δεν εξαλείφουν το brute force. Επόμενο βήμα: Firebase App Check.
-- Η διαγραφή κωδικού από μία συσκευή δεν ειδοποιεί τις άλλες (δεν υπάρχει realtime sync
-  κωδικών στο local mode).
 - Τα unit tests καλύπτουν μόνο την κατανάλωση και την εισαγωγή αρχείων (`npm test`)· δεν υπάρχει πλήρες test suite.

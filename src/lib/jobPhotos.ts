@@ -1,7 +1,6 @@
 /**
  * Φωτογραφίες εργασιών στη συσκευή. Η Firestore κρατά offline τις εγγραφές, όχι όμως αρχεία: η
  * φωτογραφία μένει εδώ (IndexedDB) μέχρι να ανέβει, ώστε να μη χαθεί με κακή σύνδεση ή επανεκκίνηση.
- * Σε local mode (χωρίς Firebase) μένει εδώ μόνιμα.
  */
 const DB_NAME = 'stocktracer_job_photos';
 const STORE = 'photos';

@@ -78,7 +78,6 @@ Mobile-first PWA παρακολούθησης αποθέματος για ετα
   αμέσως την πρόσβαση σε όποια συσκευή τον χρησιμοποιεί. Ο τελευταίος κωδικός δεν
   διαγράφεται.
 
-Χωρίς Firebase οι κωδικοί αποθηκεύονται τοπικά στη συσκευή (`localStorage`).
 
 ---
 
@@ -320,9 +319,8 @@ npm run lint
 
 ## Firebase
 
-Χωρίς `.env` η εφαρμογή λειτουργεί πλήρως τοπικά: `localStorage` + `BroadcastChannel` για
-συγχρονισμό μεταξύ καρτελών της ίδιας συσκευής. **Για κοινά δεδομένα σε πολλά κινητά
-χρειάζεται Firebase.**
+Η εφαρμογή χρειάζεται πάντα Firebase. Τοπικά τρέχει με τους emulators (`Εκκίνηση StockTracer.cmd`), και χωρίς ρυθμίσεις
+δείχνει μόνο μήνυμα ότι λείπουν.
 
 ### Αρχιτεκτονική σύνδεσης
 
@@ -415,14 +413,14 @@ npm run fix-name-fragments --prefix functions -- --delete-reports
 Τα σενάρια είναι στο [`tests/e2e/`](./tests/e2e) και ανοίγουν Chrome στα 360px με δοκιμαστικούς
 χρήστες, είδη και το `tests/fixtures/katalogos-dokimi.pdf`. Δεν χρειάζονται πραγματικά δεδομένα.
 
-**Τρέχουν μόνο στο ξεχωριστό δοκιμαστικό σετ** (θύρες 8180, 9199, 5101, 5273, 5374), γιατί
+**Τρέχουν μόνο στο ξεχωριστό δοκιμαστικό σετ** (θύρες 8180, 9199, 5101, 5273), γιατί
 αδειάζουν τη βάση. Το κανονικό σετ (8080, 9099, 5001, 5173) μπορεί να τρέχει παράλληλα και δεν
 πειράζεται, αλλά **ποτέ** μην τα στρέψεις πάνω του.
 
 Μία φορά: `npm install --prefix tests/e2e`. Χρειάζεται εγκατεστημένο Chrome· αν δεν είναι στην
 προεπιλεγμένη θέση των Windows, βάλε τη διαδρομή του στο `CHROME_PATH`.
 
-Μετά, σε τρία τερματικά (PowerShell):
+Μετά, σε δύο τερματικά (PowerShell):
 
 ```powershell
 # 1. Emulators. Με τρέχοντα φάκελο εκτός OneDrive και με απόλυτη διαδρομή στο --config.
@@ -435,13 +433,10 @@ firebase emulators:start --config "$repo\firebase.test.json" --project demo-stoc
 $env:VITE_EMULATOR_FIRESTORE_PORT='8180'; $env:VITE_EMULATOR_AUTH_PORT='9199'
 $env:VITE_EMULATOR_FUNCTIONS_PORT='5101'; $env:VITE_EMULATOR_STORAGE_PORT='9290'
 npx vite --mode emulator --port 5273 --strictPort
-
-# 3. Η εφαρμογή σε local mode (χωρίς Firebase)
-npx vite --port 5374 --strictPort
 ```
 
 Από τον φάκελο του έργου (το `test:e2e` περιμένει έως 2 λεπτά να ετοιμαστούν emulators, functions και
-εφαρμογές, και μετά ξεκινά):
+εφαρμογή, και μετά ξεκινά):
 
 ```bash
 npm run test:e2e                 # όλα τα σενάρια (γύρω στα 5 λεπτά)

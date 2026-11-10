@@ -5,9 +5,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { dataCollection, dataDoc } from '../lib/firestorePaths';
 import { httpsCallable } from 'firebase/functions';
 
-import { auth, db, functions, isFirebaseConfigured } from '../lib/firebase';
-import { hashCode, verifyCode } from '../lib/codeHash';
-import type { CodeSecret } from '../lib/codeHash';
+import { auth, db, functions } from '../lib/firebase';
 import { parseRole } from '../lib/roles';
 import type { AccessCode, Role, SessionUser } from '../types';
 
@@ -39,54 +37,19 @@ interface AuthContextType {
 
 export const CODE_LENGTH = 4;
 
-// v3: ο κωδικός μόνο ως hash (salt + hash, PBKDF2). Οι κωδικοί του v2 (καθαρό κείμενο) και του
-// v1 (χωρίς ρόλο — ο παλαιότερος γίνεται Διαχειριστής) μεταφέρονται μία φορά και γίνονται hash.
-const LOCAL_STORAGE_CODES_KEY = 'stocktracer_access_codes_v3';
-const LEGACY_CODES_KEY_V2 = 'stocktracer_access_codes_v2';
-const LEGACY_CODES_KEY_V1 = 'stocktracer_access_codes_v1';
+// Οι κωδικοί ελέγχονται στον server (functions/src/index.ts) και η συνεδρία είναι Firebase Auth, που
+// μένει στο IndexedDB της συσκευής χωρίς λήξη, μέχρι την αποσύνδεση ή τη διαγραφή του κωδικού.
+// Δημιουργούνται στην κλήση: χωρίς ρυθμίσεις Firebase το App δεν ανοίγει καν αυτό το context.
+const callable = <Request, Response>(name: string) => (data: Request) => httpsCallable<Request, Response>(functions, name)(data);
 
-/** Local mode: ο χρήστης + το hash του κωδικού. `code` υπάρχει μόνο μέχρι τη μεταφορά από v1/v2. */
-type LocalCode = AccessCode & Partial<CodeSecret> & { code?: string };
-// Η συνεδρία δεν λήγει: ο χρήστης μένει συνδεδεμένος στη συσκευή μέχρι να αποσυνδεθεί ο ίδιος
-// (ή μέχρι να διαγραφεί ο κωδικός του). Firebase: η συνεδρία του Firebase Auth μένει στο
-// IndexedDB της συσκευής χωρίς λήξη.
-const LOCAL_STORAGE_SESSION_KEY = 'stocktracer_session_v2';
-
-// Keys from the previous demo build. Removed on boot so no fake user or item
-// survives in the browser after the upgrade.
-const LEGACY_KEYS = [
-  'stocktracer_users_list',
-  'stocktracer_session_user',
-  'stocktracer_items_v2',
-  'stocktracer_movements_v2',
-];
-
-// Με ρυθμισμένη Firebase οι κωδικοί ελέγχονται στον server (functions/src/index.ts)
-// και η συνεδρία είναι Firebase Auth. Χωρίς αυτήν, όλα μένουν στο localStorage.
-const remote = isFirebaseConfigured && db && auth && functions ? { db, auth, functions } : null;
-
-const callables = remote
-  ? {
-      login: httpsCallable<{ label: string; code: string }, { token: string }>(
-        remote.functions,
-        'loginWithCode'
-      ),
-      register: httpsCallable<{ label: string; code: string }, { token: string }>(
-        remote.functions,
-        'registerCode'
-      ),
-      create: httpsCallable<{ label: string; code: string; role: Role }, AccessCode>(
-        remote.functions,
-        'createAccessCode'
-      ),
-      remove: httpsCallable<{ id: string }, { ok: boolean }>(remote.functions, 'deleteAccessCode'),
-      setRole: httpsCallable<{ id: string; role: Role }, { id: string; role: Role }>(
-        remote.functions,
-        'setAccessCodeRole'
-      ),
-      reset: httpsCallable<{ id: string; code: string }, { ok: boolean }>(remote.functions, 'resetAccessCode'),
-    }
-  : null;
+const callables = {
+  login: callable<{ label: string; code: string }, { token: string }>('loginWithCode'),
+  register: callable<{ label: string; code: string }, { token: string }>('registerCode'),
+  create: callable<{ label: string; code: string; role: Role }, AccessCode>('createAccessCode'),
+  remove: callable<{ id: string }, { ok: boolean }>('deleteAccessCode'),
+  setRole: callable<{ id: string; role: Role }, { id: string; role: Role }>('setAccessCodeRole'),
+  reset: callable<{ id: string; code: string }, { ok: boolean }>('resetAccessCode'),
+};
 
 // Οι Cloud Functions στέλνουν ήδη ελληνικά μηνύματα για τα αναμενόμενα σφάλματα.
 const EXPECTED_ERRORS = new Set([
@@ -116,78 +79,6 @@ const toAccessCode = (id: string, data: Record<string, unknown>): AccessCode => 
   createdAt: Number(data.createdAt || 0),
 });
 
-const toLocalCode = (entry: Record<string, unknown>): LocalCode => ({
-  ...toAccessCode(String(entry.id), entry),
-  ...(typeof entry.salt === 'string' && typeof entry.hash === 'string' ? { salt: entry.salt, hash: entry.hash } : {}),
-  ...(typeof entry.code === 'string' ? { code: entry.code } : {}),
-});
-
-const parseStoredCodes = (raw: string | null): LocalCode[] => {
-  if (!raw) return [];
-  const parsed: unknown = JSON.parse(raw);
-  if (!Array.isArray(parsed)) return [];
-  return parsed
-    .filter((entry): entry is Record<string, unknown> => {
-      if (!entry || typeof entry !== 'object') return false;
-      const candidate = entry as Record<string, unknown>;
-      return typeof candidate.id === 'string' && (typeof candidate.hash === 'string' || typeof candidate.code === 'string');
-    })
-    .map(toLocalCode);
-};
-
-/** Διαβάζει v3, αλλιώς v2/v1. Οι παλιοί κωδικοί σε καθαρό κείμενο γίνονται hash αμέσως μετά (effect). */
-const readStoredCodes = (): LocalCode[] => {
-  if (remote) return [];
-  try {
-    const current = localStorage.getItem(LOCAL_STORAGE_CODES_KEY);
-    if (current) return parseStoredCodes(current);
-
-    const v2 = parseStoredCodes(localStorage.getItem(LEGACY_CODES_KEY_V2));
-    if (v2.length > 0) return v2;
-
-    // v1: πριν τους ρόλους όλοι είχαν πλήρη πρόσβαση. Ο παλαιότερος κωδικός γίνεται
-    // Διαχειριστής, οι υπόλοιποι Εργάτες.
-    const legacy = parseStoredCodes(localStorage.getItem(LEGACY_CODES_KEY_V1));
-    if (legacy.length === 0) return [];
-    const oldest = [...legacy].sort((a, b) => a.createdAt - b.createdAt)[0].id;
-    return legacy.map((entry) => ({ ...entry, role: (entry.id === oldest ? 'admin' : 'worker') as Role }));
-  } catch {
-    return [];
-  }
-};
-
-const matchesLocalCode = async (entry: LocalCode, code: string) =>
-  entry.salt && entry.hash ? verifyCode(code, { salt: entry.salt, hash: entry.hash }) : entry.code === code;
-
-const readStoredSession = (): SessionUser | null => {
-  if (remote) return null;
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    // Παλιές συνεδρίες είχαν `expiresAt` (30 ημέρες)· πλέον αγνοείται.
-    if (parsed?.user?.id) {
-      // Ο ρόλος παίρνεται πάντα από τη λίστα κωδικών (βλ. currentUser), όχι από τη συνεδρία.
-      return { id: parsed.user.id, label: parsed.user.label || 'Χρήστης', role: 'worker' };
-    }
-  } catch {
-    // ignore corrupted session
-  }
-  return null;
-};
-
-// Αποθηκεύεται μόνο ό,τι έχει γίνει hash — ποτέ κωδικός σε καθαρό κείμενο.
-const persistCodes = (list: LocalCode[]) => {
-  try {
-    const safe = list
-      .filter((entry) => entry.salt && entry.hash)
-      .map(({ id, label, role, createdAt, salt, hash }) => ({ id, label, role, createdAt, salt, hash }));
-    localStorage.setItem(LOCAL_STORAGE_CODES_KEY, JSON.stringify(safe));
-  } catch {
-    // storage full or unavailable — keep in-memory state
-  }
-};
-
 const cleanLabel = (label: string) => label.replace(/\s+/g, ' ').trim();
 
 // «ΝΙΚΟΣ», «Νίκος» και «νικοσ» είναι το ίδιο όνομα. Ίδια λογική με το functions/src/index.ts.
@@ -213,66 +104,31 @@ const validateNewCode = (label: string, code: string, codes: AccessCode[]): stri
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Local: όλοι οι κωδικοί. Firebase: μόνο για Διαχειριστή (τα rules δεν επιτρέπουν σε Εργάτη).
-  // Local mode: μαζί με το hash του κωδικού (μένει μέσα στο context· στο UI πάει μόνο publicCodes).
-  const [codes, setCodes] = useState<LocalCode[]>(readStoredCodes);
-  const publicCodes = useMemo<AccessCode[]>(
-    () => codes.map(({ id, label, role, createdAt }) => ({ id, label, role, createdAt })),
-    [codes]
-  );
-  const [sessionUser, setSessionUser] = useState<SessionUser | null>(readStoredSession);
-  // Firebase: το έγγραφο του δικού μας κωδικού (όνομα + ρόλος), η πηγή αλήθειας για τον ρόλο.
+  // Μόνο για Διαχειριστή (τα rules δεν επιτρέπουν σε Εργάτη).
+  const [codes, setCodes] = useState<AccessCode[]>([]);
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+  // Το έγγραφο του δικού μας κωδικού (όνομα + ρόλος), η πηγή αλήθειας για τον ρόλο.
   const [ownCode, setOwnCode] = useState<AccessCode | null>(null);
 
-  // Μόνο για Firebase: μέχρι να απαντήσει το Firebase Auth δεν ξέρουμε αν είμαστε συνδεδεμένοι.
-  const [authResolved, setAuthResolved] = useState<boolean>(!remote);
-  // Firebase: `meta/setup` υπάρχει ή όχι. null = δεν το ξέρουμε ακόμη (π.χ. χωρίς σύνδεση).
+  // Μέχρι να απαντήσει το Firebase Auth δεν ξέρουμε αν είμαστε συνδεδεμένοι.
+  const [authResolved, setAuthResolved] = useState(false);
+  // `meta/setup` υπάρχει ή όχι. null = δεν το ξέρουμε ακόμη (π.χ. χωρίς σύνδεση).
   const [setupDone, setSetupDone] = useState<boolean | null>(null);
-  const canRegister = remote ? setupDone === false : codes.length === 0;
+  const canRegister = setupDone === false;
 
-  // Όνομα και ρόλος από τον κωδικό (Firestore cache ή localStorage). Ο ρόλος στο token
-  // μένει μόνο ως αρχική τιμή μέχρι να φορτώσει το έγγραφο.
+  // Όνομα και ρόλος από τον κωδικό (Firestore cache). Ο ρόλος στο token μένει μόνο ως αρχική
+  // τιμή μέχρι να φορτώσει το έγγραφο.
   const currentUser = useMemo<SessionUser | null>(() => {
     if (!sessionUser) return null;
-    const source = remote ? ownCode : codes.find((entry) => entry.id === sessionUser.id);
-    return source ? { ...sessionUser, label: source.label, role: source.role } : sessionUser;
-  }, [sessionUser, ownCode, codes]);
+    return ownCode ? { ...sessionUser, label: ownCode.label, role: ownCode.role } : sessionUser;
+  }, [sessionUser, ownCode]);
 
   const isAdmin = currentUser?.role === 'admin';
   const loading = !authResolved;
 
-  // Drop everything the demo build wrote to this browser.
+  // Η συνεδρία είναι ο χρήστης του Firebase Auth.
   useEffect(() => {
-    LEGACY_KEYS.forEach((key) => localStorage.removeItem(key));
-  }, []);
-
-  // Local mode: κωδικοί από v1/v2 σε καθαρό κείμενο → hash, και σβήσιμο των παλιών κλειδιών.
-  useEffect(() => {
-    if (remote || !codes.some((entry) => entry.code !== undefined && !entry.hash)) return;
-    let cancelled = false;
-    void (async () => {
-      const migrated = await Promise.all(
-        codes.map(async ({ code, ...entry }) =>
-          entry.hash || code === undefined ? entry : { ...entry, ...(await hashCode(code)) }
-        )
-      );
-      if (cancelled) return;
-      setCodes(migrated);
-      persistCodes(migrated);
-      localStorage.removeItem(LEGACY_CODES_KEY_V2);
-      localStorage.removeItem(LEGACY_CODES_KEY_V1);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [codes]);
-
-  // Firebase: η συνεδρία είναι ο χρήστης του Firebase Auth.
-  useEffect(() => {
-    if (!remote) return;
-    const firebaseAuth = remote.auth;
-
-    return onAuthStateChanged(firebaseAuth, async (user) => {
+    return onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setSessionUser(null);
         setOwnCode(null);
@@ -295,12 +151,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
-  // Firebase: έχει γίνει η αρχική εγκατάσταση; Το διαβάζουν όλοι, και πριν συνδεθούν (rules).
+  // Έχει γίνει η αρχική εγκατάσταση; Το διαβάζουν όλοι, και πριν συνδεθούν (rules).
   // Έγγραφο που «δεν υπάρχει» στην cache δεν αποδεικνύει τίποτα: μετρά μόνο η απάντηση του server.
   useEffect(() => {
-    if (!remote || sessionUser) return;
+    if (sessionUser) return;
     return onSnapshot(
-      doc(remote.db, 'meta', 'setup'),
+      doc(db, 'meta', 'setup'),
       (snap) => {
         if (snap.exists()) setSetupDone(true);
         else if (!snap.metadata.fromCache) setSetupDone(false);
@@ -309,38 +165,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   }, [sessionUser]);
 
-  // Firebase: το δικό μας έγγραφο κωδικού — ρόλος, όνομα, και αποσύνδεση αν διαγραφεί.
+  // Το δικό μας έγγραφο κωδικού — ρόλος, όνομα, και αποσύνδεση αν διαγραφεί.
   useEffect(() => {
-    if (!remote || !sessionUser) return;
-    const firebaseAuth = remote.auth;
+    if (!sessionUser) return;
 
     return onSnapshot(
-      dataDoc(remote.db, 'accessCodes', sessionUser.id),
+      dataDoc(db, 'accessCodes', sessionUser.id),
       (snap) => {
         if (snap.exists()) {
           setOwnCode(toAccessCode(snap.id, snap.data()));
         } else if (!snap.metadata.fromCache) {
           // Ο κωδικός μας διαγράφηκε από άλλη συσκευή.
-          void signOut(firebaseAuth);
+          void signOut(auth);
         }
       },
       (err) => {
         console.warn('Own access code sync error:', err);
-        if (err.code === 'permission-denied') void signOut(firebaseAuth);
+        if (err.code === 'permission-denied') void signOut(auth);
       }
     );
   }, [sessionUser?.id]);
 
-  // Firebase: λίστα όλων των κωδικών, μόνο για Διαχειριστή.
+  // Λίστα όλων των κωδικών, μόνο για Διαχειριστή.
   useEffect(() => {
-    if (!remote) return;
     if (!sessionUser || !isAdmin) {
       setCodes([]);
       return;
     }
 
     return onSnapshot(
-      dataCollection(remote.db, 'accessCodes'),
+      dataCollection(db, 'accessCodes'),
       (snap) => {
         const loaded = snap.docs.map((docSnap) => toAccessCode(docSnap.id, docSnap.data()));
         setCodes(loaded.sort((a, b) => a.createdAt - b.createdAt));
@@ -349,52 +203,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   }, [sessionUser?.id, isAdmin]);
 
-  // Local: μια συνεδρία που δείχνει σε διαγραμμένο κωδικό δεν ισχύει πια.
-  useEffect(() => {
-    if (remote || !sessionUser) return;
-    if (!codes.some((entry) => entry.id === sessionUser.id)) {
-      setSessionUser(null);
-      localStorage.removeItem(LOCAL_STORAGE_SESSION_KEY);
-    }
-  }, [codes, sessionUser]);
-
-  const saveLocalSession = (user: SessionUser) => {
-    setSessionUser(user);
-    localStorage.setItem(LOCAL_STORAGE_SESSION_KEY, JSON.stringify({ user }));
-  };
-
   const loginWithCode = async (label: string, code: string): Promise<Result> => {
     const name = cleanLabel(label);
     const cleanCode = code.replace(/\D/g, '');
     if (!name) return { success: false, message: 'Εισάγετε το όνομά σας.' };
 
-    if (remote && callables) {
-      try {
-        const { data } = await callables.login({ label: name, code: cleanCode });
-        await signInWithCustomToken(remote.auth, data.token);
-        return { success: true };
-      } catch (err) {
-        return { success: false, message: describeError(err) };
-      }
+    try {
+      const { data } = await callables.login({ label: name, code: cleanCode });
+      await signInWithCustomToken(auth, data.token);
+      return { success: true };
+    } catch (err) {
+      return { success: false, message: describeError(err) };
     }
-
-    // Τα ονόματα είναι μοναδικά: βρίσκουμε τον χρήστη και ελέγχουμε το hash του κωδικού του.
-    const candidate = codes.find((entry) => normalizeLabel(entry.label) === normalizeLabel(name));
-    const found = candidate && (await matchesLocalCode(candidate, cleanCode)) ? candidate : null;
-    if (!found) {
-      return { success: false, message: 'Λάθος όνομα ή κωδικός. Δοκιμάστε ξανά.' };
-    }
-    saveLocalSession({ id: found.id, label: found.label, role: found.role });
-    return { success: true };
   };
 
   const logout = () => {
-    if (remote) {
-      void signOut(remote.auth);
-      return;
-    }
-    setSessionUser(null);
-    localStorage.removeItem(LOCAL_STORAGE_SESSION_KEY);
+    void signOut(auth);
   };
 
   const addCode = async (
@@ -411,67 +235,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const invalid = validateNewCode(name, cleanCode, codes);
     if (invalid) return { success: false, message: invalid };
 
-    if (callables) {
-      try {
-        const { data } = await callables.create({ label: name, code: cleanCode, role });
-        return { success: true, entry: data };
-      } catch (err) {
-        return { success: false, message: describeError(err) };
-      }
+    try {
+      const { data } = await callables.create({ label: name, code: cleanCode, role });
+      return { success: true, entry: data };
+    } catch (err) {
+      return { success: false, message: describeError(err) };
     }
-
-    const entry: LocalCode = {
-      id: `code-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      label: name,
-      role,
-      createdAt: Date.now(),
-      ...(await hashCode(cleanCode)),
-    };
-
-    const updated = [...codes, entry];
-    setCodes(updated);
-    persistCodes(updated);
-    return { success: true, entry: { id: entry.id, label: entry.label, role: entry.role, createdAt: entry.createdAt } };
   };
 
   // Μόνο ο πρώτος κωδικός, που γίνεται Διαχειριστής· τους επόμενους τους προσθέτει εκείνος από
-  // τους Κωδικούς. Με Firebase το αποφασίζει ο server, σε local mode ο έλεγχος είναι εδώ.
+  // τους Κωδικούς. Το αποφασίζει ο server.
   const registerCode = async (label: string, code: string): Promise<Result> => {
     const name = cleanLabel(label);
     const cleanCode = code.replace(/\D/g, '');
 
-    if (remote && callables) {
-      // Χωρίς σύνδεση δεν βλέπουμε τη λίστα· τη μοναδικότητα του ονόματος την ελέγχει ο server.
-      const invalid = validateNewCode(name, cleanCode, []);
-      if (invalid) return { success: false, message: invalid };
-
-      try {
-        const { data } = await callables.register({ label: name, code: cleanCode });
-        await signInWithCustomToken(remote.auth, data.token);
-        return { success: true };
-      } catch (err) {
-        return { success: false, message: describeError(err) };
-      }
-    }
-
-    // Από το localStorage και όχι από τη μνήμη: μια άλλη καρτέλα μπορεί να έχει ήδη γράψει τον πρώτο.
-    if (readStoredCodes().length > 0) return { success: false, message: 'Η εγγραφή γίνεται μόνο από τον Διαχειριστή' };
-
-    const invalid = validateNewCode(name, cleanCode, codes);
+    // Χωρίς σύνδεση δεν βλέπουμε τη λίστα· τη μοναδικότητα του ονόματος την ελέγχει ο server.
+    const invalid = validateNewCode(name, cleanCode, []);
     if (invalid) return { success: false, message: invalid };
 
-    const entry: LocalCode = {
-      id: `code-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      label: name,
-      role: 'admin',
-      createdAt: Date.now(),
-      ...(await hashCode(cleanCode)),
-    };
-    const updated = [...codes, entry];
-    setCodes(updated);
-    persistCodes(updated);
-    saveLocalSession({ id: entry.id, label: entry.label, role: entry.role });
-    return { success: true };
+    try {
+      const { data } = await callables.register({ label: name, code: cleanCode });
+      await signInWithCustomToken(auth, data.token);
+      return { success: true };
+    } catch (err) {
+      return { success: false, message: describeError(err) };
+    }
   };
 
   const removeCode = async (id: string): Promise<Result> => {
@@ -479,25 +267,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, message: 'Μόνο ο Διαχειριστής μπορεί να το κάνει αυτό.' };
     }
 
-    if (remote && callables) {
-      try {
-        await callables.remove({ id });
-      } catch (err) {
-        return { success: false, message: describeError(err) };
-      }
-      if (sessionUser?.id === id) logout();
-      return { success: true };
+    try {
+      await callables.remove({ id });
+    } catch (err) {
+      return { success: false, message: describeError(err) };
     }
-
-    const target = codes.find((entry) => entry.id === id);
-    const admins = codes.filter((entry) => entry.role === 'admin');
-    if (target?.role === 'admin' && admins.length <= 1) {
-      return { success: false, message: 'Δεν μπορείτε να διαγράψετε τον τελευταίο Διαχειριστή.' };
-    }
-
-    const updated = codes.filter((entry) => entry.id !== id);
-    setCodes(updated);
-    persistCodes(updated);
     if (sessionUser?.id === id) logout();
     return { success: true };
   };
@@ -507,25 +281,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, message: 'Μόνο ο Διαχειριστής μπορεί να το κάνει αυτό.' };
     }
 
-    if (remote && callables) {
-      try {
-        await callables.setRole({ id, role });
-        return { success: true };
-      } catch (err) {
-        return { success: false, message: describeError(err) };
-      }
+    try {
+      await callables.setRole({ id, role });
+      return { success: true };
+    } catch (err) {
+      return { success: false, message: describeError(err) };
     }
-
-    const target = codes.find((entry) => entry.id === id);
-    if (!target) return { success: false, message: 'Ο χρήστης δεν υπάρχει πλέον.' };
-    const admins = codes.filter((entry) => entry.role === 'admin');
-    if (role === 'worker' && target.role === 'admin' && admins.length <= 1) {
-      return { success: false, message: 'Πρέπει να μείνει τουλάχιστον ένας Διαχειριστής.' };
-    }
-    const updated = codes.map((entry) => (entry.id === id ? { ...entry, role } : entry));
-    setCodes(updated);
-    persistCodes(updated);
-    return { success: true };
   };
 
   const resetCode = async (id: string, code: string): Promise<Result> => {
@@ -537,21 +298,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, message: `Ο κωδικός πρέπει να έχει ${CODE_LENGTH} ψηφία.` };
     }
 
-    if (remote && callables) {
-      try {
-        await callables.reset({ id, code: cleanCode });
-        return { success: true };
-      } catch (err) {
-        return { success: false, message: describeError(err) };
-      }
+    try {
+      await callables.reset({ id, code: cleanCode });
+      return { success: true };
+    } catch (err) {
+      return { success: false, message: describeError(err) };
     }
-
-    if (!codes.some((entry) => entry.id === id)) return { success: false, message: 'Ο χρήστης δεν υπάρχει πλέον.' };
-    const secret = await hashCode(cleanCode);
-    const updated = codes.map(({ code: _legacy, ...entry }) => (entry.id === id ? { ...entry, ...secret } : entry));
-    setCodes(updated);
-    persistCodes(updated);
-    return { success: true };
   };
 
   return (
@@ -559,7 +311,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         currentUser,
         isAdmin,
-        codes: publicCodes,
+        codes,
         resetCode,
         loading,
         loginWithCode,

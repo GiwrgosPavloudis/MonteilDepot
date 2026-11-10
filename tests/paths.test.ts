@@ -68,6 +68,28 @@ describe('κεντρικές διαδρομές Firestore', () => {
     assert.match(nodeVersionError('20.11.0') ?? '', /20\.11\.0/);
   });
 
+  it('δεν έμεινε κώδικας του local mode', () => {
+    assert.deepEqual(
+      offenders(filesIn('src', ['.ts', '.tsx']), /\bremoteDb\b|BroadcastChannel|isFirebaseConfigured|commitLocal|persistLocal/, /const isFirebaseConfigured|isFirebaseConfigured\)/),
+      []
+    );
+  });
+
+  it('στη συσκευή μένουν μόνο προτιμήσεις και πρόχειρα', () => {
+    const allowed = [
+      'stocktracer_last_name',
+      'stocktracer_pwa_banner_seen',
+      'stocktracer_push_token_v1',
+      'stocktracer_job_draft_v2_',
+      'stocktracer_job_project_v1_',
+      'stocktracer_job_checkin_v2_',
+      'stocktracer_job_sizes_v1',
+      'stocktracer_job_photos',
+    ];
+    const used = filesIn('src', ['.ts', '.tsx']).flatMap((file) => [...readFileSync(path.join(ROOT, file), 'utf8').matchAll(/stocktracer_\w+/g)].map((m) => m[0]));
+    assert.deepEqual([...new Set(used)].sort(), [...allowed].sort());
+  });
+
   it('τα triggers δεν γράφουν διαδρομή με το χέρι', () => {
     assert.deepEqual(offenders(filesIn('functions/src', ['.ts']), /onDocument\w+\('|document: '/), []);
   });

@@ -4,7 +4,7 @@ import { loadLocalPhoto } from '../lib/jobPhotos';
 import type { Job } from '../types';
 
 /**
- * Η φωτογραφία-απόδειξη: από τη συσκευή όσο δεν έχει ανέβει (ή σε local mode), αλλιώς από το URL.
+ * Η φωτογραφία-απόδειξη: από τη συσκευή όσο δεν έχει ανέβει, αλλιώς από το URL.
  * `fallback`: τι δείχνει αν δεν φορτώσει (π.χ. χωρίς σύνδεση). `onOpen`: η εικόνα γίνεται κουμπί.
  */
 export const JobPhoto: React.FC<{
@@ -15,7 +15,7 @@ export const JobPhoto: React.FC<{
 }> = ({ job, className, fallback = null, onOpen }) => {
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const usesDevice = job.photoPending || job.checkoutPhotoUrl === 'local';
+  const usesDevice = Boolean(job.photoPending);
 
   useEffect(() => {
     if (!usesDevice) return;
