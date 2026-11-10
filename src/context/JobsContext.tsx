@@ -153,6 +153,8 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const { currentUser, isAdmin } = useAuth();
   const { showToast, trackSave } = useStock();
   const uid = currentUser?.id ?? null;
+  // Όλα τα δεδομένα είναι στον οργανισμό της συνεδρίας (organizations/{orgId}/…).
+  const orgId = currentUser?.orgId ?? '';
 
   const [locations, setLocations] = useState<JobLocation[]>([]);
   const [remoteJobs, setRemoteJobs] = useState<Job[]>([]);
@@ -174,12 +176,12 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const onError = (err: unknown) => console.warn('Jobs sync failed:', err);
     const unconfirmedBottles = new Map<string, string>();
-    const jobsRef = dataCollection(db, 'jobs');
-    const bottlesRef = dataCollection(db, 'jobConsumables');
+    const jobsRef = dataCollection(db, orgId, 'jobs');
+    const bottlesRef = dataCollection(db, orgId, 'jobConsumables');
     const unsubs = [
-      onSnapshot(dataCollection(db, 'locations'), (snap) => setLocations(snap.docs.map(toLocation)), onError),
+      onSnapshot(dataCollection(db, orgId, 'locations'), (snap) => setLocations(snap.docs.map(toLocation)), onError),
       onSnapshot(
-        dataCollection(db, 'locationStats'),
+        dataCollection(db, orgId, 'locationStats'),
         (snap) =>
           setStats(Object.fromEntries(snap.docs.map((d) => [d.id, (d.get('products') ?? {}) as Record<string, number[]>]))),
         onError
@@ -224,7 +226,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (isAdmin) {
       unsubs.push(
         onSnapshot(
-          query(dataCollection(db, 'jobCosts'), orderBy('checkoutAt', 'desc'), limit(ADMIN_JOB_LIMIT)),
+          query(dataCollection(db, orgId, 'jobCosts'), orderBy('checkoutAt', 'desc'), limit(ADMIN_JOB_LIMIT)),
           (snap) => setRemoteCosts(Object.fromEntries(snap.docs.map((d) => [d.id, toJobCost(d)]))),
           onError
         )
@@ -232,7 +234,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     return () => unsubs.forEach((unsub) => unsub());
     // showToast: δεν χρειάζεται νέος listener όταν αλλάζει.
-  }, [uid, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [uid, orgId, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const jobs = useMemo(() => [...remoteJobs].sort(byNewest), [remoteJobs]);
   const consumables = remoteBottles;
@@ -259,14 +261,14 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const addLocation = (name: string, address: string) => {
     const label = `Το έργο «${name}» προστέθηκε`;
-    trackSave(setDoc(doc(dataCollection(db, 'locations')), { name, address, active: true, createdAt: serverTimestamp() }), label, {
+    trackSave(setDoc(doc(dataCollection(db, orgId, 'locations')), { name, address, active: true, createdAt: serverTimestamp() }), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportError,
     });
   };
 
   const setLocationActive = (id: string, active: boolean) => {
-    updateDoc(dataDoc(db, 'locations', id), { active }).catch(reportError);
+    updateDoc(dataDoc(db, orgId, 'locations', id), { active }).catch(reportError);
   };
 
   const addJob = (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>) => {
@@ -279,14 +281,14 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       status: 'assigned' as const,
     };
     const label = `Η εργασία ανατέθηκε: ${worker.label}`;
-    trackSave(setDoc(doc(dataCollection(db, 'jobs')), { ...base, createdAt: serverTimestamp() }), label, {
+    trackSave(setDoc(doc(dataCollection(db, orgId, 'jobs')), { ...base, createdAt: serverTimestamp() }), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportError,
     });
   };
 
   const deleteJob = (id: string) => {
-    deleteDoc(dataDoc(db, 'jobs', id)).catch(reportError);
+    deleteDoc(dataDoc(db, orgId, 'jobs', id)).catch(reportError);
     showToast('Η εργασία διαγράφηκε');
   };
 
@@ -297,7 +299,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Ίδιο όνομα → ίδιο id: δύο εργάτες, έστω χωρίς σύνδεση, δεν φτιάχνουν διπλό έργο.
     const id = `project-${normalizeSearch(name).replace(/\//g, '-')}`;
     const project: JobLocation = { id, name, address: '', active: true, createdAt: Date.now() };
-    setDoc(dataDoc(db, 'locations', id), {
+    setDoc(dataDoc(db, orgId, 'locations', id), {
       name,
       address: '',
       active: true,
@@ -340,7 +342,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       status: 'in_progress' as const,
     };
 
-    const jobRef = job ? dataDoc(db, 'jobs', job.id) : doc(dataCollection(db, 'jobs'));
+    const jobRef = job ? dataDoc(db, orgId, 'jobs', job.id) : doc(dataCollection(db, orgId, 'jobs'));
     // Τα rules διαβάζουν κάθε προϊόν, με όριο αναγνώσεων ανά batch: η εργασία μπαίνει στο πρώτο.
     const commits: Array<Promise<void>> = [];
     for (let start = 0; start < valid.length; start += START_BATCH_PRODUCTS) {
@@ -352,7 +354,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       valid.slice(start, start + START_BATCH_PRODUCTS).forEach(({ item, count, size }) => {
         for (let n = 0; n < count; n += 1) {
-          batch.set(doc(dataCollection(db, 'jobConsumables')), {
+          batch.set(doc(dataCollection(db, orgId, 'jobConsumables')), {
             ...bottleFields(project.id, item, bottleSize(item, size)),
             jobId: jobRef.id,
             createdAt: serverTimestamp(),
@@ -374,7 +376,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addBottle: JobsContextType['addBottle'] = (job, item, size) => {
     const packageSize = bottleSize(item, size);
     if (!uid || !canAdd(item, packageSize)) return;
-    addDoc(dataCollection(db, 'jobConsumables'), {
+    addDoc(dataCollection(db, orgId, 'jobConsumables'), {
       ...bottleFields(job.locationId, item, packageSize),
       jobId: job.id,
       createdAt: serverTimestamp(),
@@ -383,12 +385,12 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const removeBottle: JobsContextType['removeBottle'] = (bottle) => {
     removedBottles.current.add(bottle.id);
-    deleteDoc(dataDoc(db, 'jobConsumables', bottle.id)).catch(reportError);
+    deleteDoc(dataDoc(db, orgId, 'jobConsumables', bottle.id)).catch(reportError);
   };
 
   const setRemaining: JobsContextType['setRemaining'] = (bottle, remainingFraction) => {
     const consumed = consumedFor(bottle, remainingFraction);
-    updateDoc(dataDoc(db, 'jobConsumables', bottle.id), {
+    updateDoc(dataDoc(db, orgId, 'jobConsumables', bottle.id), {
       remainingFraction,
       consumedAmount: consumed,
       updatedAt: serverTimestamp(),
@@ -406,19 +408,19 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const target = storageRef(storage, `jobPhotos/${ownerId}/${jobId}/checkout.jpg`);
       await uploadBytes(target, photo, { contentType: photo.type || 'image/jpeg' });
       const url = await getDownloadURL(target);
-      await updateDoc(dataDoc(db, 'jobs', jobId), { checkoutPhotoUrl: url, photoPending: false, updatedAt: serverTimestamp() });
+      await updateDoc(dataDoc(db, orgId, 'jobs', jobId), { checkoutPhotoUrl: url, photoPending: false, updatedAt: serverTimestamp() });
       await deleteLocalPhoto(jobId);
     } catch (err) {
       console.warn('Photo upload failed, will retry:', err);
     } finally {
       uploading.current.delete(jobId);
     }
-  }, []);
+  }, [orgId]);
 
   const saveCheckoutPhoto: JobsContextType['saveCheckoutPhoto'] = async (job, file) => {
     await savePhotoLocally(job.id, await compressPhoto(file));
     // Χωρίς await: εκτός σύνδεσης η υπόσχεση δεν ολοκληρώνεται, και η φωτογραφία είναι ήδη στη συσκευή.
-    updateDoc(dataDoc(db, 'jobs', job.id), { photoPending: true, updatedAt: serverTimestamp() }).catch(reportError);
+    updateDoc(dataDoc(db, orgId, 'jobs', job.id), { photoPending: true, updatedAt: serverTimestamp() }).catch(reportError);
     void uploadPhoto(job.id, job.workerId);
   };
 
@@ -438,7 +440,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const workerNote = note.trim().slice(0, 1000);
     const label = 'Η εργασία υποβλήθηκε';
     trackSave(
-      updateDoc(dataDoc(db, 'jobs', job.id), {
+      updateDoc(dataDoc(db, orgId, 'jobs', job.id), {
         status: 'submitted',
         checkoutAt: serverTimestamp(),
         ...(workerNote ? { workerNote } : {}),
