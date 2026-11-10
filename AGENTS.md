@@ -86,6 +86,8 @@ client**. Το `AuthContext` καλεί την callable `loginWithCode`, παί�
 `accessCodes/{id}`, και τα rules ελέγχουν ότι το έγγραφο υπάρχει (`isMember()`).
 Τα ονόματα είναι μοναδικά χωρίς διάκριση κεφαλαίων/τόνων (`normalizeLabel`, ίδια συνάρτηση
 σε client και server). Οι κωδικοί μπορούν να επαναλαμβάνονται μεταξύ ατόμων.
+**Οργανισμοί: πλήρες πλάνο, αποφάσεις και κατάσταση στο [`docs/ORGANIZATIONS_PLAN.md`](docs/ORGANIZATIONS_PLAN.md).**
+Μετά από κάθε βήμα: έλεγχοι, commit, push στο `organizations`, στάση και αναμονή για ΟΚ. Ποτέ merge χωρίς έγκριση.
 **Οργανισμοί (σε εξέλιξη, branch `organizations`):** `organizations/{id}` `{ name, code, active }` και
 `orgCodes/{κωδικός}` `{ orgId }`, μόνο server. Το `orgId` μπαίνει στο custom token **και** στον λογαριασμό Auth
 (`ensureOrgClaim`), ώστε να μένει σε κάθε ανανέωση. Ο οργανισμός έρχεται **μόνο από το token**, ποτέ από το αίτημα
