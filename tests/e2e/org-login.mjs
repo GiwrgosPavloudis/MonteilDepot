@@ -161,6 +161,7 @@ await giveLegacyToken(device);
 await pin(device, ORG_CODE, 'Μαρία', '1111');
 check('6. Παλιά συνεδρία: γυρίζει στη σύνδεση με «Συνδέσου ξανά»', await notice(device).waitFor({ timeout: 15000 }).then(() => true, () => false) && (await notice(device).innerText()).includes(AGAIN));
 check('…δεν μπαίνει στην εφαρμογή', (await nav(device).count()) === 0 && (await signInScreen(device).count()) === 1);
+check('…και ο κωδικός άδειασε, ώστε να δέχεται ξανά ψηφία', (await device.locator('[data-pin-length]').getAttribute('data-pin-length')) === '0');
 await device.waitForTimeout(300);
 await device.screenshot({ path: path.join(OUT, '950-session-notice.png') });
 await device.unroute('**/loginWithCode');

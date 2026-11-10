@@ -46,6 +46,9 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
       setIsChecking(true);
       const res = await loginWithCode(orgCode, name, newPin);
       setIsChecking(false);
+      // Πάντα άδειο μετά την απάντηση: μια συνεδρία που απορρίφθηκε (π.χ. «Συνδέσου ξανά») γυρίζει
+      // σε αυτή την ίδια οθόνη, και με γεμάτο κωδικό το πληκτρολόγιο δεν θα δεχόταν ψηφία.
+      setPin('');
       if (res.success) {
         try {
           localStorage.setItem(LAST_NAME_KEY, name.trim());
@@ -55,7 +58,6 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
         }
       } else {
         setError(res.message || 'Λάθος στοιχεία.');
-        setPin('');
       }
     }
   };
@@ -92,7 +94,7 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
           {savedOrg ? (
             <div data-org-remembered className="mb-3 flex items-center justify-between gap-2">
               <span className="min-w-0 text-[12px] text-fg-2">
-                Οργανισμός: <span className="break-all font-medium text-fg">{savedOrg}</span>
+                Οργανισμός: <span className="break-words font-medium text-fg">{savedOrg}</span>
               </span>
               <button
                 type="button"
@@ -149,7 +151,7 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
           <p className="mt-4 text-center text-[11.5px] text-fg-3">Εισάγετε τον κωδικό σας</p>
 
           {/* Code slots */}
-          <div className="my-5 flex items-center justify-center gap-2.5">
+          <div data-pin-length={pin.length} className="my-5 flex items-center justify-center gap-2.5">
             {Array.from({ length: CODE_LENGTH }).map((_, idx) => (
               <div
                 key={idx}
