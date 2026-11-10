@@ -22,7 +22,7 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
 
   const bottles = useMemo(() => sortBottles(consumables.filter((bottle) => bottle.jobId === job.id)), [consumables, job.id]);
   const labels = bottleLabels(bottles);
-  const hasPhoto = Boolean(job.checkoutPhotoUrl || job.photoPending);
+  const hasPhoto = Boolean(job.checkoutPhotoPath || job.photoPending);
 
   const period = formatJobPeriod(job.checkinAt, job.checkoutAt);
   // Το snapshot της υποβολής. Παλιά εργασία χωρίς snapshot: «—», όχι κόστος με τις σημερινές τιμές.

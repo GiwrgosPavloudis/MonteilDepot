@@ -14,8 +14,8 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { DocumentData, DocumentSnapshot } from 'firebase/firestore';
-import { dataCollection, dataDoc } from '../lib/firestorePaths';
-import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { dataCollection, dataDoc, jobPhotoPath, jobPhotoRef } from '../lib/firestorePaths';
+import { uploadBytes } from 'firebase/storage';
 
 import { db, storage } from '../lib/firebase';
 import { consumedFor, rejectedBottlesMessage } from '../lib/consumption';
@@ -101,7 +101,7 @@ const toJob = (snap: DocumentSnapshot<DocumentData>): Job => {
     createdAt: millis(d.createdAt) ?? 0,
     checkinAt: millis(d.checkinAt),
     checkoutAt: millis(d.checkoutAt),
-    checkoutPhotoUrl: typeof d.checkoutPhotoUrl === 'string' ? d.checkoutPhotoUrl : undefined,
+    checkoutPhotoPath: typeof d.checkoutPhotoPath === 'string' ? d.checkoutPhotoPath : undefined,
     photoPending: d.photoPending === true,
     workerNote: typeof d.workerNote === 'string' ? d.workerNote : undefined,
     anomaly: d.anomaly === true,
@@ -405,10 +405,10 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const photo = await loadLocalPhoto(jobId);
       if (!photo) return;
-      const target = storageRef(storage, `jobPhotos/${ownerId}/${jobId}/checkout.jpg`);
-      await uploadBytes(target, photo, { contentType: photo.type || 'image/jpeg' });
-      const url = await getDownloadURL(target);
-      await updateDoc(dataDoc(db, orgId, 'jobs', jobId), { checkoutPhotoUrl: url, photoPending: false, updatedAt: serverTimestamp() });
+      // Κρατιέται η διαδρομή, όχι download URL: η φωτογραφία διαβάζεται μόνο μέσω των Storage rules.
+      const path = jobPhotoPath(orgId, ownerId, jobId);
+      await uploadBytes(jobPhotoRef(storage, orgId, path), photo, { contentType: photo.type || 'image/jpeg' });
+      await updateDoc(dataDoc(db, orgId, 'jobs', jobId), { checkoutPhotoPath: path, photoPending: false, updatedAt: serverTimestamp() });
       await deleteLocalPhoto(jobId);
     } catch (err) {
       console.warn('Photo upload failed, will retry:', err);

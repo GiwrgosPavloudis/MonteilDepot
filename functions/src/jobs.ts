@@ -46,7 +46,8 @@ const handleJobSubmitted = async (store: Store, event: JobEvent) => {
   }));
   const incompleteBottles = bottles.filter((bottle) => bottle.consumedAmount === null).length;
   const totals = totalsByProduct(bottles);
-  const missingPhoto = JOB_CONFIG.requireCheckoutPhoto && !after.checkoutPhotoUrl && !after.photoPending;
+  // Στον οργανισμό η φωτογραφία είναι διαδρομή στο Storage· στο root (μέχρι το βήμα 9) download URL.
+  const missingPhoto = JOB_CONFIG.requireCheckoutPhoto && !after.checkoutPhotoPath && !after.checkoutPhotoUrl && !after.photoPending;
 
   const productIds = totals.map((total) => total.productId);
 

@@ -272,10 +272,17 @@ service cloud.firestore {
         && changesOnly(['status', 'checkinAt', 'updatedAt']);
     }
 
-    function isJobPhotoUpdate() {
+    // Η φωτογραφία κρατιέται ως διαδρομή στο Storage, και μόνο αυτή της εργασίας, στον φάκελο του
+    // εργάτη μέσα στον οργανισμό. Στο root (μέχρι το βήμα 9) έμενε download URL.
+    function isJobPhotoUpdate(org, jobId) {
+      let path = request.resource.data.get('checkoutPhotoPath', null);
       return (resource.data.status == 'in_progress'
           || (resource.data.status == 'submitted' && resource.data.get('photoPending', false) == true))
-        && changesOnly(['photoPending', 'checkoutPhotoUrl', 'updatedAt']);
+        && (org == ''
+          ? changesOnly(['photoPending', 'checkoutPhotoUrl', 'updatedAt'])
+          : (changesOnly(['photoPending', 'checkoutPhotoPath', 'updatedAt'])
+            && (path == null
+              || path == 'organizations/' + org + '/jobPhotos/' + request.auth.uid + '/' + jobId + '/checkout.jpg')));
     }
 
     function isJobSubmit() {
@@ -297,13 +304,13 @@ service cloud.firestore {
     }
 
     // Ο Διαχειριστής αλλάζει ανάθεση ή σβήνει μόνο όσο δεν έχει ξεκινήσει.
-    function canUpdateJob(org) {
+    function canUpdateJob(org, jobId) {
       return (isOrgAdmin(org)
           && resource.data.status == 'assigned'
           && changesOnly(['workerId', 'workerName', 'locationId', 'locationName', 'locationAddress', 'updatedAt']))
         || (inOrg(org)
           && resource.data.workerId == request.auth.uid
-          && (isJobCheckin() || isJobPhotoUpdate() || isJobSubmit()));
+          && (isJobCheckin() || isJobPhotoUpdate(org, jobId) || isJobSubmit()));
     }
 
     // Είδος με συσκευασία: ακριβώς αυτή. Είδος χωρίς συσκευασία: ό,τι διάλεξε ο εργάτης, 50–20000 ml
@@ -443,7 +450,7 @@ service cloud.firestore {
         allow read: if canReadOwn(orgId);
         allow create: if canCreateJob(orgId);
         allow delete: if isOrgAdmin(orgId) && resource.data.status == 'assigned';
-        allow update: if canUpdateJob(orgId);
+        allow update: if canUpdateJob(orgId, jobId);
       }
 
       match /jobConsumables/{bottleId} {
@@ -517,7 +524,7 @@ service cloud.firestore {
       allow read: if canReadOwn('');
       allow create: if canCreateJob('');
       allow delete: if isOrgAdmin('') && resource.data.status == 'assigned';
-      allow update: if canUpdateJob('');
+      allow update: if canUpdateJob('', jobId);
     }
 
     match /jobConsumables/{bottleId} {

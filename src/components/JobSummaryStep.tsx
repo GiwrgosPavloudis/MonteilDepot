@@ -37,7 +37,7 @@ export const JobSummaryStep: React.FC<{
     return average === null ? [] : [{ ...total, average }];
   });
 
-  const hasPhoto = Boolean(job.checkoutPhotoUrl || job.photoPending);
+  const hasPhoto = Boolean(job.checkoutPhotoPath || job.photoPending);
   // Μόνο Διαχειριστής, με τις τρέχουσες τιμές: το οριστικό κόστος το γράφει ο server με την υποβολή.
   const costs = isAdmin
     ? costOfProducts(summarizeBottles(bottles), itemPrices, Object.fromEntries(items.map((item) => [item.id, item.packageSizeMl])))

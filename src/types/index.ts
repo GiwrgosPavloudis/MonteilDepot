@@ -162,8 +162,11 @@ export interface Job {
   createdAt: number;
   checkinAt?: number;
   checkoutAt?: number;
-  /** Φωτογραφία-απόδειξη. `photoPending`: τραβήχτηκε, περιμένει να ανέβει από τη συσκευή. */
-  checkoutPhotoUrl?: string;
+  /**
+   * Φωτογραφία-απόδειξη: διαδρομή στο Storage (όχι download URL), ώστε να διαβάζεται μόνο μέσω των
+   * Storage rules. `photoPending`: τραβήχτηκε, περιμένει να ανέβει από τη συσκευή.
+   */
+  checkoutPhotoPath?: string;
   photoPending?: boolean;
   workerNote?: string;
   /** Τα γράφει ο server με την υποβολή (functions/src/jobs.ts). */
