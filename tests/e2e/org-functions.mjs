@@ -173,6 +173,13 @@ check('Ο Β ξαναδίνει τον ρόλο', outcome(await call('setAccessC
 
 // ── 3. Triggers ──
 section('Triggers: αναφορά «Τελείωσε»');
+// Κάθε Διαχειριστής, και των δύο οργανισμών, έχει μία συσκευή: ο Β θα ήταν έγκυρος παραλήπτης αν διέρρεε κάτι.
+const device = (name) => ({ tokens: { arrayValue: { values: [S(`device-${name}`)] } } });
+await ownerPut(`${orgFs(A)}/notificationSettings/${aAdmin.uid}`, device('a'));
+await ownerPut(`${orgFs(B)}/notificationSettings/${bAdmin.uid}`, device('b'));
+await ownerPut(`${orgFs(B)}/notificationSettings/${bAdmin2.uid}`, device('b2'));
+const pushOf = (docs) => docs.filter((d) => d.fields.channel.stringValue === 'push');
+const deliveryOf = (d) => `${d.fields.status.stringValue} (${d.fields.detail?.stringValue ?? ''})`;
 const A_ITEM = `a-item-${rand()}`;
 await fetch(`${orgFs(A)}/items?documentId=${A_ITEM}`, { method: 'POST', headers: headers(aAdmin), body: JSON.stringify({ fields: { name: S('Υγρό Α'), category: S('Υγρά'), unit: S('τεμ.'), status: S('none'), kind: S('consumable'), quantity: I(2) } }) });
 const bLogBefore = (await ownerList(`${orgFs(B)}/notificationLog`)).length;
@@ -193,7 +200,10 @@ check('Ειδοποιήθηκε ο Διαχειριστής του Α', await wa
 await sleep(2000);
 const aInstant = await instantOf(A, 'Υγρό Α');
 check('…μόνο Διαχειριστές του Α (όχι ο ίδιος ο Εργάτης)', aInstant.length > 0 && aInstant.every((d) => d.fields.uid.stringValue === aAdmin.uid), aInstant.map((d) => d.fields.recipient.stringValue).join(', '));
-check('Κανένας Διαχειριστής του Β δεν ειδοποιήθηκε', (await ownerList(`${orgFs(B)}/notificationLog`)).length === bLogBefore);
+const aInstantPush = pushOf(aInstant);
+check('Η εγγραφή στο notificationLog του Α: push, skipped-emulator, 1 συσκευή', aInstantPush.length === 1 && aInstantPush[0].fields.status.stringValue === 'skipped-emulator' && aInstantPush[0].fields.detail?.stringValue === '1 συσκευές', aInstantPush.map(deliveryOf).join(', '));
+check('Κανένας Διαχειριστής του Β δεν ειδοποιήθηκε (κι ας έχουν συσκευές)', (await ownerList(`${orgFs(B)}/notificationLog`)).length === bLogBefore);
+check('Κανένας παραλήπτης έξω από τους Διαχειριστές του Α', aInstant.every((d) => d.fields.uid.stringValue === aAdmin.uid) && ![bAdmin.uid, bAdmin2.uid, aWorker.uid].some((uid) => aInstant.some((d) => d.fields.uid.stringValue === uid)));
 check('Η παλιά κίνηση (1 ώρα πριν) αγνοήθηκε', (await instantOf(A, 'Παλιό είδος')).length === 0);
 check('Τίποτα στο root', (await ownerList(`${DB}/notificationLog`)).length === 0);
 
@@ -231,7 +241,7 @@ check('Τίποτα στο root', (await ownerList(`${DB}/jobCosts`)).length ===
 section('Ημερήσια σύνοψη');
 const clock = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((p) => [p.type, p.value]));
 const time = `${clock.hour}:${clock.minute}`;
-const dueSettings = { dailySummary: { mapValue: { fields: { push: { booleanValue: true }, email: { booleanValue: false }, time: S(time) } } } };
+const dueSettings = { dailySummary: { mapValue: { fields: { push: { booleanValue: true }, email: { booleanValue: false }, time: S(time) } } }, ...device('summary') };
 for (const [org, uid] of [[A, aAdmin.uid], [B, bAdmin.uid], [C, cAdminUid]]) await ownerPut(`${orgFs(org)}/notificationSettings/${uid}`, dueSettings);
 const summaryLog = async (org) => (await ownerList(`${orgFs(org)}/notificationLog`)).filter((d) => d.fields.kind.stringValue === 'daily-summary');
 
@@ -245,6 +255,11 @@ check('Κάθε σύνοψη πήγε στον Διαχειριστή του ο�
 const [aSummary, bSummary, cSummary] = await Promise.all([summaryLog(A), summaryLog(B), summaryLog(C)]);
 check('Καταγραφή στον Α: μόνο ο Διαχειριστής του Α, μόνο «Υγρό Α»', aSummary.length > 0 && aSummary.every((d) => d.fields.uid.stringValue === aAdmin.uid && d.fields.body.stringValue.includes('Υγρό Α') && !d.fields.body.stringValue.includes('Υγρό Β')));
 check('Καταγραφή στον Β: μόνο ο Διαχειριστής του Β, μόνο «Υγρό Β»', bSummary.length > 0 && bSummary.every((d) => d.fields.uid.stringValue === bAdmin.uid && d.fields.body.stringValue.includes('Υγρό Β') && !d.fields.body.stringValue.includes('Υγρό Α')));
+check('Οι συνόψεις: push, skipped-emulator, 1 συσκευή', [...pushOf(aSummary), ...pushOf(bSummary)].length === 2 && [...pushOf(aSummary), ...pushOf(bSummary)].every((d) => d.fields.status.stringValue === 'skipped-emulator' && d.fields.detail?.stringValue === '1 συσκευές'), [...pushOf(aSummary), ...pushOf(bSummary)].map(deliveryOf).join(', '));
+// Ο γύρος του root (μέχρι το βήμα 9) δεν βρίσκει κανέναν, γιατί από το βήμα 6 δεν υπάρχουν κωδικοί εκεί.
+const legacy = run.result?.legacy ?? [];
+check('Ο γύρος του root: κανένας παραλήπτης', legacy.length === 1 && legacy[0].ok === true && legacy[0].value?.recipients === 0, JSON.stringify(legacy));
+check('…και καμία εγγραφή στο root', (await ownerList(`${DB}/notificationLog`)).length === 0 && (await ownerList(`${DB}/notificationSettings`)).length === 0);
 check('Ο ανενεργός Γ: καμία σύνοψη', cSummary.length === 0 && !(await ownerGet(`${orgFs(C)}/notificationSettings/${cAdminUid}`))?.lastSummaryDate);
 
 // Δεύτερη φορά, με σφάλμα στον Α: ο Β συνεχίζει. Ο Α ταξινομείται πρώτος, άρα το σφάλμα γίνεται πριν τον Β.
