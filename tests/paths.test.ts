@@ -108,7 +108,7 @@ describe('κεντρικές διαδρομές Firestore', () => {
 
   it('κάθε script ελέγχει πρώτα την έκδοση του Node και φορτώνει τα .ts μετά από αυτήν', () => {
     const scripts = filesIn('functions/scripts', ['.mjs']).filter((file) => !file.endsWith('require-node.mjs'));
-    assert.ok(scripts.length >= 4);
+    assert.ok(scripts.length >= 3);
     scripts.forEach((file) => {
       const text = readFileSync(path.join(ROOT, file), 'utf8');
       assert.match(text.match(/^import [^\n]*/m)?.[0] ?? '', /require-node\.mjs/, file);
@@ -152,13 +152,24 @@ describe('κεντρικές διαδρομές Firestore', () => {
   });
 
   describe('ο server δεν αγγίζει το root εκτός από τα global', () => {
-    it('κανένα import του dataCollectionPath ή dataDocPath στο functions/src', () => {
-      const files = filesIn('functions/src', ['.ts']).filter((file) => !file.endsWith('paths.ts'));
-      const hasImport = files.flatMap((file) => {
+    it('το paths.ts δεν έχει διαδρομές δεδομένων στο root, ούτε για τα scripts', async () => {
+      const paths = await import('../functions/src/paths.ts');
+      assert.deepEqual(Object.keys(paths).filter((name) => /^data(Collection|Doc)Path$/.test(name)), []);
+      const files = [...filesIn('functions/src', ['.ts']), ...filesIn('functions/scripts', ['.mjs'])];
+      assert.deepEqual(offenders(files, /\bdata(Collection|Doc)Path\b/), []);
+    });
+
+    it('κάθε script που γράφει στη βάση θέλει --org (εκτός από το create-organization, που φτιάχνει τον οργανισμό)', () => {
+      const writers = filesIn('functions/scripts', ['.mjs']).filter((file) => /\bconnect\(/.test(readFileSync(path.join(ROOT, file), 'utf8')));
+      const exempt = writers.filter((file) => file.endsWith('create-organization.mjs'));
+      assert.equal(exempt.length, 1);
+      for (const file of writers.filter((name) => !exempt.includes(name))) {
         const text = readFileSync(path.join(ROOT, file), 'utf8');
-        return text.includes('dataCollectionPath') || text.includes('dataDocPath') ? [file] : [];
-      });
-      assert.deepEqual(hasImport, []);
+        assert.match(text, /await takeOrgArg\(/, file);
+        assert.match(text, /findOrg\(db, org\.orgCode\)/, file);
+        assert.doesNotMatch(text, /globalDocPath|collectionGroup/, file);
+      }
+      assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['create-organization.mjs', 'seed-products.mjs', 'set-role.mjs']);
     });
 
     const serverFiles = filesIn('functions/src', ['.ts']).filter((file) => !file.endsWith('paths.ts'));

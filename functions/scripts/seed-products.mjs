@@ -1,16 +1,17 @@
-// Προσθέτει τα βασικά προϊόντα για τις εργασίες. Τρέχει ΜΟΝΟ χειροκίνητα, καμία εγκατάσταση δεν τα
-// παίρνει αυτόματα (η εφαρμογή ξεκινά άδεια). Δεν γράφει διπλά: σε είδος με ίδιο όνομα συμπληρώνει
-// μόνο τη συσκευασία, αν λείπει, και δεν πειράζει τίποτε άλλο.
+// Προσθέτει τα βασικά προϊόντα για τις εργασίες σε έναν οργανισμό. Τρέχει ΜΟΝΟ χειροκίνητα, καμία εγκατάσταση δεν
+// τα παίρνει αυτόματα (η εφαρμογή ξεκινά άδεια). Δεν γράφει διπλά: σε είδος με ίδιο όνομα συμπληρώνει μόνο τη
+// συσκευασία, αν λείπει, και δεν πειράζει τίποτε άλλο.
 //
-//   Emulator:   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 GCLOUD_PROJECT=demo-stocktracer \
-//               npm run seed-products --prefix functions
+//   Emulator:   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
+//               npm run seed-products --prefix functions -- --org "k7m2 p9xa"
 //   Παραγωγή:   GOOGLE_APPLICATION_CREDENTIALS=<service-account.json> GCLOUD_PROJECT=<project> \
-//               npm run seed-products --prefix functions
+//               npm run seed-products --prefix functions -- --org "k7m2 p9xa"
 import './require-node.mjs';
-import { initializeApp } from 'firebase-admin/app';
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { FieldValue } from 'firebase-admin/firestore';
+import { connect, findOrg, resolveTarget, takeOrgArg } from './target.mjs';
 
-const { dataCollectionPath } = await import('../src/paths.ts');
+const { orgCollectionPath } = await import('../src/paths.ts');
+const { normalizeLabel } = await import('../src/codes.ts');
 
 const PRODUCTS = [
   { name: 'Χλωρίνη', packageSizeMl: 1000 },
@@ -19,28 +20,42 @@ const PRODUCTS = [
   { name: 'Απολυμαντικό WC', packageSizeMl: 750 },
 ];
 
-const normalize = (value) =>
-  String(value)
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLocaleLowerCase('el')
-    .replace(/ς/g, 'σ')
-    .replace(/\s+/g, ' ')
-    .trim();
+const org = await takeOrgArg(process.argv.slice(2));
+if (!org || org.rest.length > 0) {
+  console.error('Χρήση: seed-products.mjs --org <κωδικός οργανισμού>');
+  process.exit(1);
+}
 
-initializeApp({ projectId: process.env.GCLOUD_PROJECT });
-const db = getFirestore();
-const existing = await db.collection(dataCollectionPath('items')).get();
+let target;
+try {
+  target = resolveTarget();
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
+console.log(`Προορισμός: ${target.description}`);
+const { db } = await connect(target);
+
+let orgId;
+try {
+  orgId = await findOrg(db, org.orgCode);
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
+const items = db.collection(orgCollectionPath(orgId, 'items'));
+const existing = await items.get();
 
 for (const product of PRODUCTS) {
-  const match = existing.docs.find((doc) => normalize(doc.get('name')) === normalize(product.name));
+  // Ίδια σύγκριση ονομάτων με τη σύνδεση: χωρίς κεφαλαία, τόνους και διπλά κενά.
+  const match = existing.docs.find((doc) => normalizeLabel(String(doc.get('name') ?? '')) === normalizeLabel(product.name));
   if (match?.get('packageSizeMl')) {
     console.log(`«${product.name}»: υπάρχει ήδη με συσκευασία — δεν άλλαξε.`);
   } else if (match) {
     await match.ref.update({ packageSizeMl: product.packageSizeMl, usageActive: true });
     console.log(`«${product.name}»: προστέθηκε συσκευασία ${product.packageSizeMl} ml.`);
   } else {
-    await db.collection(dataCollectionPath('items')).add({
+    await items.add({
       ...product,
       usageActive: true,
       category: 'Υγρά',
@@ -53,6 +68,7 @@ for (const product of PRODUCTS) {
       updatedAt: FieldValue.serverTimestamp(),
       updatedBy: 'Αρχικά προϊόντα',
     });
-    console.log(`«${product.name}»: δημιουργήθηκε (${product.packageSizeMl} ml).`);
+    console.log(`«${product.name}»: δημιουργήθηκε (${product.packageSizeMl} ml) στον οργανισμό ${orgId}.`);
   }
 }
+process.exit(0);

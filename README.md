@@ -239,10 +239,10 @@ Mobile-first PWA παρακολούθησης αποθέματος για ετα
 - **Ρυθμίσεις:** `JOB_CONFIG` (όριο, αριθμός εργασιών, `requireCheckoutPhoto` για υποχρεωτική φωτογραφία, τώρα όχι) — ίδιο σε
   `src/lib/consumption.ts` και `functions/src/jobs-logic.ts`.
 - **Αρχικά προϊόντα** (Χλωρίνη 1 L, Υγρό τζαμιών 750 ml, Υγρό δαπέδου 1 L, Απολυμαντικό WC
-  750 ml), μόνο όταν το ζητήσετε. Σε είδος με ίδιο όνομα συμπληρώνει μόνο τη συσκευασία:
+  750 ml) σε έναν οργανισμό, μόνο όταν το ζητήσετε. Σε είδος με ίδιο όνομα συμπληρώνει μόνο τη συσκευασία:
   ```powershell
-  $env:FIRESTORE_EMULATOR_HOST='127.0.0.1:8080'; $env:GCLOUD_PROJECT='demo-stocktracer'
-  npm run seed-products --prefix functions
+  $env:FIRESTORE_EMULATOR_HOST='127.0.0.1:8080'; $env:FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:9099'
+  npm run seed-products --prefix functions -- --org "<κωδικός οργανισμού>"
   ```
 - **Δοκιμές:** `npm test` (υπολογισμός κατανάλωσης και ανωμαλίας, εισαγωγή αρχείων).
 
@@ -379,36 +379,12 @@ npm run dev:emulator              # τερματικό 2: εφαρμογή στ�
 
 ### Scripts διαχείρισης
 
-Όλα τα scripts του `functions/scripts/` (`create-organization`, `set-role`, `seed-products`, `set-measure-modes`,
-`fix-name-fragments`) θέλουν **Node ≥ 22.18**, γιατί διαβάζουν απευθείας αρχεία `.ts`. Το ελέγχουν στην αρχή
-και, με παλιότερη έκδοση, σταματούν με κατανοητό μήνυμα χωρίς να αγγίξουν τη βάση.
+Όλα τα scripts του `functions/scripts/` (`create-organization`, `set-role`, `seed-products`) θέλουν **Node ≥ 22.18**,
+γιατί διαβάζουν απευθείας αρχεία `.ts`. Το ελέγχουν στην αρχή και, με παλιότερη έκδοση, σταματούν με κατανοητό μήνυμα
+χωρίς να αγγίξουν τη βάση. Όσα γράφουν σε υπάρχοντα οργανισμό (`set-role`, `seed-products`) θέλουν
+`--org <κωδικός οργανισμού>` και δεν τρέχουν χωρίς αυτό. Όλα τυπώνουν πρώτα πού γράφουν και αρνούνται ασαφή προορισμό:
+emulator μόνο με `FIRESTORE_EMULATOR_HOST` **και** `FIREBASE_AUTH_EMULATOR_HOST`, παραγωγή μόνο με ρητό `GCLOUD_PROJECT`.
 
-### Τρόπος μέτρησης στα υπάρχοντα είδη
-
-Εφάπαξ, αφού ανέβουν τα rules και οι functions. Δίνει τιμή μόνο σε όσα αναλώσιμα δεν έχουν ακόμη, άρα δεν
-πειράζει όσα διόρθωσε ο Διαχειριστής και μπορεί να ξανατρέξει. Τρέχε πρώτα με `--dry-run`, που τυπώνει τι
-θα γραφτεί χωρίς να γράψει τίποτα, και μετά χωρίς αυτό.
-
-```powershell
-# Emulators
-$env:FIRESTORE_EMULATOR_HOST='127.0.0.1:8080'; $env:GCLOUD_PROJECT='demo-stocktracer'
-npm run set-measure-modes --prefix functions -- --dry-run
-
-# Παραγωγή (σε νέο τερματικό, χωρίς το FIRESTORE_EMULATOR_HOST)
-$env:GOOGLE_APPLICATION_CREDENTIALS='<service-account.json>'; $env:GCLOUD_PROJECT='<project>'
-npm run set-measure-modes --prefix functions -- --dry-run
-```
-
-### Κομμένα ονόματα από το παλιό σφάλμα του PDF
-
-Το `fix-name-fragments` ενώνει τα «(όξινο)» και «(flat mop)» με τα κανονικά είδη τους, και σβήνει το κομμάτι.
-Δεν αλλάζει τίποτα σε κομμάτι που έχει τιμή, μπουκάλια, «Συχνά», παραγγελία ή άλλη κίνηση εκτός από αναφορά.
-Οι αναφορές σβήνονται μόνο με `--delete-reports`, αφού τις δεις στη δοκιμή. Ίδιες μεταβλητές με το προηγούμενο.
-
-```powershell
-npm run fix-name-fragments --prefix functions -- --dry-run
-npm run fix-name-fragments --prefix functions -- --delete-reports
-```
 
 ### Δοκιμές στον browser
 
@@ -510,26 +486,7 @@ npm run create-organization --prefix functions -- "Καθαρότητα ΑΕ" "�
 τους Κωδικούς. Για τοπική δοκιμή, το ίδιο στους emulators: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` και
 `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099` (χωρίς `GCLOUD_PROJECT`: `demo-stocktracer`).
 
-**4. Scripts δεδομένων**
-
-Χρειάζονται **μόνο αν η βάση έχει ήδη δεδομένα**, δηλαδή είδη από πριν τον τρόπο μέτρησης ή από το παλιό σφάλμα
-του PDF. **Στην πρώτη εγκατάσταση τρέχουν μόνο με `--dry-run`, για επιβεβαίωση:** πρέπει να αναφέρουν 0 είδη και
-τίποτα προς αλλαγή. Μια νέα εισαγωγή καταλόγου δίνει μόνη της τρόπο μέτρησης, χωρίς κομμένα ονόματα.
-
-Σε νέο τερματικό, χωρίς `FIRESTORE_EMULATOR_HOST`:
-
-```powershell
-$env:GOOGLE_APPLICATION_CREDENTIALS='<διαδρομή του service-account.json>'
-$env:GCLOUD_PROJECT='stocktracer-cleaning'
-npm run fix-name-fragments --prefix functions -- --dry-run
-npm run set-measure-modes --prefix functions -- --dry-run
-```
-
-Αν η βάση έχει δεδομένα, και αφού ανοίξουν τη νέα έκδοση όλες οι συσκευές (μια παλιά εφαρμογή θα έστελνε τεμάχιο
-ως μπουκάλι και θα απορριπτόταν), διαβάστε το αποτέλεσμα κάθε δοκιμής και τρέξτε τις ίδιες εντολές χωρίς `--dry-run`.
-Οι αναφορές στα κομμένα ονόματα σβήνονται μόνο με `-- --delete-reports`, αφού δείτε ότι είναι δοκιμαστικές.
-
-**5. Τι ελέγχετε μετά**
+**4. Τι ελέγχετε μετά**
 
 - Ο Διαχειριστής μπαίνει με κωδικό οργανισμού, όνομα και 4ψήφιο, και η οθόνη σύνδεσης δεν προσφέρει εγγραφή.
 - Ο Εργάτης δεν βλέπει Παραγγελία, τιμές ή κόστος.

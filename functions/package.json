@@ -13,9 +13,7 @@
     "logs": "firebase functions:log",
     "create-organization": "node scripts/create-organization.mjs",
     "set-role": "node scripts/set-role.mjs",
-    "seed-products": "node scripts/seed-products.mjs",
-    "set-measure-modes": "node scripts/set-measure-modes.mjs",
-    "fix-name-fragments": "node scripts/fix-name-fragments.mjs"
+    "seed-products": "node scripts/seed-products.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.4.0",

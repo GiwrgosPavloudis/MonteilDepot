@@ -37,6 +37,27 @@ export const resolveTarget = (env = process.env) => {
   return { emulator: false, project, description: `ΠΑΡΑΓΩΓΗ, project ${project}` };
 };
 
+/**
+ * Το υποχρεωτικό `--org <κωδικός οργανισμού>` των scripts που γράφουν σε έναν οργανισμό. Επιστρέφει τον κωδικό
+ * κανονικοποιημένο (όπως στη σύνδεση) και τα υπόλοιπα ορίσματα, ή null αν λείπει ή είναι άκυρος.
+ */
+export const takeOrgArg = async (args) => {
+  const { isValidOrgCode, normalizeOrgCode } = await import('../src/org-logic.ts');
+  const at = args.indexOf('--org');
+  if (at < 0) return null;
+  const orgCode = normalizeOrgCode(args[at + 1]);
+  if (!orgCode || !isValidOrgCode(orgCode)) return null;
+  return { orgCode, rest: args.filter((_, i) => i !== at && i !== at + 1) };
+};
+
+/** Το id του οργανισμού με αυτόν τον κωδικό, αλλιώς σφάλμα. */
+export const findOrg = async (db, orgCode) => {
+  const { globalDocPath } = await import('../src/paths.ts');
+  const snap = await db.doc(globalDocPath('orgCodes', orgCode)).get();
+  if (!snap.exists) throw new Error(`Δεν βρέθηκε οργανισμός με κωδικό «${orgCode}».`);
+  return String(snap.get('orgId'));
+};
+
 /** Συνδέεται στο σημείο που αποφάσισε το `resolveTarget`. */
 export const connect = async (target = resolveTarget()) => {
   const { initializeApp } = await import('firebase-admin/app');

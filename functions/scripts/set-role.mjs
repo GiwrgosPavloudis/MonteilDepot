@@ -7,17 +7,14 @@
 //
 // Ο κωδικός οργανισμού και το όνομα συγκρίνονται χωρίς κεφαλαία/τόνους/κενά, όπως και στη σύνδεση.
 import './require-node.mjs';
-import { connect, resolveTarget } from './target.mjs';
+import { connect, findOrg, resolveTarget, takeOrgArg } from './target.mjs';
 
-const { globalDocPath, orgCollectionPath } = await import('../src/paths.ts');
-const { normalizeOrgCode, isValidOrgCode } = await import('../src/org-logic.ts');
+const { orgCollectionPath } = await import('../src/paths.ts');
 const { normalizeLabel } = await import('../src/codes.ts');
 
-const args = process.argv.slice(2);
-const orgAt = args.indexOf('--org');
-const orgCode = orgAt >= 0 ? normalizeOrgCode(args[orgAt + 1]) : '';
-const [label, role] = args.filter((_, i) => orgAt < 0 || (i !== orgAt && i !== orgAt + 1));
-if (!orgCode || !isValidOrgCode(orgCode) || !label || !['admin', 'worker'].includes(role)) {
+const org = await takeOrgArg(process.argv.slice(2));
+const [label, role] = org?.rest ?? [];
+if (!org || !label || !['admin', 'worker'].includes(role)) {
   console.error('Χρήση: set-role.mjs --org <κωδικός οργανισμού> "<όνομα>" <admin|worker>');
   process.exit(1);
 }
@@ -32,12 +29,13 @@ try {
 console.log(`Προορισμός: ${target.description}`);
 const { db } = await connect(target);
 
-const codeSnap = await db.doc(globalDocPath('orgCodes', orgCode)).get();
-if (!codeSnap.exists) {
-  console.error(`Δεν βρέθηκε οργανισμός με κωδικό «${orgCode}».`);
+let orgId;
+try {
+  orgId = await findOrg(db, org.orgCode);
+} catch (err) {
+  console.error(err.message);
   process.exit(1);
 }
-const orgId = String(codeSnap.get('orgId'));
 const snap = await db.collection(orgCollectionPath(orgId, 'accessCodes')).get();
 const match = snap.docs.find((doc) => normalizeLabel(String(doc.get('label') ?? '')) === normalizeLabel(label));
 if (!match) {

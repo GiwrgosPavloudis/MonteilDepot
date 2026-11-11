@@ -47,10 +47,3 @@ export const orgDocPath = (orgId: string, name: DataCollection, id: string): str
 
 /** Η διαδρομή ενός trigger ανά οργανισμό, π.χ. «organizations/{orgId}/movements/{movementId}». */
 export const orgTriggerPath = (name: DataCollection, param: string): string => `organizations/{orgId}/${name}/{${param}}`;
-
-// ── Τα παλιά δεδομένα στο root: ΜΟΝΟ για τα scripts (functions/scripts), π.χ. τη μεταφορά του βήματος 8. ──
-// Το functions/src δεν τα χρησιμοποιεί (το ελέγχει το tests/paths.test.ts).
-
-export const dataCollectionPath = (name: DataCollection): string => name;
-
-export const dataDocPath = (name: DataCollection, id: string): string => `${name}/${id}`;
