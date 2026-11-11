@@ -93,7 +93,14 @@ client**. Το `AuthContext` καλεί την callable `loginWithCode`, παί�
 (`ensureOrgClaim`), ώστε να μένει σε κάθε ανανέωση. Ο οργανισμός έρχεται **μόνο από το token**, ποτέ από το αίτημα
 (`requireMember`). Ο κωδικός δεν κάνει διάκριση πεζών/κεφαλαίων/τόνων (`normalizeOrgCode`). Κάθε αποτυχία σύνδεσης
 δίνει το ίδιο «Λάθος στοιχεία» στον ίδιο χρόνο: όλα τα βήματα, και το scrypt, γίνονται πάντα (`NO_DOC`, `DUMMY_SALT`).
-Συσκευή με παλιά συνεδρία χωρίς claim: μία ανανέωση, και μετά αποσύνδεση με «Συνδέσου ξανά»· χωρίς δίκτυο δεν αποσυνδέεται.
+Συσκευή με παλιά συνεδρία χωρίς claim: μία ανανέωση, και μετά αποσύνδεση με «Συνδέσου ξανά»· χωρίς δίκτυο δεν αποσυνδέεται
+(μένει μέσα χωρίς δεδομένα, `orgId: ''`, και κρίνεται μόλις επανέλθει το δίκτυο). Χωρίς δίκτυο ο οργανισμός, το όνομα και ο ρόλος
+έρχονται από το token της συσκευής (`cachedClaims`).
+**Client μόνο μέσα στον οργανισμό** (βήμα 6): `dataCollection(db, orgId, …)`/`dataDoc(db, orgId, …)` στο `firestorePaths.ts`
+φτιάχνουν μόνο `organizations/{orgId}/…` και πετούν σφάλμα χωρίς έγκυρο οργανισμό. Ο client δεν διαβάζει ούτε γράφει
+τίποτα στο root, εκτός από τη ρητή λίστα `ROOT_ALLOWED` του `tests/paths.test.ts` (σήμερα μόνο `meta/setup`)· το test
+αποτυγχάνει για κάθε άλλο `doc(db…)`, `collection(db…)`, `collectionGroup` ή αναφορά Storage έξω από το `firestorePaths.ts`,
+και το `run-all` των e2e για κάθε νέα συλλογή στο root εκτός από `loginAttempts`, `meta`, `orgCodes`, `organizations`.
 **Rules ανά οργανισμό:** κάθε συλλογή έχει `match` μέσα στο `organizations/{orgId}` **και** (μέχρι το βήμα 9) στο root,
 που καλούν τις ίδιες συναρτήσεις με παράμετρο `org` (`''` = root): `inOrg` (claim = οργανισμός της διαδρομής και έγγραφο
 `accessCodes/{uid}` με το ίδιο `orgId`), `isOrgAdmin` (ρόλος από το έγγραφο). Νέα συλλογή μπαίνει και στα δύο· το
@@ -418,8 +425,10 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
      το πρόχειρο του check-in στο `stocktracer_job_checkin_v2_<userId>_<projectId>`, η φωτογραφία στο IndexedDB
      (`lib/jobPhotos.ts`, συμπιεσμένη) μέχρι να ανέβει (`photoPending`). Ανεβαίνει μόνη της με το
      άνοιγμα της εφαρμογής και με το `online`, και μετά την υποβολή.
-   - **Storage:** `storage.rules` — μόνο ο ίδιος στο `jobPhotos/{uid}/…`, εικόνες έως 10 MB. Ο
-     Διαχειριστής βλέπει τη φωτογραφία με το download URL της εργασίας. Emulator: θύρα 9190.
+   - **Storage:** `storage.rules` — μόνο ο ίδιος γράφει στο `organizations/{orgId}/jobPhotos/{uid}/…`, εικόνες έως 10 MB·
+     διαβάζουν ο ίδιος και οι Διαχειριστές του οργανισμού. Η εργασία κρατά τη **διαδρομή** (`checkoutPhotoPath`, τα rules
+     δέχονται μόνο τη δική της), **ποτέ download URL**, και η εικόνα κατεβαίνει με `getBlob` (`JobPhoto`, `jobPhotoRef`), ώστε
+     κάθε λήψη να περνά από τα rules. Στην παραγωγή το `getBlob` θέλει CORS στον κάδο (βήματα deploy). Emulator: θύρα 9190.
    - **Tests:** `npm test` (`tests/consumption.test.ts`, `node --test` χωρίς dependencies).
    - **Αρχικά προϊόντα:** `npm run seed-products --prefix functions`, μόνο χειροκίνητα (βλ.
      «Καμία demo/seed»)· δεν γράφει διπλά. Η κατανάλωση **δεν** μειώνει το απόθεμα (απόφαση
