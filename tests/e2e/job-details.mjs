@@ -236,6 +236,8 @@ await sheet(admin).waitFor();
 const adminPhoto = await sheet(admin).getByRole('button', { name: 'Άνοιγμα φωτογραφίας' }).locator('img').waitFor({ timeout: 10000 }).then(() => true, () => false);
 check('Βλέπει και τη φωτογραφία, το σχόλιο, την ανωμαλία', adminPhoto && /Έλειπε το καπάκι/.test(await text(sheet(admin))) && (await sheet(admin).locator('[data-anomaly="Χλωρίνη"]').count()) === 1);
 await audit(admin, '505-admin-details', '[data-job-details]');
+await sheet(admin).getByRole('button', { name: 'Άνοιγμα φωτογραφίας' }).scrollIntoViewIfNeeded();
+await audit(admin, '505b-admin-photo', '[data-job-details]');
 await closeSheet(admin);
 
 // 6. Χωρίς σύνδεση, από την cache
