@@ -49,7 +49,7 @@ StockTracer/
 │  ├─ components/
 │  │  ├─ MainContent.tsx         # κεντρική οθόνη, πλοήγηση με activeTab, λίστα Αποθέματος
 │  │  ├─ Navbar.tsx              # header, καρτέλες, μενού χρήστη, ένδειξη «Χωρίς σύνδεση»
-│  │  ├─ LoginScreen, RegisterScreen   # είσοδος και δημιουργία κωδικού
+│  │  ├─ LoginScreen             # είσοδος (κωδικός οργανισμού, όνομα, 4ψήφιο)
 │  │  ├─ StockCard, SearchAndCategoryChips, HorizontalScroller, CompactStatsStrip, LowStockStrip
 │  │  ├─ ItemDetailSheet, ItemModal, ImportModal   # καρτέλα είδους, φόρμα είδους, εισαγωγή αρχείου
 │  │  ├─ OrderListView, FaultsView, MovementsLogView, AccessCodesView, NotificationSettingsView
@@ -77,7 +77,7 @@ StockTracer/
 │  ├─ src/jobs.ts, jobs-logic.ts # trigger υποβολής εργασίας, ανωμαλία
 │  ├─ src/shared.ts              # init admin, ρόλοι, requireMember/requireAdmin
 │  ├─ src/paths.ts               # όλες οι διαδρομές Firestore του server και των scripts
-│  └─ scripts/                   # set-role, seed-products, set-measure-modes, fix-name-fragments (.mjs, χειροκίνητα)
+│  └─ scripts/                   # create-organization, set-role, seed-products, set-measure-modes, fix-name-fragments (.mjs, χειροκίνητα)
 ├─ scripts/start-local.mjs       # τοπική εκκίνηση με ένα πάτημα
 ├─ tests/consumption.test.ts     # unit tests κατανάλωσης και ανωμαλίας
 ├─ tests/pdf-import.test.ts      # εισαγωγή PDF/CSV/JSON/Word, με το tests/fixtures/katalogos-dokimi.pdf
@@ -176,9 +176,8 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 `kind` (`instant-out`, `daily-summary`, `test`), `channel` (`push`, `email`), `status`, `detail`,
 `uid`, `recipient`, `title`, `at`.
 
-### `loginAttempts/{key}` και `meta/setup` — μόνο server
-- `loginAttempts`: `failures`, `windowStart`, `lockedUntil`. Κλειδιά `ip_<hash>`, `org_<hash του κωδικού οργανισμού>`, `register_<hash>`.
-- `meta/setup`: `done`, `at`. Δημόσια ανάγνωση: ο client το διαβάζει πριν τη σύνδεση (`canRegister`), μόνο για εμφάνιση.
+### `loginAttempts/{key}` — μόνο server
+- `loginAttempts`: `failures`, `windowStart`, `lockedUntil`. Κλειδιά `ip_<hash>`, `org_<hash του κωδικού οργανισμού>`.
 
 ### Firebase Storage
 `jobPhotos/{uid}/{jobId}/checkout.jpg`. Το download URL αποθηκεύεται στο `jobs.checkoutPhotoUrl`.
@@ -196,10 +195,9 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 `loginWithCode` (έλεγχος scrypt στον server) → custom token → `signInWithCustomToken`. Η συνεδρία δεν
 λήγει: τελειώνει με αποσύνδεση ή διαγραφή του χρήστη.
 
-**Εγγραφή:** `RegisterScreen` → callable `registerCode`, μόνο για τον πρώτο χρήστη, που γίνεται
-`admin`. Με οποιονδήποτε χρήστη ή `meta/setup` ο server απορρίπτει με «Η εγγραφή γίνεται μόνο από τον
-Διαχειριστή» (`OPEN_REGISTRATION = false`, `functions/src/index.ts`). Οι υπόλοιποι προστίθενται από
-τους Κωδικούς (`createAccessCode`, προεπιλογή `worker`).
+**Νέος οργανισμός:** μόνο με το script `create-organization` (`functions/src/create-org.ts`): οργανισμός, κωδικός
+οργανισμού και πρώτος Διαχειριστής με τυχαίο 4ψήφιο, που τυπώνονται μία φορά. Δεν υπάρχει δημόσια εγγραφή. Οι υπόλοιποι
+προστίθενται από τους Κωδικούς (`createAccessCode`, προεπιλογή `worker`).
 
 **Κωδικοί:** αποθηκεύονται μόνο ως hash και δεν ανακτώνται. Για ξεχασμένο κωδικό, ο Διαχειριστής
 ορίζει νέο (`resetAccessCode`). Rate limit στο `index.ts`:
@@ -237,7 +235,6 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 | Οθόνη | Component | Τι κάνει | Πρόσβαση |
 |---|---|---|---|
 | Σύνδεση | `LoginScreen` | Όνομα, numpad κωδικού | Εκτός σύνδεσης |
-| Δημιουργία κωδικού | `RegisterScreen` | Πρώτος χρήστης της εγκατάστασης, ως Διαχειριστής, και αυτόματη είσοδος | Εκτός σύνδεσης, μόνο πριν την αρχική εγκατάσταση |
 | Απόθεμα (`stock`) | `MainContent`, `StockCard` κ.ά. | Αναζήτηση (μόνο στο όνομα), κατηγορίες, φίλτρα, αναφορές, βλάβες, «Συχνά». Για Διαχειριστή: νέο είδος, εισαγωγή, μαζική διαγραφή | Όλοι |
 | Καρτέλα είδους | `ItemDetailSheet` | Στοιχεία είδους. Για Διαχειριστή: ιστορικό, Επεξεργασία, Διαγραφή, Ακύρωση αναφοράς | Όλοι, με διαφορές |
 | Φόρμα είδους | `ItemModal` | Νέο είδος ή επεξεργασία, με τιμή χωρίς ΦΠΑ και «Τρόπο μέτρησης» | Διαχειριστής |
@@ -263,7 +260,6 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 | Function | Αρχείο | Δικαίωμα | Τι κάνει | Τι αλλάζει |
 |---|---|---|---|---|
 | `loginWithCode` | `functions/src/index.ts` | Δημόσιο, με rate limit | Έλεγχος κωδικού, επιστρέφει custom token, μετατρέπει παλιούς κωδικούς σε hash | `loginAttempts`· `nameIndex`, `accessCodes` σε παλιά έγγραφα |
-| `registerCode` | `index.ts` | Δημόσιο, με rate limit, μόνο αν δεν υπάρχει κανένας χρήστης | Πρώτος χρήστης (Διαχειριστής), επιστρέφει token | `accessCodes`, `nameIndex`, `meta/setup`, `loginAttempts` |
 | `createAccessCode` | `index.ts` | Admin | Νέος χρήστης με ρόλο | `accessCodes`, `nameIndex` |
 | `setAccessCodeRole` | `index.ts` | Admin | Αλλαγή ρόλου | `accessCodes` |
 | `resetAccessCode` | `index.ts` | Admin | Νέος κωδικός χρήστη | `nameIndex` |
@@ -284,7 +280,8 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 - **`NotificationSettingsView`, `pushNotifications.ts`:** `notificationSettings`.
 
 ### Scripts διαχείρισης (Admin SDK, χειροκίνητα)
-- `functions/scripts/set-role.mjs`: αλλαγή ρόλου.
+- `functions/scripts/create-organization.mjs`: νέος οργανισμός με τον πρώτο Διαχειριστή, με `--dry-run`.
+- `functions/scripts/set-role.mjs`: αλλαγή ρόλου μέσα σε έναν οργανισμό (`--org`).
 - `functions/scripts/seed-products.mjs`: 4 αρχικά προϊόντα, χωρίς διπλές εγγραφές.
 - `functions/scripts/set-measure-modes.mjs`: εφάπαξ «Τρόπος μέτρησης» σε αναλώσιμα που δεν έχουν, με `--dry-run`. Δεν αλλάζει όσα έχουν τιμή.
 - `functions/scripts/fix-name-fragments.mjs`: εφάπαξ ένωση των «(όξινο)» και «(flat mop)» με τα είδη τους, με `--dry-run`. Οι αναφορές τους σβήνονται μόνο με `--delete-reports`, και είναι η μόνη εξαίρεση στον κανόνα ότι οι κινήσεις δεν διαγράφονται.
@@ -394,7 +391,7 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 **Scripts:**
 | Μεταβλητή | Αφορά |
 |---|---|
-| `FIRESTORE_EMULATOR_HOST`, `GCLOUD_PROJECT`, `GOOGLE_APPLICATION_CREDENTIALS` | `set-role.mjs`, `seed-products.mjs`, `set-measure-modes.mjs`, `fix-name-fragments.mjs` |
+| `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`, `GCLOUD_PROJECT`, `GOOGLE_APPLICATION_CREDENTIALS` | `create-organization.mjs`, `set-role.mjs` (μέσω `target.mjs`), `seed-products.mjs`, `set-measure-modes.mjs`, `fix-name-fragments.mjs` |
 | `CHROME_PATH` | Σενάρια browser, αν το Chrome δεν είναι στην προεπιλεγμένη θέση των Windows |
 | `LOCALAPPDATA`, `STOCKTRACER_AUTOSAVE_MS` | `start-local.mjs`: φάκελος δεδομένων και συχνότητα αποθήκευσης |
 
@@ -414,7 +411,8 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 | `npm run test:e2e` | Σενάρια browser, μόνο στο δεύτερο σετ emulators. Περιμένει έως 2 λεπτά να ετοιμαστούν emulators, functions και εφαρμογές (`npm install --prefix tests/e2e` την πρώτη φορά, οδηγίες στο README) |
 | `npm run preview` | Προεπισκόπηση του build |
 | `npm run build --prefix functions` | Build των functions |
-| `npm run set-role --prefix functions -- "<όνομα>" admin` | Αλλαγή ρόλου |
+| `npm run create-organization --prefix functions -- "<οργανισμός>" "<Διαχειριστής>"` | Νέος οργανισμός (με `--dry-run` χωρίς εγγραφή) |
+| `npm run set-role --prefix functions -- --org "<κωδικός>" "<όνομα>" admin` | Αλλαγή ρόλου |
 | `npm run seed-products --prefix functions` | Αρχικά προϊόντα |
 | `npm run set-measure-modes --prefix functions -- --dry-run` | Τρόπος μέτρησης στα υπάρχοντα είδη. Χωρίς `--dry-run` γράφει |
 | `npm run fix-name-fragments --prefix functions -- --dry-run` | Ένωση κομμένων ονομάτων. Χωρίς `--dry-run` γράφει, και `--delete-reports` σβήνει τις αναφορές τους |
@@ -434,7 +432,7 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 - **Optimistic UI:** αλλαγή στην οθόνη αμέσως, με `trackSave` για το μήνυμα.
 - **Κινήσεις:** κάθε ενέργεια είδους γράφει `movements` στο ίδιο batch. Οι κινήσεις δεν διαγράφονται, μόνο σημειώνονται `undone`.
 - **Στη συσκευή:** μόνο προτιμήσεις και πρόχειρα (ενότητα 4), ποτέ δεδομένα της εφαρμογής.
-- **Ασφάλεια:** κάθε ενέργεια Διαχειριστή ελέγχεται στον server. Ό,τι γράφει μόνο ο server: `accessCodes`, `nameIndex`, `loginAttempts`, `meta/setup`, `notificationLog`, `locationStats`, `jobCosts`.
+- **Ασφάλεια:** κάθε ενέργεια Διαχειριστή ελέγχεται στον server. Ό,τι γράφει μόνο ο server: `accessCodes`, `nameIndex`, `loginAttempts`, `notificationLog`, `locationStats`, `jobCosts`.
 - **Styling:** Tailwind με tokens του `src/index.css` (`bg-canvas`, `text-fg`, `border-line` κ.λπ.) και κλάσεις `.panel`, `.btn`, `.input`, `.label`, `.num`. Μόνο dark theme, mobile-first στα 360px, touch targets ≥ 44px.
 - **Κείμενα:** ελληνικά, απευθείας στον κώδικα, χωρίς i18n. Τα σχόλια είναι κυρίως στα ελληνικά.
 - **Τύποι:** `src/types/index.ts`, με `import type`. Strict TypeScript, `noUnusedLocals`.

@@ -1,7 +1,7 @@
 // Callables και triggers ανά οργανισμό, με απευθείας κλήσεις (χωρίς UI). Τρεις οργανισμοί: Α και Β ενεργοί, Γ ανενεργός.
-// Ο πρώτος Διαχειριστής κάθε οργανισμού γράφεται εδώ με hash, όπως θα το κάνει το script του βήματος 7.
-import { createHash, randomBytes, scryptSync } from 'node:crypto';
+// Οι οργανισμοί και οι πρώτοι Διαχειριστές τους: με τη λογική του script create-organization (orgs.mjs).
 import { writeFile } from 'node:fs/promises';
+import { newOrganization } from './orgs.mjs';
 import { COMMIT, DB, ROOT_COLLECTIONS, orgDocs, orgFs } from './paths.mjs';
 
 const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
@@ -74,28 +74,17 @@ const snapshotOrg = async (org) => {
   return [`${orgDoc.name} ${orgDoc.updateTime}`, ...parts.flat()].sort().join('\n');
 };
 
-// Όπως ο server: ίδιο όνομα χωρίς τόνους/κεφαλαία, scrypt με τυχαίο salt.
-const normalizeLabel = (label) => label.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('el').replace(/ς/g, 'σ').replace(/\s+/g, ' ').trim();
-const seedAdmin = async (org, label, code) => {
-  const uid = `${org}-${rand()}`;
-  const salt = randomBytes(16);
-  const data = { label: S(label), role: S('admin'), orgId: S(org), createdAt: I(Date.now()) };
-  await ownerPut(`${orgFs(org)}/accessCodes/${uid}`, data);
-  await ownerPut(`${orgFs(org)}/nameIndex/${createHash('sha256').update(normalizeLabel(label)).digest('hex')}`, { codeId: S(uid), salt: S(salt.toString('hex')), hash: S(scryptSync(code, salt, 32).toString('hex')) });
-  return login(org, label, code);
-};
-
 // ── Setup ──
-for (const org of [A, B, C]) {
-  await ownerPut(`${DB}/organizations/${org}`, { name: S(org), code: S(CODES[org]), active: { booleanValue: org !== C } });
-  await ownerPut(`${DB}/orgCodes/${encodeURIComponent(CODES[org])}`, { orgId: S(org) });
+const founded = {};
+for (const [org, label, pin] of [[A, 'Άλφα Διαχειριστής', '1000'], [B, 'Βήτα Διαχειριστής', '2000'], [C, 'Γάμμα Διαχειριστής', '3000']]) {
+  founded[org] = await newOrganization(org, label, { orgId: org, orgCode: CODES[org], pin });
 }
-// Για τον Γ η σύνδεση είναι κλειστή (ανενεργός): μόνο έγγραφα.
-const cAdminUid = `${C}-admin`;
-await ownerPut(`${orgFs(C)}/accessCodes/${cAdminUid}`, { label: S('Γάμμα Διαχειριστής'), role: S('admin'), orgId: S(C) });
+// Ο Γ απενεργοποιείται: η σύνδεση κλείνει, η σύνοψη τον παραλείπει.
+await fetch(`${DB}/organizations/${C}?updateMask.fieldPaths=active`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { active: { booleanValue: false } } }) });
+const cAdminUid = founded[C].adminUid;
 
-const aAdmin = await seedAdmin(A, 'Άλφα Διαχειριστής', '1000');
-const bAdmin = await seedAdmin(B, 'Βήτα Διαχειριστής', '2000');
+const aAdmin = await login(A, 'Άλφα Διαχειριστής', '1000');
+const bAdmin = await login(B, 'Βήτα Διαχειριστής', '2000');
 const created = {};
 for (const [admin, label, code, role] of [[aAdmin, 'Μαρία', '1111', 'worker'], [bAdmin, 'Μαρία', '2111', 'worker'], [bAdmin, 'Βήτα Δεύτερος', '2222', 'admin']]) {
   const r = await call('createAccessCode', { label, code, role }, admin.token);

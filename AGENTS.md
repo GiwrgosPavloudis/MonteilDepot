@@ -67,7 +67,12 @@ src/
 functions/src/index.ts       # Cloud Functions: έλεγχος κωδικών, custom tokens, rate limit
 functions/src/paths.ts       # ΟΛΕΣ οι διαδρομές Firestore του server και των scripts (θέλουν Node ≥ 22.18)
 tests/e2e/paths.mjs          # οι διαδρομές Firestore των σεναρίων browser
-functions/scripts/set-role.mjs # αλλαγή ρόλου κωδικού (emulator ή παραγωγή)
+functions/src/create-org.ts  # δημιουργία οργανισμού (η μόνη): script και e2e
+functions/src/codes.ts       # ονόματα, 4ψήφια, scrypt hash (σύνδεση και δημιουργία οργανισμού)
+functions/scripts/create-organization.mjs # νέος οργανισμός + πρώτος Διαχειριστής (--dry-run)
+functions/scripts/target.mjs  # πού γράφει ένα script (emulator ή παραγωγή), αλλιώς αρνείται
+functions/scripts/set-role.mjs # αλλαγή ρόλου κωδικού (--org, emulator ή παραγωγή)
+tests/e2e/orgs.mjs           # οι οργανισμοί των σεναρίων, με τη λογική του create-org.ts
 functions/scripts/seed-products.mjs # αρχικά προϊόντα εργασιών (μόνο χειροκίνητα)
 functions/scripts/set-measure-modes.mjs # εφάπαξ «Τρόπος μέτρησης» σε υπάρχοντα είδη (--dry-run)
 functions/scripts/fix-name-fragments.mjs # εφάπαξ ένωση κομμένων ονομάτων του PDF (--dry-run, --delete-reports)
@@ -98,9 +103,9 @@ client**. Το `AuthContext` καλεί την callable `loginWithCode`, παί�
 έρχονται από το token της συσκευής (`cachedClaims`).
 **Client μόνο μέσα στον οργανισμό** (βήμα 6): `dataCollection(db, orgId, …)`/`dataDoc(db, orgId, …)` στο `firestorePaths.ts`
 φτιάχνουν μόνο `organizations/{orgId}/…` και πετούν σφάλμα χωρίς έγκυρο οργανισμό. Ο client δεν διαβάζει ούτε γράφει
-τίποτα στο root, εκτός από τη ρητή λίστα `ROOT_ALLOWED` του `tests/paths.test.ts` (σήμερα μόνο `meta/setup`)· το test
-αποτυγχάνει για κάθε άλλο `doc(db…)`, `collection(db…)`, `collectionGroup` ή αναφορά Storage έξω από το `firestorePaths.ts`,
-και το `run-all` των e2e για κάθε νέα συλλογή στο root εκτός από `loginAttempts`, `meta`, `orgCodes`, `organizations`.
+τίποτα στο root: η ρητή λίστα `ROOT_ALLOWED` του `tests/paths.test.ts` είναι άδεια· το test αποτυγχάνει για κάθε
+`doc(db…)`, `collection(db…)`, `collectionGroup` ή αναφορά Storage έξω από το `firestorePaths.ts`, και το `run-all` των
+e2e για κάθε νέα συλλογή στο root εκτός από `loginAttempts`, `orgCodes`, `organizations`.
 **Rules ανά οργανισμό:** κάθε συλλογή έχει `match` μέσα στο `organizations/{orgId}` **και** (μέχρι το βήμα 9) στο root,
 που καλούν τις ίδιες συναρτήσεις με παράμετρο `org` (`''` = root): `inOrg` (claim = οργανισμός της διαδρομής και έγγραφο
 `accessCodes/{uid}` με το ίδιο `orgId`), `isOrgAdmin` (ρόλος από το έγγραφο). Νέα συλλογή μπαίνει και στα δύο· το
@@ -111,9 +116,9 @@ client**. Το `AuthContext` καλεί την callable `loginWithCode`, παί�
 του αιτήματος ψάχνεται μόνο μέσα στο `store`. Το «τουλάχιστον ένας Διαχειριστής» μετρά μέσα στον οργανισμό. Τα triggers
 ακούν `organizations/{orgId}/…` (`orgTriggerPath`) και αγνοούν γεγονότα παλαιότερα από 5' (`isFreshEvent`). Η σύνοψη
 τρέχει σε βρόχο στους ενεργούς οργανισμούς με `runEach`. Ο server δεν διαβάζει ούτε γράφει δεδομένα στο root
-εκτός από τα global `organizations`, `orgCodes`, `loginAttempts` (και, μέχρι το βήμα 7, `meta/setup` και
-`collectionGroup('accessCodes')` για το `registerCode`). Τα παλιά triggers του root έφυγαν· το `tests/paths.test.ts`
-αποτυγχάνει για κάθε άλλη αναφορά στο `functions/src` (εκτός `functions/scripts`). Δοκιμές: `org-isolation` (rules) και `org-functions` (callables, triggers, σύνοψη).
+εκτός από τα global `organizations`, `orgCodes`, `loginAttempts`, χωρίς καμία άλλη εξαίρεση (λίστα `SERVER_ROOT_ALLOWED`
+άδεια). Τα παλιά triggers του root έφυγαν· το `tests/paths.test.ts` αποτυγχάνει για κάθε άλλη αναφορά στο `functions/src`
+(μόνο το `shared.ts` και το `create-org.ts` αγγίζουν τη βάση) και για κάθε `collectionGroup`, και στα scripts. Δοκιμές: `org-isolation` (rules) και `org-functions` (callables, triggers, σύνοψη).
 **Κωδικοί: ποτέ σε καθαρό κείμενο, ποτέ ανάκτηση** (απόφαση του χρήστη, 4/11/2026). Ο server
 κρατά μόνο scrypt hash με τυχαίο salt ανά χρήστη στο `nameIndex/{sha256(όνομα)}` `{ codeId, salt,
 hash }` (σύγκριση με `timingSafeEqual`)· το `accessCodes/{id}` έχει μόνο `{ label, role,
@@ -121,19 +126,21 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
 (`resetAccessCode`, `requireAdmin`). Παλιά έγγραφα με πεδίο `code` γίνονται hash αυτόματα σε
 κάθε επιτυχή σύνδεση (`migrateLegacyCodes` — όλα μαζί, όχι μόνο του χρήστη που συνδέθηκε). Μην
 ξαναβάλεις τον κωδικό σε έγγραφο που διαβάζει client ή σε απάντηση callable.
-Τα `accessCodes`, `nameIndex`, `loginAttempts`, `meta/setup`, `notificationLog` και `jobCosts` τα γράφει **μόνο** ο server.
+Τα `accessCodes`, `nameIndex`, `loginAttempts`, `notificationLog` και `jobCosts` τα γράφει **μόνο** ο server.
 Μην προσθέσεις client writes σε αυτά. Εξαίρεση από τον κανόνα «μόνο server» είναι το
 `userPrefs/{uid}` (`{ favorites: string[] }`): κάθε χρήστης διαβάζει/γράφει **μόνο το δικό του**
 (rules), με `arrayUnion`/`arrayRemove`. Σβήνεται μαζί με τον κωδικό (`deleteAccessCode`).
 
-Η οθόνη εκτός σύνδεσης ανοίγει **πάντα** στη σύνδεση. **Εγγραφή μόνο από τον Διαχειριστή**
-(απόφαση του χρήστη, 9/11/2026, `OPEN_REGISTRATION = false` στο `functions/src/index.ts`): το
-`registerCode` δέχεται μόνο τον πρώτο χρήστη, που γίνεται Διαχειριστής, αν δεν υπάρχει ούτε `meta/setup`
-ούτε κανένας κωδικός. Κάθε άλλη κλήση απορρίπτεται με «Η εγγραφή γίνεται μόνο από τον Διαχειριστή».
-Οι υπόλοιποι προστίθενται από τους Κωδικούς (`createAccessCode`, προεπιλογή Εργάτης). Ο client
-(`canRegister` στο `AuthContext`, από το `meta/setup`) δείχνει
-το «Δεν έχω κωδικό — Δημιουργία» μόνο πριν την αρχική εγκατάσταση, αλλιώς το «Δεν έχεις λογαριασμό;
-Ζήτησε από τον Διαχειριστή να σε προσθέσει.». Ο έλεγχος αυτός είναι μόνο για εμφάνιση.
+Η οθόνη εκτός σύνδεσης ανοίγει **πάντα** στη σύνδεση. **Καμία δημόσια εγγραφή** (βήμα 7): ο οργανισμός και ο
+πρώτος του Διαχειριστής γίνονται **μόνο** με το script `npm run create-organization --prefix functions -- "<οργανισμός>"
+"<Διαχειριστής>" [--dry-run]`. Ο κωδικός οργανισμού (8 χαρακτήρες από `23456789abcdefghjkmnpqrstuvwxyz`) και ο 4ψήφιος
+του Διαχειριστή παράγονται με `crypto.randomInt` και τυπώνονται **μία φορά**· δεν γράφονται σε αρχείο ή log. Το script
+αρνείται ασαφή προορισμό: emulator μόνο με `FIRESTORE_EMULATOR_HOST` **και** `FIREBASE_AUTH_EMULATOR_HOST`, παραγωγή μόνο
+με ρητό `GCLOUD_PROJECT` (όχι `demo-`), που τυπώνεται πριν γράψει. Η λογική είναι μόνο στο `functions/src/create-org.ts`
+(όλα ή τίποτα· βλ. το σχόλιό του) και τη χρησιμοποιούν και τα e2e (`tests/e2e/orgs.mjs`): **μην** στήσεις οργανισμό
+αλλιώς. Οι υπόλοιποι χρήστες προστίθενται από τους Κωδικούς (`createAccessCode`, προεπιλογή Εργάτης). Η οθόνη
+σύνδεσης γράφει μόνο «Δεν έχεις λογαριασμό; Ζήτησε από τον Διαχειριστή να σε προσθέσει.». Λάθος κωδικός οργανισμού,
+όνομα ή 4ψήφιο, και ανενεργός οργανισμός, δίνουν το ίδιο «Λάθος στοιχεία» (σενάρια `org-login`, `create-org`).
 Οι functions έχουν δικό τους `package.json` (TypeScript 5, Node 22) και region `europe-west1`,
 που πρέπει να ταιριάζει με το `FUNCTIONS_REGION` στο `lib/firebase.ts`.
 
@@ -178,9 +185,9 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
   ειδοποιήσεων **και** τον χρήστη Auth (ακυρώνει τα refresh tokens). Κάθε αίτημα του
   διαγραμμένου απορρίπτεται αμέσως (`isMember`), και κάθε ανοιχτή συσκευή του αποσυνδέεται
   μόνη της (listener στο δικό του `accessCodes/{uid}` στο `AuthContext`).
-- Εγγραφή από την οθόνη σύνδεσης: μόνο ο πρώτος κωδικός, που γίνεται Διαχειριστής.
+- Καμία εγγραφή από την οθόνη σύνδεσης: ο πρώτος Διαχειριστής έρχεται από το `create-organization`.
 - Αλλαγή ρόλου και από γραμμή εντολών (π.χ. αν χαθεί κάθε Διαχειριστής):
-  `npm run set-role --prefix functions -- "<όνομα>" admin`.
+  `npm run set-role --prefix functions -- --org "<κωδικός οργανισμού>" "<όνομα>" admin`.
 
 **Καμία demo/seed πληροφορία.** Η εφαρμογή ξεκινά με άδεια αποθήκη και πρώτη ρύθμιση
 κωδικού. Μην προσθέσεις ξανά seed δεδομένα ή προκαθορισμένους χρήστες.

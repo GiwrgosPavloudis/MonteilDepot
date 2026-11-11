@@ -43,24 +43,20 @@ describe('κεντρικές διαδρομές Firestore', () => {
 
   it('ο client δεν γράφει διαδρομή με το χέρι', () => {
     const files = filesIn('src', ['.ts', '.tsx']).filter((file) => !file.endsWith('firestorePaths.ts'));
-    // Το meta/setup φεύγει μαζί με τη δημόσια εγγραφή.
-    assert.deepEqual(offenders(files, /\b(doc|collection)\([\w.]+, '/, /'meta', 'setup'/), []);
+    assert.deepEqual(offenders(files, /\b(doc|collection)\([\w.]+, '/), []);
   });
 
   describe('ο client δεν αγγίζει τίποτα στο root', () => {
-    // Οι μόνες αναγνώσεις έξω από τον οργανισμό. Το meta/setup φεύγει με τη δημόσια εγγραφή (βήμα 7).
-    const ROOT_ALLOWED = ["doc(db, 'meta', 'setup')"];
+    // Αναφορές έξω από τον οργανισμό που επιτρέπονται: καμία (από το βήμα 7). Μια νέα εξαίρεση γράφεται εδώ ρητά.
+    const ROOT_ALLOWED: string[] = [];
     const clientFiles = filesIn('src', ['.ts', '.tsx']).filter((file) => !file.endsWith('firestorePaths.ts'));
 
-    it('καμία αναφορά Firestore ή Storage έξω από το firestorePaths.ts, εκτός από τις ρητές εξαιρέσεις', () => {
-      const allowed = new RegExp(ROOT_ALLOWED.map((text) => text.replace(/[()]/g, '\\$&')).join('|'));
+    it('καμία αναφορά Firestore ή Storage έξω από το firestorePaths.ts, και καμία εξαίρεση', () => {
+      assert.deepEqual(ROOT_ALLOWED, []);
       // doc/collection με τη βάση ως πρώτο όρισμα (όχι doc(dataCollection(…)) για νέο id), collectionGroup
       // (θα έβλεπε όλους τους οργανισμούς), και αναφορές Storage που δεν περνούν από το jobPhotoRef.
       const direct = /\b(doc|collection)\(\s*db\b|\bcollectionGroup\b|\bref\(\s*storage\b|\bstorageRef\b|\bref\b[^;\n]*from 'firebase\/storage'/;
-      assert.deepEqual(offenders(clientFiles, direct, allowed), []);
-      // Και οι εξαιρέσεις υπάρχουν όντως (αλλιώς σβήνονται από εδώ).
-      const source = clientFiles.map((file) => readFileSync(path.join(ROOT, file), 'utf8')).join('\n');
-      ROOT_ALLOWED.forEach((text) => assert.ok(source.includes(text), text));
+      assert.deepEqual(offenders(clientFiles, direct), []);
     });
 
     it('το firestorePaths.ts φτιάχνει διαδρομές μόνο μέσα σε οργανισμό', () => {
@@ -107,8 +103,7 @@ describe('κεντρικές διαδρομές Firestore', () => {
 
   it('ο server και τα scripts δεν γράφουν διαδρομή με το χέρι', () => {
     const files = [...filesIn('functions/src', ['.ts']), ...filesIn('functions/scripts', ['.mjs'])].filter((file) => !file.endsWith('paths.ts'));
-    // Το loginAttempts μένει global, και το meta/setup φεύγει μαζί με τη δημόσια εγγραφή.
-    assert.deepEqual(offenders(files, /\bdb\.(collection|doc)\([`'"]/, /'loginAttempts'|'meta\/setup'/), []);
+    assert.deepEqual(offenders(files, /\bdb\.(collection|doc)\([`'"]/), []);
   });
 
   it('κάθε script ελέγχει πρώτα την έκδοση του Node και φορτώνει τα .ts μετά από αυτήν', () => {
@@ -168,13 +163,34 @@ describe('κεντρικές διαδρομές Firestore', () => {
 
     const serverFiles = filesIn('functions/src', ['.ts']).filter((file) => !file.endsWith('paths.ts'));
 
-    it('μόνο το shared.ts αγγίζει τη βάση, και μόνο με διαδρομές του paths.ts', () => {
-      const touches = /\b(db|firestore|getFirestore\(\))\s*\.\s*(collection|doc|collectionGroup|recursiveDelete)\b|\bcollectionGroup\s*\(|\bgetStorage\b|firebase-admin\/storage|\.bucket\s*\(/;
-      const outside = offenders(serverFiles.filter((file) => !file.endsWith('shared.ts')), touches);
+    // Αναφορές του server έξω από τους οργανισμούς, πέρα από τα global: καμία (από το βήμα 7).
+    const SERVER_ROOT_ALLOWED: string[] = [];
+    const touches = /\b(db|firestore|getFirestore\(\))\s*\.\s*(collection|doc|collectionGroup|recursiveDelete)\b|\bcollectionGroup\b|\bgetStorage\b|firebase-admin\/storage|\.bucket\s*\(/;
+    // Τα μόνα αρχεία που αγγίζουν τη βάση: το shared.ts (functions) και το create-org.ts (δημιουργία οργανισμού).
+    const DB_FILES = ['shared.ts', 'create-org.ts'];
+    const viaPaths = /db\.(collection|doc)\((globalCollectionPath|globalDocPath|orgCollectionPath|orgDocPath)\(|db\.doc\(write\.path\)/;
+
+    it('μόνο το shared.ts και το create-org.ts αγγίζουν τη βάση, και μόνο με διαδρομές του paths.ts', () => {
+      assert.deepEqual(SERVER_ROOT_ALLOWED, []);
+      const outside = offenders(serverFiles.filter((file) => !DB_FILES.some((name) => file.endsWith(name))), touches);
       assert.deepEqual(outside, []);
-      // Στο shared.ts: κάθε αναφορά παίρνει διαδρομή από συνάρτηση του paths.ts (ή το όνομα του collectionGroup).
-      const allowed = /db\.(collection|doc)\((globalCollectionPath|globalDocPath|orgCollectionPath|orgDocPath)\(|db\.doc\(SETUP_DOC_PATH\)|db\.collectionGroup\('accessCodes' satisfies DataCollection\)/;
-      assert.deepEqual(offenders(serverFiles.filter((file) => file.endsWith('shared.ts')), touches, allowed), []);
+      assert.deepEqual(offenders(serverFiles.filter((file) => DB_FILES.some((name) => file.endsWith(name))), touches, viaPaths), []);
+      // Το `db.doc(write.path)` του create-org.ts: κάθε `path` φτιάχνεται από το paths.ts.
+      const createOrg = readFileSync(path.join(ROOT, 'functions/src/create-org.ts'), 'utf8');
+      // (Όχι η δήλωση τύπου `path: string;` του interface.)
+      const paths = [...createOrg.matchAll(/\bpath(?::|\s*=)\s*([^,\n]+)/g)].map((m) => m[1].trim()).filter((value) => value !== 'string;');
+      assert.ok(paths.length >= 4, paths.join(' | '));
+      paths.forEach((value) => assert.match(value, /^(globalDocPath|orgDocPath)\(/, value));
+    });
+
+    it('κανένα collectionGroup, ούτε στον server ούτε στα scripts', () => {
+      const files = [...filesIn('functions/src', ['.ts']), ...filesIn('functions/scripts', ['.mjs'])];
+      assert.deepEqual(offenders(files, /\bcollectionGroup\b/), []);
+    });
+
+    it('κανένα registerCode, meta/setup ή δημόσια εγγραφή', () => {
+      const files = [...filesIn('functions/src', ['.ts']), ...filesIn('src', ['.ts', '.tsx']), 'firestore.rules'];
+      assert.deepEqual(offenders(files, /registerCode|meta\/setup|'meta', 'setup'|canRegister|RegisterScreen|OPEN_REGISTRATION|register_/), []);
     });
 
     it('κάθε trigger ακούει organizations/{orgId}/… μέσω orgTriggerPath', () => {
@@ -185,13 +201,6 @@ describe('κεντρικές διαδρομές Firestore', () => {
           assert.match(call, /orgTriggerPath\(/, `${file}: ${call.slice(0, 80)}`);
         }
       }
-    });
-
-    it('τα ρητά εξαιρέσεις για το βήμα 7 υπάρχουν', () => {
-      const text = readFileSync(path.join(ROOT, 'functions/src/index.ts'), 'utf8');
-      // meta/setup και collectionGroup (everyAccessCode) φεύγουν στο βήμα 7.
-      assert.ok(text.includes('setupRef'), 'setupRef πρέπει να υπάρχει για το meta/setup (βήμα 7)');
-      assert.ok(text.includes('everyAccessCode'), 'everyAccessCode πρέπει να υπάρχει (collectionGroup)');
     });
 
     it('ο paths.ts επιβάλλει orgId validation και έχει τα σωστά global collections', async () => {

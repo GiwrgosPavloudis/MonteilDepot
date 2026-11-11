@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { DB, FS, ORG_CODE, ORG_ID, ROOT } from './paths.mjs';
-import { ensureOrg, provision } from './provision.mjs';
+import { newOrganization } from './orgs.mjs';
+import { provision } from './provision.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -26,7 +27,6 @@ const die = async (e) => { results.push(`✗ ΔΙΑΚΟΠΗ: ${String(e?.message
 process.on('uncaughtException', die);
 process.on('unhandledRejection', die);
 
-const S = (v) => ({ stringValue: v });
 const call = async (name, data, token) => (await fetch(`${FN}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ data }) })).json();
 const login = (orgCode, label, code) => call('loginWithCode', { orgCode, label, code });
 const decode = (jwt) => JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString());
@@ -46,13 +46,12 @@ const legacyToken = (uid) => {
 };
 
 await fetch(ROOT, { method: 'DELETE' });
-await ensureOrg();
 await provision('Διαχειριστής', '9999');
 await provision('Μαρία', '1111');
-await fetch(`${DB}/organizations/org-b`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { name: S('Β'), code: S('οργανισμος-β'), active: { booleanValue: true } } }) });
-await fetch(`${DB}/orgCodes/οργανισμος-β`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { orgId: S('org-b') } }) });
-await fetch(`${DB}/organizations/org-off`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { name: S('Off'), code: S('ανενεργος'), active: { booleanValue: false } } }) });
-await fetch(`${DB}/orgCodes/ανενεργος`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { orgId: S('org-off') } }) });
+await newOrganization('Β', 'Διαχειριστής Β', { orgId: 'org-b', orgCode: 'οργανισμος-β' });
+// Ανενεργός οργανισμός: φτιάχνεται κανονικά και μετά απενεργοποιείται (όπως θα το κάνει ο ιδιοκτήτης της βάσης).
+await newOrganization('Off', 'Μαρία', { orgId: 'org-off', orgCode: 'ανενεργος', pin: '1111' });
+await fetch(`${DB}/organizations/org-off?updateMask.fieldPaths=active`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { active: { booleanValue: false } } }) });
 const adminLogin = await login(ORG_CODE, 'Διαχειριστής', '9999');
 const adminToken = (await exchange(adminLogin.result.token)).idToken;
 const created = await call('createAccessCode', { label: 'Νίκος', code: '2222', role: 'worker' }, adminToken);

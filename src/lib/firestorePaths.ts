@@ -9,7 +9,7 @@ import type { FirebaseStorage } from 'firebase/storage';
  * το functions/src/paths.ts και τα firestore.rules).
  *
  * Όλα τα δεδομένα ζουν μέσα στον οργανισμό του χρήστη: `organizations/{orgId}/…`. Ο client δεν
- * διαβάζει ούτε γράφει τίποτα στο root (εξαίρεση μόνο το `meta/setup`, που φεύγει στο βήμα 7).
+ * διαβάζει ούτε γράφει τίποτα στο root, χωρίς καμία εξαίρεση.
  */
 export const DATA_COLLECTIONS = [
   'accessCodes',

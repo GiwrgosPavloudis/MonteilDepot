@@ -48,9 +48,6 @@ export const orgDocPath = (orgId: string, name: DataCollection, id: string): str
 /** Η διαδρομή ενός trigger ανά οργανισμό, π.χ. «organizations/{orgId}/movements/{movementId}». */
 export const orgTriggerPath = (name: DataCollection, param: string): string => `organizations/{orgId}/${name}/{${param}}`;
 
-/** Η δημόσια εγγραφή του πρώτου Διαχειριστή: φεύγει στο βήμα 7, μαζί με το `registerCode`. */
-export const SETUP_DOC_PATH = 'meta/setup';
-
 // ── Τα παλιά δεδομένα στο root: ΜΟΝΟ για τα scripts (functions/scripts), π.χ. τη μεταφορά του βήματος 8. ──
 // Το functions/src δεν τα χρησιμοποιεί (το ελέγχει το tests/paths.test.ts).
 

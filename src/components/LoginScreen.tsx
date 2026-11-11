@@ -15,8 +15,8 @@ const readStored = (key: string) => {
   }
 };
 
-export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }) => {
-  const { loginWithCode, canRegister, sessionNotice } = useAuth();
+export const LoginScreen: React.FC = () => {
+  const { loginWithCode, sessionNotice } = useAuth();
   const [savedOrg, setSavedOrg] = useState<string>(() => readStored(LAST_ORG_KEY));
   const [orgCode, setOrgCode] = useState<string>(savedOrg);
   const [name, setName] = useState<string>(() => readStored(LAST_NAME_KEY));
@@ -120,7 +120,7 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                placeholder="π.χ. katharotita-7k2m"
+                placeholder="π.χ. k7m2 p9xa"
                 value={orgCode}
                 onChange={(e) => {
                   setOrgCode(e.target.value);
@@ -207,19 +207,9 @@ export const LoginScreen: React.FC<{ onRegister: () => void }> = ({ onRegister }
           </div>
         </div>
 
-        {canRegister ? (
-          <button
-            type="button"
-            onClick={onRegister}
-            className="btn btn-ghost mt-3 h-11 w-full text-[12px]"
-          >
-            Δεν έχω κωδικό — Δημιουργία
-          </button>
-        ) : (
-          <p className="mt-3 text-center text-[12px] leading-5 text-fg-2">
-            Δεν έχεις λογαριασμό; Ζήτησε από τον Διαχειριστή να σε προσθέσει.
-          </p>
-        )}
+        <p className="mt-3 text-center text-[12px] leading-5 text-fg-2">
+          Δεν έχεις λογαριασμό; Ζήτησε από τον Διαχειριστή να σε προσθέσει.
+        </p>
 
         <p className="mt-2 text-center text-[10.5px] text-fg-3">
           Εξουσιοδοτημένο προσωπικό μόνο

@@ -564,12 +564,6 @@ service cloud.firestore {
 
     // notificationLog: μόνο server (καμία πρόσβαση από τον client).
 
-    // Δημόσιο: αν έχει γίνει η πρώτη ρύθμιση (φεύγει στο βήμα 7).
-    match /meta/setup {
-      allow read: if true;
-      allow write: if false;
-    }
-
     // nameIndex, loginAttempts: μόνο server (καμία πρόσβαση από τον client).
   }
 }

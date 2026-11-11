@@ -14,7 +14,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
 import { isValidOrgId } from './org-logic.js';
-import { globalCollectionPath, globalDocPath, orgCollectionPath, orgDocPath, SETUP_DOC_PATH } from './paths.js';
+import { globalCollectionPath, globalDocPath, orgCollectionPath, orgDocPath } from './paths.js';
 import type { DataCollection, GlobalCollection } from './paths.js';
 
 initializeApp();
@@ -26,9 +26,6 @@ export const db = getFirestore();
 export const globalDoc = (name: GlobalCollection, id: string) => db.doc(globalDocPath(name, id));
 
 export const globalCollection = (name: GlobalCollection) => db.collection(globalCollectionPath(name));
-
-/** Η δημόσια εγγραφή του πρώτου Διαχειριστή (φεύγει στο βήμα 7). */
-export const setupDoc = () => db.doc(SETUP_DOC_PATH);
 
 /** Τα δεδομένα ενός οργανισμού. Ο server δεν διαβάζει ούτε γράφει δεδομένα στο root. */
 export interface Store {
@@ -42,12 +39,6 @@ export const orgStore = (orgId: string): Store => ({
   collection: (name) => db.collection(orgCollectionPath(orgId, name)),
   doc: (name, id) => db.doc(orgDocPath(orgId, name, id)),
 });
-
-/**
- * Οι κωδικοί όλων των οργανισμών (και όσων έμειναν στο root): μόνο για το «υπάρχει κανένας χρήστης;» της πρώτης
- * εγγραφής. Φεύγει στο βήμα 7, μαζί με το `registerCode`.
- */
-export const everyAccessCode = () => db.collectionGroup('accessCodes' satisfies DataCollection);
 
 export type Role = 'admin' | 'worker';
 

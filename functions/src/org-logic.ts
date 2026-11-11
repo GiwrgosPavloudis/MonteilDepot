@@ -18,6 +18,24 @@ export const normalizeOrgCode = (value: unknown): string =>
 /** Γράμματα, αριθμοί και παύλα: ό,τι άλλο (π.χ. «/») δεν είναι έγκυρο id εγγράφου. */
 export const isValidOrgCode = (code: string): boolean => /^[\p{L}\p{N}-]+$/u.test(code);
 
+/**
+ * Ο κωδικός νέου οργανισμού: τυχαίος, όχι από το όνομα. Πεζά λατινικά και ψηφία, χωρίς όσα μπερδεύονται
+ * (0/o, 1/l/i): 31 χαρακτήρες. Με 8 θέσεις: 31^8 ≈ 8,5 × 10^11 συνδυασμοί. Είναι ήδη κανονικοποιημένος
+ * (`normalizeOrgCode`), άρα είναι και το id του εγγράφου στο `orgCodes`.
+ */
+export const ORG_CODE_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
+export const ORG_CODE_LENGTH = 8;
+
+/** `random(n)` δίνει ακέραιο στο [0, n): στην κανονική χρήση το `crypto.randomInt` (create-org.ts). */
+export const generateOrgCode = (random: (max: number) => number): string =>
+  Array.from({ length: ORG_CODE_LENGTH }, () => ORG_CODE_ALPHABET[random(ORG_CODE_ALPHABET.length)]).join('');
+
+/** Για εμφάνιση: δύο τετράδες («k7m2 p9xa»). Στη σύνδεση το κενό αγνοείται, άρα γράφεται και χωρίς αυτό. */
+export const formatOrgCode = (code: string): string =>
+  code.length === ORG_CODE_LENGTH ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
+
+export const MAX_ORG_NAME_LENGTH = 80;
+
 /** Id οργανισμού από το token: ένα τμήμα διαδρομής, ώστε να μη δείχνει ποτέ έξω από το `organizations/{id}`. */
 export const isValidOrgId = (id: string): boolean => /^[A-Za-z0-9_-]{1,64}$/.test(id) && !/^__.*__$/.test(id);
 

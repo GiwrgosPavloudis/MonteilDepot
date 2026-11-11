@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import { FirebaseError } from 'firebase/app';
 import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
 import type { User } from 'firebase/auth';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { onSnapshot } from 'firebase/firestore';
 import { dataCollection, dataDoc, isValidOrgId } from '../lib/firestorePaths';
 import { httpsCallable } from 'firebase/functions';
 
@@ -24,10 +24,6 @@ interface AuthContextType {
   sessionNotice: string;
   logout: () => void;
   addCode: (label: string, code: string, role: Role) => Promise<Result & { entry?: AccessCode }>;
-  /** Εγγραφή από την οθόνη σύνδεσης: δημιουργεί τον πρώτο κωδικό και συνδέει αμέσως. */
-  registerCode: (orgCode: string, label: string, code: string) => Promise<Result>;
-  /** Δεν έχει γίνει η αρχική εγκατάσταση. Μόνο για εμφάνιση: αποφασίζει ο server. */
-  canRegister: boolean;
   removeCode: (id: string) => Promise<Result>;
   /** Αλλαγή ρόλου υπάρχοντος χρήστη (μόνο Διαχειριστής — ελέγχεται στον server). */
   changeRole: (id: string, role: Role) => Promise<Result>;
@@ -48,7 +44,6 @@ const callable = <Request, Response>(name: string) => (data: Request) => httpsCa
 
 const callables = {
   login: callable<{ orgCode: string; label: string; code: string }, { token: string }>('loginWithCode'),
-  register: callable<{ orgCode: string; label: string; code: string }, { token: string }>('registerCode'),
   create: callable<{ label: string; code: string; role: Role }, AccessCode>('createAccessCode'),
   remove: callable<{ id: string }, { ok: boolean }>('deleteAccessCode'),
   setRole: callable<{ id: string; role: Role }, { id: string; role: Role }>('setAccessCodeRole'),
@@ -133,9 +128,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Μέχρι να απαντήσει το Firebase Auth δεν ξέρουμε αν είμαστε συνδεδεμένοι.
   const [authResolved, setAuthResolved] = useState(false);
-  // `meta/setup` υπάρχει ή όχι. null = δεν το ξέρουμε ακόμη (π.χ. χωρίς σύνδεση).
-  const [setupDone, setSetupDone] = useState<boolean | null>(null);
-  const canRegister = setupDone === false;
   const [sessionNotice, setSessionNotice] = useState('');
 
   // Όνομα και ρόλος από τον κωδικό (Firestore cache). Ο ρόλος στο token μένει μόνο ως αρχική
@@ -213,20 +205,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubscribe();
     };
   }, []);
-
-  // Έχει γίνει η αρχική εγκατάσταση; Το διαβάζουν όλοι, και πριν συνδεθούν (rules).
-  // Έγγραφο που «δεν υπάρχει» στην cache δεν αποδεικνύει τίποτα: μετρά μόνο η απάντηση του server.
-  useEffect(() => {
-    if (sessionUser) return;
-    return onSnapshot(
-      doc(db, 'meta', 'setup'),
-      (snap) => {
-        if (snap.exists()) setSetupDone(true);
-        else if (!snap.metadata.fromCache) setSetupDone(false);
-      },
-      (err) => console.warn('Setup state sync error:', err)
-    );
-  }, [sessionUser]);
 
   // Το δικό μας έγγραφο κωδικού — ρόλος, όνομα, και αποσύνδεση αν διαγραφεί.
   const orgId = sessionUser?.orgId ?? null;
@@ -308,25 +286,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Μόνο ο πρώτος κωδικός, που γίνεται Διαχειριστής· τους επόμενους τους προσθέτει εκείνος από
-  // τους Κωδικούς. Το αποφασίζει ο server.
-  const registerCode = async (orgCode: string, label: string, code: string): Promise<Result> => {
-    const name = cleanLabel(label);
-    const cleanCode = code.replace(/\D/g, '');
-
-    // Χωρίς σύνδεση δεν βλέπουμε τη λίστα· τη μοναδικότητα του ονόματος την ελέγχει ο server.
-    const invalid = validateNewCode(name, cleanCode, []);
-    if (invalid) return { success: false, message: invalid };
-
-    try {
-      const { data } = await callables.register({ orgCode: orgCode.trim(), label: name, code: cleanCode });
-      await signInWithCustomToken(auth, data.token);
-      return { success: true };
-    } catch (err) {
-      return { success: false, message: describeError(err) };
-    }
-  };
-
   const removeCode = async (id: string): Promise<Result> => {
     if (!isAdmin) {
       return { success: false, message: 'Μόνο ο Διαχειριστής μπορεί να το κάνει αυτό.' };
@@ -383,8 +342,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sessionNotice,
         logout,
         addCode,
-        registerCode,
-        canRegister,
         removeCode,
         changeRole,
       }}

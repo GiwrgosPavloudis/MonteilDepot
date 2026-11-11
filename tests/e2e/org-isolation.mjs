@@ -3,6 +3,7 @@
 // γιατί ο server γράφει στον οργανισμό από το βήμα 5.
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
+import { newOrganization } from './orgs.mjs';
 import { COMMIT, DB, STORAGE, jobPhotoPath, orgDocs, orgFs } from './paths.mjs';
 
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
@@ -81,12 +82,14 @@ const setMetadata = async (user, p) =>
 const deletePhoto = async (user, p) => (await fetch(photoUrl(p), { method: 'DELETE', headers: storageAuth(user) })).status;
 
 // ── Setup ──
-for (const [org, name] of [[A, 'Α'], [B, 'Β']]) {
-  await ownerPut(`${DB}/organizations/${org}`, { name: S(name), code: S(`${org}-code`), active: { booleanValue: true } });
-}
-const aAdmin = await member(A, 'admin', 'Άλφα Διαχειριστής');
+// Οι οργανισμοί και οι πρώτοι Διαχειριστές τους: με τη λογική του script (orgs.mjs). Οι Εργάτες: έγγραφα κωδικών.
+const founder = async (org, name, label) => {
+  const plan = await newOrganization(name, label, { orgId: org, orgCode: `${org}-code` });
+  return { uid: plan.adminUid, label, org, role: 'admin', token: await tokenFor(plan.adminUid, { orgId: org, label, role: 'admin' }) };
+};
+const aAdmin = await founder(A, 'Α', 'Άλφα Διαχειριστής');
 const aWorker = await member(A, 'worker', 'Άλφα Εργάτης');
-const bAdmin = await member(B, 'admin', 'Βήτα Διαχειριστής');
+const bAdmin = await founder(B, 'Β', 'Βήτα Διαχειριστής');
 const bWorker = await member(B, 'worker', 'Βήτα Εργάτης');
 check('Setup: το token έχει το claim του οργανισμού', decode(aWorker.token).orgId === A && decode(bWorker.token).orgId === B);
 

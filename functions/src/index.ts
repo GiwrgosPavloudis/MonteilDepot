@@ -15,28 +15,27 @@
  * Ο οργανισμός μιας callable είναι πάντα αυτός του token (`requireMember`): ένα id από το αίτημα
  * ψάχνεται μόνο μέσα σε αυτόν. Στο root δεν γράφεται ούτε διαβάζεται κανένας κωδικός.
  *
- * Global (έξω από τους οργανισμούς):
- *
  * Ο κωδικός **δεν αποθηκεύεται πουθενά σε καθαρό κείμενο**: μόνο scrypt hash με τυχαίο salt
  * ανά χρήστη, στο `nameIndex` που δεν διαβάζει κανένας client. Κωδικοί από παλαιότερες
  * εκδόσεις (πεδίο `code`) μετατρέπονται αυτόματα στην πρώτη επιτυχή σύνδεση οποιουδήποτε
  * χρήστη (`migrateLegacyCodes`). Ξεχασμένος κωδικός → «Νέος κωδικός» από τον Διαχειριστή.
+ *
+ * Global (έξω από τους οργανισμούς):
  *   loginAttempts/{key}   { failures, windowStart, lockedUntil }
- *   meta/setup            { done, at }                — έχει δημιουργηθεί ο πρώτος κωδικός
- *   organizations/{id}    { name, code, active }      — ο οργανισμός
+ *   organizations/{id}    { name, code, active }      — ο οργανισμός (τον φτιάχνει μόνο το script
+ *                                                       create-organization, βλ. create-org.ts)
  *   orgCodes/{κωδικός}    { orgId }                   — κωδικός οργανισμού → οργανισμός
- *   notificationLog/{id}  κάθε αποστολή ειδοποίησης (βλ. notifications.ts)
  */
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
+import { CODE_LENGTH, cleanCode, cleanLabel, HASH_BYTES, hashCode, nameKey, scryptAsync } from './codes.js';
 import { isValidOrgCode, normalizeOrgCode } from './org-logic.js';
-import { db, everyAccessCode, globalCollection, globalDoc, orgStore, parseRole, requireAdmin, setupDoc as setupRef } from './shared.js';
+import { db, globalCollection, globalDoc, orgStore, parseRole, requireAdmin } from './shared.js';
 import type { Role, Store } from './shared.js';
 
 // Ειδοποιήσεις Διαχειριστών (άμεσο «Τελείωσε», ημερήσια σύνοψη, δοκιμές).
@@ -44,52 +43,22 @@ export * from './notifications.js';
 // Κατανάλωση ανά εργασία: σύνολα, ένδειξη ανωμαλίας, ιστορικό τοποθεσίας.
 export * from './jobs.js';
 
-/**
- * Ελεύθερη εγγραφή από την οθόνη σύνδεσης («Δεν έχω κωδικό»). Με `false` η εγγραφή δουλεύει μόνο
- * για τον πρώτο κωδικό, που γίνεται Διαχειριστής· τους επόμενους τους προσθέτει εκείνος από την
- * οθόνη «Κωδικοί» (`createAccessCode`).
- */
-const OPEN_REGISTRATION = false;
-const REGISTRATION_CLOSED = 'Η εγγραφή γίνεται μόνο από τον Διαχειριστή';
-
-const CODE_LENGTH = 4;
-const MAX_LABEL_LENGTH = 40;
-
 // Ανά IP: 5 λάθη μέσα σε 15 λεπτά κλειδώνουν για 5 λεπτά.
 const IP_LIMIT = { maxFailures: 5, windowMs: 15 * 60_000, lockMs: 5 * 60_000 };
 // Ανά οργανισμό: δίχτυ ασφαλείας αν κάποιος αλλάζει IP για να μαντέψει κωδικούς. Ένας οργανισμός
 // δεν κλειδώνει τους άλλους.
 const ORG_LIMIT = { maxFailures: 60, windowMs: 60 * 60_000, lockMs: 15 * 60_000 };
-// Εγγραφές ανά IP: 10 την ώρα.
-const REGISTER_LIMIT = { maxFailures: 10, windowMs: 60 * 60_000, lockMs: 60 * 60_000 };
 
 type Limit = typeof IP_LIMIT;
 
 const loginAttempts = globalCollection('loginAttempts');
-const setupDoc = setupRef();
 
 // Id που δεν υπάρχει ποτέ: κάθε βήμα της σύνδεσης γίνεται πάντα, ώστε ο χρόνος απόκρισης να μη
 // δείχνει αν ο οργανισμός ή το όνομα υπάρχουν.
 const NO_DOC = '!none';
 const WRONG_CREDENTIALS = 'Λάθος στοιχεία. Δοκιμάστε ξανά.';
 
-const cleanCode = (value: unknown) => (typeof value === 'string' ? value.replace(/\D/g, '') : '');
-
-const cleanLabel = (value: unknown) =>
-  typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL_LENGTH) : '';
-
-// «ΝΙΚΟΣ», «Νίκος» και «νικοσ» είναι το ίδιο όνομα. Ίδια λογική με το AuthContext.
-const normalizeLabel = (label: string) =>
-  label
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLocaleLowerCase('el')
-    .replace(/ς/g, 'σ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-const nameDoc = (store: Store, label: string) =>
-  store.doc('nameIndex', createHash('sha256').update(normalizeLabel(label)).digest('hex'));
+const nameDoc = (store: Store, label: string) => store.doc('nameIndex', nameKey(label));
 
 const validateCode = (code: string) => {
   if (code.length !== CODE_LENGTH) {
@@ -104,19 +73,8 @@ const validateNewCode = (label: string, code: string) => {
   validateCode(code);
 };
 
-// ── Hash κωδικών ──────────────────────────────────────────────────────────────
-// scrypt (N=2^14, r=8, p=1, 32 bytes) με 16 τυχαία bytes salt ανά χρήστη. Με 4 ψηφία ένα hash
-// δεν αντέχει σε όποιον κλέψει ολόκληρη τη βάση· ο σκοπός είναι να μη βλέπει κανείς τους
-// κωδικούς (Διαχειριστής, κονσόλα, backups). Τις επιθέσεις απ' έξω τις κόβει το rate limit.
-const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
-const HASH_BYTES = 32;
+// Salt για όνομα που δεν υπάρχει: το scrypt τρέχει πάντα, για ίδιο χρόνο σε κάθε αποτυχία.
 const DUMMY_SALT = Buffer.alloc(16);
-
-const hashCode = async (code: string) => {
-  const salt = randomBytes(16);
-  const hash = await scryptAsync(code, salt, HASH_BYTES);
-  return { salt: salt.toString('hex'), hash: hash.toString('hex') };
-};
 
 /**
  * Σύγκριση σταθερού χρόνου. Το scrypt τρέχει πάντα, και για όνομα που δεν υπάρχει, αλλιώς ο χρόνος θα
@@ -294,50 +252,6 @@ export const loginWithCode = onCall(async (request) => {
       orgId
     ),
   };
-});
-
-/** Εγγραφή χωρίς σύνδεση: μόνο για τον πρώτο κωδικό όλης της εγκατάστασης (φεύγει στο βήμα 7). */
-export const registerCode = onCall(async (request) => {
-  // Πρώτα αυτό: κάθε αίτημα μετά την εγκατάσταση απορρίπτεται, χωρίς να ξοδεύει scrypt.
-  if (!OPEN_REGISTRATION && (await setupDoc.get()).exists) {
-    throw new HttpsError('failed-precondition', REGISTRATION_CLOSED);
-  }
-
-  const label = cleanLabel(request.data?.label);
-  const code = cleanCode(request.data?.code);
-  validateNewCode(label, code);
-
-  const registerRef = loginAttempts.doc(`register_${ipKey(request)}`);
-  await assertNotLocked([registerRef]);
-
-  // Με χρήστες σε οποιονδήποτε οργανισμό η εγγραφή είναι κλειστή (το ξαναελέγχει το transaction).
-  if (!OPEN_REGISTRATION && !(await everyAccessCode().limit(1).get()).empty) {
-    throw new HttpsError('failed-precondition', REGISTRATION_CLOSED);
-  }
-  const orgId = await resolveOrg(normalizeOrgCode(request.data?.orgCode));
-  if (orgId === null) {
-    throw new HttpsError('permission-denied', WRONG_CREDENTIALS);
-  }
-
-  const secret = await hashCode(code);
-  const entry = await db.runTransaction(async (tx) => {
-    // Η οριστική απόφαση, μέσα στο transaction: από δύο ταυτόχρονες πρώτες εγγραφές περνά μία.
-    // Κοιτάζει και τους χρήστες, ώστε ένα χαμένο `meta/setup` να μην ξανανοίγει την εγγραφή.
-    const [setup, anyUser] = await Promise.all([tx.get(setupDoc), tx.get(everyAccessCode().limit(1))]);
-    const installed = setup.exists || !anyUser.empty;
-    if (installed && !OPEN_REGISTRATION) {
-      throw new HttpsError('failed-precondition', REGISTRATION_CLOSED);
-    }
-    // Ο πρώτος κωδικός της εγκατάστασης είναι ο Διαχειριστής· η ελεύθερη εγγραφή
-    // δεν δίνει ποτέ δικαιώματα διαχειριστή.
-    const role: Role = installed ? 'worker' : 'admin';
-    const created = await writeNewCode(tx, orgId, label, secret, role);
-    if (!setup.exists) tx.set(setupDoc, { done: true, at: created.createdAt });
-    return created;
-  });
-
-  await recordAttempt(registerRef, REGISTER_LIMIT);
-  return { token: await createSession(entry.id, entry.label, entry.role, orgId) };
 });
 
 export const createAccessCode = onCall(async (request) => {
