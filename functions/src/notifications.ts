@@ -15,7 +15,7 @@
  * το `lastSummaryDate` και τον καθαρισμό άκυρων tokens τα γράφει ο server).
  * Κάθε προσπάθεια αποστολής καταγράφεται στο notificationLog του οργανισμού (μόνο server).
  *
- * Μέχρι το βήμα 9 ακούμε και τα παλιά δεδομένα του root (`legacyStore`). Ο client δεν γράφει πια εκεί (βήμα 6).
+ * Τίποτα δεν διαβάζεται ούτε γράφεται στο root: μόνο οι οργανισμοί (`organizations`) για τον βρόχο της σύνοψης.
  *
  * Email: χρειάζεται το secret RESEND_API_KEY (`firebase functions:secrets:set RESEND_API_KEY`)
  * και αποστολέα από επιβεβαιωμένο domain στο Resend (EMAIL_FROM στο functions/.env). Χωρίς
@@ -41,8 +41,8 @@ import {
 } from './notify-logic.js';
 import type { Channels, Message, NotificationSettings, ShortageItem } from './notify-logic.js';
 import { isActiveOrg, isFreshEvent, runEach } from './org-logic.js';
-import { dataTriggerPath, orgTriggerPath } from './paths.js';
-import { db, globalCollection, legacyStore, orgStore, requireAdmin } from './shared.js';
+import { orgTriggerPath } from './paths.js';
+import { db, globalCollection, orgStore, requireAdmin } from './shared.js';
 import type { Store } from './shared.js';
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
@@ -75,15 +75,9 @@ interface Delivery {
   detail?: string;
 }
 
-/**
- * Οι Διαχειριστές του οργανισμού με τις ρυθμίσεις τους (ο ρόλος από το έγγραφο, όπως παντού). Στο
- * root (μόνο μέχρι το βήμα 9) υπάρχουν αντίγραφα κωδικών από όλους τους οργανισμούς: εκεί
- * κρατιούνται μόνο όσοι ανήκουν στον `legacyOrgId`.
- */
-const adminRecipients = async (store: Store, legacyOrgId?: string): Promise<Recipient[]> => {
-  let query = store.collection('accessCodes').where('role', '==', 'admin');
-  if (store.orgId === null && legacyOrgId !== undefined) query = query.where('orgId', '==', legacyOrgId);
-  const admins = await query.get();
+/** Οι Διαχειριστές του οργανισμού με τις ρυθμίσεις τους (ο ρόλος από το έγγραφο, όπως παντού). */
+const adminRecipients = async (store: Store): Promise<Recipient[]> => {
+  const admins = await store.collection('accessCodes').where('role', '==', 'admin').get();
   if (admins.empty) return [];
   const settings = await db.getAll(...admins.docs.map((d) => store.doc('notificationSettings', d.id)));
   return admins.docs.map((d, i) => ({
@@ -204,11 +198,8 @@ const handleOutReport = async (store: Store, data: DocumentData | undefined, eve
   if (!data || data.type !== 'αναφορά' || data.status !== 'out') return;
   if (!isFreshEvent(millis(data.timestamp), Date.parse(eventTime))) return;
 
-  // Στο root (μόνο μέχρι το βήμα 9): μόνο οι Διαχειριστές του οργανισμού αυτού που ανέφερε.
-  const legacyOrgId =
-    store.orgId === null ? String((await store.doc('accessCodes', String(data.userId ?? '!none')).get()).get('orgId') ?? '!none') : undefined;
   const message = buildInstantOut(String(data.itemName ?? 'Είδος'), String(data.userDisplayName ?? 'Χρήστης'));
-  const recipients = (await adminRecipients(store, legacyOrgId)).filter(
+  const recipients = (await adminRecipients(store)).filter(
     // Δεν ειδοποιούμε όποιον έκανε ο ίδιος την αναφορά.
     (r) => r.uid !== data.userId && (r.settings.instantOut.push || r.settings.instantOut.email)
   );
@@ -218,12 +209,6 @@ const handleOutReport = async (store: Store, data: DocumentData | undefined, eve
 export const notifyOnOutReport = onDocumentCreated(
   { document: orgTriggerPath('movements', 'movementId'), secrets: [RESEND_API_KEY] },
   (event) => handleOutReport(orgStore(event.params.orgId), event.data?.data(), event.time)
-);
-
-/** Τα παλιά δεδομένα του root (φεύγει στο βήμα 9). */
-export const legacyNotifyOnOutReport = onDocumentCreated(
-  { document: dataTriggerPath('movements', 'movementId'), secrets: [RESEND_API_KEY] },
-  (event) => handleOutReport(legacyStore, event.data?.data(), event.time)
 );
 
 // ── Ημερήσια σύνοψη ───────────────────────────────────────────────────────────
@@ -252,8 +237,7 @@ export const runDailySummaries = async (store: Store, now: Date, onlyUid?: strin
 
 /**
  * Ο βρόχος του χρονοπρογραμματισμού: κάθε ενεργός οργανισμός με τα δικά του δεδομένα, ένας-ένας.
- * Μέχρι το βήμα 9 τρέχει και για τα παλιά δεδομένα του root. Το `beforeOrg` υπάρχει μόνο για τη
- * δοκιμή στους emulators (σφάλμα σε έναν οργανισμό).
+ * Το `beforeOrg` υπάρχει μόνο για τη δοκιμή στους emulators (σφάλμα σε έναν οργανισμό).
  */
 export const runAllDailySummaries = async (now: Date, beforeOrg?: (orgId: string) => void) => {
   const orgs = await globalCollection('organizations').get();
@@ -262,11 +246,10 @@ export const runAllDailySummaries = async (now: Date, beforeOrg?: (orgId: string
     beforeOrg?.(orgId);
     return runDailySummaries(orgStore(orgId), now);
   });
-  const legacy = await runEach(['(root)'], () => runDailySummaries(legacyStore, now));
-  for (const failed of [...results, ...legacy].filter((r) => !r.ok)) {
+  for (const failed of results.filter((r) => !r.ok)) {
     console.error(`dailySummary: ο οργανισμός ${failed.id} απέτυχε`, failed.ok ? '' : failed.error);
   }
-  return { results, legacy };
+  return { results };
 };
 
 export const dailySummary = onSchedule(

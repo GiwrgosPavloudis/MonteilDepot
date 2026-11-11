@@ -156,6 +156,68 @@ describe('κεντρικές διαδρομές Firestore', () => {
     assert.deepEqual(offenders(filesIn('functions/src', ['.ts']), /onDocument\w+\('|document: '/), []);
   });
 
+  describe('ο server δεν αγγίζει το root εκτός από τα global', () => {
+    it('κανένα import του dataCollectionPath ή dataDocPath στο functions/src', () => {
+      const files = filesIn('functions/src', ['.ts']).filter((file) => !file.endsWith('paths.ts'));
+      const hasImport = files.flatMap((file) => {
+        const text = readFileSync(path.join(ROOT, file), 'utf8');
+        return text.includes('dataCollectionPath') || text.includes('dataDocPath') ? [file] : [];
+      });
+      assert.deepEqual(hasImport, []);
+    });
+
+    const serverFiles = filesIn('functions/src', ['.ts']).filter((file) => !file.endsWith('paths.ts'));
+
+    it('μόνο το shared.ts αγγίζει τη βάση, και μόνο με διαδρομές του paths.ts', () => {
+      const touches = /\b(db|firestore|getFirestore\(\))\s*\.\s*(collection|doc|collectionGroup|recursiveDelete)\b|\bcollectionGroup\s*\(|\bgetStorage\b|firebase-admin\/storage|\.bucket\s*\(/;
+      const outside = offenders(serverFiles.filter((file) => !file.endsWith('shared.ts')), touches);
+      assert.deepEqual(outside, []);
+      // Στο shared.ts: κάθε αναφορά παίρνει διαδρομή από συνάρτηση του paths.ts (ή το όνομα του collectionGroup).
+      const allowed = /db\.(collection|doc)\((globalCollectionPath|globalDocPath|orgCollectionPath|orgDocPath)\(|db\.doc\(SETUP_DOC_PATH\)|db\.collectionGroup\('accessCodes' satisfies DataCollection\)/;
+      assert.deepEqual(offenders(serverFiles.filter((file) => file.endsWith('shared.ts')), touches, allowed), []);
+    });
+
+    it('κάθε trigger ακούει organizations/{orgId}/… μέσω orgTriggerPath', () => {
+      for (const file of serverFiles) {
+        const text = readFileSync(path.join(ROOT, file), 'utf8');
+        for (const m of text.matchAll(/\bonDocument(?:Created|Updated|Written|Deleted)\s*\(/g)) {
+          const call = text.slice(m.index, m.index + 200);
+          assert.match(call, /orgTriggerPath\(/, `${file}: ${call.slice(0, 80)}`);
+        }
+      }
+    });
+
+    it('τα ρητά εξαιρέσεις για το βήμα 7 υπάρχουν', () => {
+      const text = readFileSync(path.join(ROOT, 'functions/src/index.ts'), 'utf8');
+      // meta/setup και collectionGroup (everyAccessCode) φεύγουν στο βήμα 7.
+      assert.ok(text.includes('setupRef'), 'setupRef πρέπει να υπάρχει για το meta/setup (βήμα 7)');
+      assert.ok(text.includes('everyAccessCode'), 'everyAccessCode πρέπει να υπάρχει (collectionGroup)');
+    });
+
+    it('ο paths.ts επιβάλλει orgId validation και έχει τα σωστά global collections', async () => {
+      const { GLOBAL_COLLECTIONS, orgCollectionPath, orgDocPath, orgTriggerPath, globalCollectionPath } = await import('../functions/src/paths.ts');
+      // GLOBAL_COLLECTIONS πρέπει να είναι ακριβώς αυτά.
+      assert.deepEqual(GLOBAL_COLLECTIONS.sort(), ['loginAttempts', 'orgCodes', 'organizations'].sort());
+      // orgTriggerPath δεν πρέπει να επιτρέψει κενό ή άκυρο orgId (θα ρίξει όταν κληθεί).
+      // Αυτό δεν μπορούμε να ελέγξουμε εδώ γιατί ο segment δεν καλείται, αλλά το ελέγχουμε στο runtime test παρακάτω.
+      assert.ok(typeof orgCollectionPath === 'function');
+      assert.ok(typeof orgDocPath === 'function');
+      assert.ok(typeof orgTriggerPath === 'function');
+      assert.ok(typeof globalCollectionPath === 'function');
+    });
+
+    it('τα org paths ρίχνουν σφάλμα σε άκυρο orgId', async () => {
+      const { orgCollectionPath, orgDocPath } = await import('../functions/src/paths.ts');
+      for (const bad of ['', 'a/b', 'org/id', null, undefined]) {
+        assert.throws(() => orgCollectionPath(bad as unknown as string, 'items'), /Άκυρο orgId/, `orgId=${bad}`);
+        assert.throws(() => orgDocPath(bad as unknown as string, 'items', 'x'), /Άκυρο orgId/, `orgId=${bad}`);
+      }
+      // Το NO_DOC special value '!none' πρέπει να περάσει (δεν περιέχει /).
+      const path1 = orgCollectionPath('!none', 'items');
+      assert.ok(path1.startsWith('organizations/!none'));
+    });
+  });
+
   it('τα σενάρια browser δεν γράφουν τη διαδρομή της βάσης με το χέρι', () => {
     const files = readdirSync(path.join(ROOT, 'tests/e2e'))
       .filter((name) => name.endsWith('.mjs') && name !== 'paths.mjs')

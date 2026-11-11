@@ -36,7 +36,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
 import { isValidOrgCode, normalizeOrgCode } from './org-logic.js';
-import { db, everyAccessCode, globalDoc, orgStore, parseRole, requireAdmin } from './shared.js';
+import { db, everyAccessCode, globalCollection, globalDoc, orgStore, parseRole, requireAdmin, setupDoc as setupRef } from './shared.js';
 import type { Role, Store } from './shared.js';
 
 // Ειδοποιήσεις Διαχειριστών (άμεσο «Τελείωσε», ημερήσια σύνοψη, δοκιμές).
@@ -65,8 +65,8 @@ const REGISTER_LIMIT = { maxFailures: 10, windowMs: 60 * 60_000, lockMs: 60 * 60
 
 type Limit = typeof IP_LIMIT;
 
-const loginAttempts = db.collection('loginAttempts');
-const setupDoc = db.doc('meta/setup');
+const loginAttempts = globalCollection('loginAttempts');
+const setupDoc = setupRef();
 
 // Id που δεν υπάρχει ποτέ: κάθε βήμα της σύνδεσης γίνεται πάντα, ώστε ο χρόνος απόκρισης να μη
 // δείχνει αν ο οργανισμός ή το όνομα υπάρχουν.

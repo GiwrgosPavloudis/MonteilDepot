@@ -110,8 +110,10 @@ client**. Το `AuthContext` καλεί την callable `loginWithCode`, παί�
 διαβάζει/γράφει **μόνο** μέσω του `store` (`orgStore` στο `shared.ts`)· ποτέ `orgId` ή διαδρομή από το αίτημα, και ένα id
 του αιτήματος ψάχνεται μόνο μέσα στο `store`. Το «τουλάχιστον ένας Διαχειριστής» μετρά μέσα στον οργανισμό. Τα triggers
 ακούν `organizations/{orgId}/…` (`orgTriggerPath`) και αγνοούν γεγονότα παλαιότερα από 5' (`isFreshEvent`). Η σύνοψη
-τρέχει σε βρόχο στους ενεργούς οργανισμούς με `runEach`. Το `legacyStore` (root) υπάρχει μόνο για τη μετάβαση
-(`docs/ORGANIZATIONS_PLAN.md`). Δοκιμές: `org-isolation` (rules) και `org-functions` (callables, triggers, σύνοψη).
+τρέχει σε βρόχο στους ενεργούς οργανισμούς με `runEach`. Ο server δεν διαβάζει ούτε γράφει δεδομένα στο root
+εκτός από τα global `organizations`, `orgCodes`, `loginAttempts` (και, μέχρι το βήμα 7, `meta/setup` και
+`collectionGroup('accessCodes')` για το `registerCode`). Τα παλιά triggers του root έφυγαν· το `tests/paths.test.ts`
+αποτυγχάνει για κάθε άλλη αναφορά στο `functions/src` (εκτός `functions/scripts`). Δοκιμές: `org-isolation` (rules) και `org-functions` (callables, triggers, σύνοψη).
 **Κωδικοί: ποτέ σε καθαρό κείμενο, ποτέ ανάκτηση** (απόφαση του χρήστη, 4/11/2026). Ο server
 κρατά μόνο scrypt hash με τυχαίο salt ανά χρήστη στο `nameIndex/{sha256(όνομα)}` `{ codeId, salt,
 hash }` (σύγκριση με `timingSafeEqual`)· το `accessCodes/{id}` έχει μόνο `{ label, role,

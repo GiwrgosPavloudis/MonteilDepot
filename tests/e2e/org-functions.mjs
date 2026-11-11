@@ -2,7 +2,7 @@
 // Ο πρώτος Διαχειριστής κάθε οργανισμού γράφεται εδώ με hash, όπως θα το κάνει το script του βήματος 7.
 import { createHash, randomBytes, scryptSync } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import { COMMIT, DB, orgDocs, orgFs } from './paths.mjs';
+import { COMMIT, DB, ROOT_COLLECTIONS, orgDocs, orgFs } from './paths.mjs';
 
 const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
 const AUTH = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1';
@@ -58,6 +58,12 @@ const ownerPut = async (url, fields) => {
 };
 const ownerGet = async (url) => (await (await fetch(url, { headers: OWNER })).json()).fields;
 const ownerList = async (url) => (await (await fetch(`${url}?pageSize=300`, { headers: OWNER })).json()).documents || [];
+
+/** Λίστα συλλογών στο root (μόνο το όνομα της συλλογής, όχι πλήρης διαδρομή). */
+const listRootCollections = async () => {
+  const body = await (await fetch(`${DB}:listCollectionIds`, { method: 'POST', headers: OWNER, body: '{}' })).json();
+  return (body.collectionIds ?? []).sort();
+};
 const headers = (user) => ({ Authorization: `Bearer ${user.token}`, 'Content-Type': 'application/json' });
 const commit = async (user, writes) => (await fetch(`${COMMIT}`, { method: 'POST', headers: headers(user), body: JSON.stringify({ writes }) })).status;
 
@@ -256,10 +262,12 @@ const [aSummary, bSummary, cSummary] = await Promise.all([summaryLog(A), summary
 check('Καταγραφή στον Α: μόνο ο Διαχειριστής του Α, μόνο «Υγρό Α»', aSummary.length > 0 && aSummary.every((d) => d.fields.uid.stringValue === aAdmin.uid && d.fields.body.stringValue.includes('Υγρό Α') && !d.fields.body.stringValue.includes('Υγρό Β')));
 check('Καταγραφή στον Β: μόνο ο Διαχειριστής του Β, μόνο «Υγρό Β»', bSummary.length > 0 && bSummary.every((d) => d.fields.uid.stringValue === bAdmin.uid && d.fields.body.stringValue.includes('Υγρό Β') && !d.fields.body.stringValue.includes('Υγρό Α')));
 check('Οι συνόψεις: push, skipped-emulator, 1 συσκευή', [...pushOf(aSummary), ...pushOf(bSummary)].length === 2 && [...pushOf(aSummary), ...pushOf(bSummary)].every((d) => d.fields.status.stringValue === 'skipped-emulator' && d.fields.detail?.stringValue === '1 συσκευές'), [...pushOf(aSummary), ...pushOf(bSummary)].map(deliveryOf).join(', '));
-// Ο γύρος του root (μέχρι το βήμα 9) δεν βρίσκει κανέναν, γιατί από το βήμα 6 δεν υπάρχουν κωδικοί εκεί.
-const legacy = run.result?.legacy ?? [];
-check('Ο γύρος του root: κανένας παραλήπτης', legacy.length === 1 && legacy[0].ok === true && legacy[0].value?.recipients === 0, JSON.stringify(legacy));
-check('…και καμία εγγραφή στο root', (await ownerList(`${DB}/notificationLog`)).length === 0 && (await ownerList(`${DB}/notificationSettings`)).length === 0);
+// Μετά τη σύνοψη και το «Τελείωσε» ο server δεν έγραψε στο root καμία συλλογή εκτός από τις global
+// (το meta/setup μένει στη λίστα μέχρι το βήμα 7, αλλά εδώ δεν το γράφει κανείς).
+const rootCols = await listRootCollections();
+const strays = rootCols.filter((name) => !ROOT_COLLECTIONS.includes(name));
+check('Στο root: καμία συλλογή εκτός από τις global', strays.length === 0, `υπάρχουν: ${rootCols.join(',')}`);
+check('…ούτε notificationLog ούτε notificationSettings', !rootCols.includes('notificationLog') && !rootCols.includes('notificationSettings'));
 check('Ο ανενεργός Γ: καμία σύνοψη', cSummary.length === 0 && !(await ownerGet(`${orgFs(C)}/notificationSettings/${cAdminUid}`))?.lastSummaryDate);
 
 // Δεύτερη φορά, με σφάλμα στον Α: ο Β συνεχίζει. Ο Α ταξινομείται πρώτος, άρα το σφάλμα γίνεται πριν τον Β.

@@ -6,7 +6,6 @@
  * Όλα διαβάζονται και γράφονται στον οργανισμό της εργασίας (από τη διαδρομή του trigger):
  *   organizations/{orgId}/locationStats/{locationId}  { products: { [productId]: number[] }, jobIds: string[] }
  *   organizations/{orgId}/jobCosts/{jobId}
- * Μέχρι το βήμα 9 το ίδιο γίνεται και για τις εργασίες του root (`legacyStore`).
  */
 import type { Timestamp } from 'firebase-admin/firestore';
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
@@ -15,8 +14,8 @@ import type { Change, FirestoreEvent, QueryDocumentSnapshot } from 'firebase-fun
 import { applyTotals, costOfProducts, JOB_CONFIG, totalsByProduct } from './jobs-logic.js';
 import type { BottleRow } from './jobs-logic.js';
 import { isFreshEvent } from './org-logic.js';
-import { dataTriggerPath, orgTriggerPath } from './paths.js';
-import { db, legacyStore, orgStore } from './shared.js';
+import { orgTriggerPath } from './paths.js';
+import { db, orgStore } from './shared.js';
 import type { Store } from './shared.js';
 
 // Αρκετά ids ώστε μια επανάληψη του trigger να μη μετρήσει την ίδια εργασία δύο φορές.
@@ -92,9 +91,4 @@ const handleJobSubmitted = async (store: Store, event: JobEvent) => {
 
 export const onJobSubmitted = onDocumentUpdated(orgTriggerPath('jobs', 'jobId'), (event) =>
   handleJobSubmitted(orgStore(event.params.orgId), event)
-);
-
-/** Τα παλιά δεδομένα του root (φεύγει στο βήμα 9). */
-export const legacyOnJobSubmitted = onDocumentUpdated(dataTriggerPath('jobs', 'jobId'), (event) =>
-  handleJobSubmitted(legacyStore, event)
 );
