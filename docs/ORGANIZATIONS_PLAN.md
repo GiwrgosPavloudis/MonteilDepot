@@ -20,7 +20,7 @@ tag `pre-organizations` (`7d2b1ef`, το τελευταίο `main` πριν το
 | 4 | Rules και Storage rules ανά οργανισμό, δίπλα στα παλιά, και το σενάριο `org-isolation` | Έγινε | `b7baf86` |
 | 5 | Callables και triggers ανά οργανισμό: `nameIndex` μέσα στον οργανισμό, «τουλάχιστον ένας Διαχειριστής» ανά οργανισμό, όριο προσπαθειών ανά οργανισμό, `notificationLog`, `locationStats`, `jobCosts`, σύνοψη σε βρόχο ανά οργανισμό | Έγινε | `97f9139` |
 | 6 | Client και e2e στις διαδρομές του οργανισμού. Φωτογραφίες μέσω Storage SDK (`getBlob`), με αποθηκευμένη διαδρομή αντί για download URL. Τέλος του αντιγράφου κωδικών στο root (`mirrorCode`) | Έγινε | `cf19b63`, `83fef46`, `9627875`, `ba1d0b4`, `199c82a`, `3e38956`, `85c422f`, `e10c479`, `f100899` |
-| 7 | Script `create-organization` με `--dry-run`: οργανισμός, τυχαίος κωδικός οργανισμού, πρώτος Διαχειριστής με τυχαίο 4ψήφιο. Αφαίρεση της δημόσιας εγγραφής (`registerCode`, `meta/setup`, `RegisterScreen`), `--org` στο `set-role` | Έγινε | — |
+| 7 | Script `create-organization` με `--dry-run`: οργανισμός, τυχαίος κωδικός οργανισμού, πρώτος Διαχειριστής με τυχαίο 4ψήφιο. Αφαίρεση της δημόσιας εγγραφής (`registerCode`, `meta/setup`, `RegisterScreen`), `--org` στο `set-role` | Έγινε | `f8c24a0` (ο server εκτός root, πριν το βήμα), `e7ea954` |
 | 8 | Script μεταφοράς `migrate-to-organization` με `--dry-run`: αντιγραφή (όχι μετακίνηση), claims, φωτογραφίες, επαλήθευση, `--rollback`. Πρώτα στο δοκιμαστικό σετ, μετά με έγκριση στα τοπικά δεδομένα | Εκκρεμεί | — |
 | 9 | Αφαίρεση των παλιών rules και triggers, `--org` στα υπάρχοντα scripts, έγγραφα, βήματα deploy | Εκκρεμεί | — |
 
