@@ -5,7 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { DOCS, FS, ROOT, fillOrg } from './paths.mjs';
+import { COMMIT, DOCS, FS, ROOT, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -264,7 +264,7 @@ await admin.waitForTimeout(300);
 // ── 7. Rules μέσω API ──
 {
   const auth = (u) => ({ Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' });
-  const commit = (u, writes) => fetch(`${FS}:commit`, { method: 'POST', headers: auth(u), body: JSON.stringify({ writes }) }).then((r) => r.status);
+  const commit = (u, writes) => fetch(`${COMMIT}`, { method: 'POST', headers: auth(u), body: JSON.stringify({ writes }) }).then((r) => r.status);
   const stamp = (...f) => f.map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }));
   const t = Date.now();
   const newJob = (id, productId, productName, snapshot) => commit(maria, [

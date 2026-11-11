@@ -1,5 +1,5 @@
 // Βοηθός δοκιμών: ο πρώτος χρήστης εγγράφεται μόνος του, οι επόμενοι προστίθενται από τον Διαχειριστή.
-import { FS, ORG_CODE, ORG_ID } from './paths.mjs';
+import { DB, ORG_CODE, ORG_ID } from './paths.mjs';
 
 const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
@@ -11,7 +11,7 @@ const call = async (name, data, token) =>
 
 /** Ο οργανισμός των σεναρίων: χρειάζεται ξανά μετά από κάθε άδειασμα της βάσης. */
 export const ensureOrg = async () => {
-  const put = (p, fields) => fetch(`${FS}/${p}`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields }) });
+  const put = (p, fields) => fetch(`${DB}/${p}`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields }) });
   await put(`organizations/${ORG_ID}`, { name: { stringValue: 'Δοκιμή' }, code: { stringValue: ORG_CODE }, active: { booleanValue: true } });
   await put(`orgCodes/${encodeURIComponent(ORG_CODE)}`, { orgId: { stringValue: ORG_ID } });
 };

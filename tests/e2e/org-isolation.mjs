@@ -3,7 +3,7 @@
 // γιατί ο server γράφει στον οργανισμό από το βήμα 5.
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { FS, STORAGE, jobPhotoPath, orgDocs, orgFs } from './paths.mjs';
+import { COMMIT, DB, STORAGE, jobPhotoPath, orgDocs, orgFs } from './paths.mjs';
 
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const AUTH = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key';
@@ -61,7 +61,7 @@ const create = (user, base, coll, id, fields) => send(user, 'POST', `${base}/${c
 const update = (user, url, fields) =>
   send(user, 'PATCH', `${url}?${Object.keys(fields).map((f) => `updateMask.fieldPaths=${f}`).join('&')}&currentDocument.exists=true`, { fields });
 const remove = (user, url) => send(user, 'DELETE', url);
-const commit = (user, writes) => send(user, 'POST', `${FS}:commit`, { writes });
+const commit = (user, writes) => send(user, 'POST', `${COMMIT}`, { writes });
 const query = (user, parent, from, where) =>
   send(user, 'POST', `${parent}:runQuery`, { structuredQuery: { from: [from], ...(where ? { where } : {}) } });
 const mine = (user) => ({ fieldFilter: { field: { fieldPath: 'workerId' }, op: 'EQUAL', value: S(user.uid) } });
@@ -82,7 +82,7 @@ const deletePhoto = async (user, p) => (await fetch(photoUrl(p), { method: 'DELE
 
 // ── Setup ──
 for (const [org, name] of [[A, 'Α'], [B, 'Β']]) {
-  await ownerPut(`${FS}/organizations/${org}`, { name: S(name), code: S(`${org}-code`), active: { booleanValue: true } });
+  await ownerPut(`${DB}/organizations/${org}`, { name: S(name), code: S(`${org}-code`), active: { booleanValue: true } });
 }
 const aAdmin = await member(A, 'admin', 'Άλφα Διαχειριστής');
 const aWorker = await member(A, 'worker', 'Άλφα Εργάτης');
@@ -125,10 +125,10 @@ check('Καμία δοκιμή για συλλογή που δεν υπάρχε�
 const attackers = [['Διαχειριστής Α', aAdmin], ['Εργάτης Α', aWorker]];
 for (const [who, user] of attackers) {
   section(`${who} → οργανισμός Β`);
-  check('organizations/Β: get', (await getDoc(user, `${FS}/organizations/${B}`)) === 403);
-  check('organizations/Β: update', (await update(user, `${FS}/organizations/${B}`, { active: { booleanValue: false } })) === 403);
-  check('organizations/Β: delete', (await remove(user, `${FS}/organizations/${B}`)) === 403);
-  check('orgCodes: get', (await getDoc(user, `${FS}/orgCodes/${B}-code`)) === 403);
+  check('organizations/Β: get', (await getDoc(user, `${DB}/organizations/${B}`)) === 403);
+  check('organizations/Β: update', (await update(user, `${DB}/organizations/${B}`, { active: { booleanValue: false } })) === 403);
+  check('organizations/Β: delete', (await remove(user, `${DB}/organizations/${B}`)) === 403);
+  check('orgCodes: get', (await getDoc(user, `${DB}/orgCodes/${B}-code`)) === 403);
   for (const [coll, target] of Object.entries(TARGETS)) {
     const url = `${orgFs(B)}/${coll}/${target.id}`;
     const newId = target.own ? user.uid : `x-${rand()}`;
@@ -141,8 +141,8 @@ for (const [who, user] of attackers) {
       delete: await remove(user, url),
       runQuery: await query(user, orgFs(B), { collectionId: coll }),
       'runQuery (workerId = εγώ)': await query(user, orgFs(B), { collectionId: coll }, mine(user)),
-      collectionGroup: await query(user, FS, { collectionId: coll, allDescendants: true }),
-      'collectionGroup (workerId = εγώ)': await query(user, FS, { collectionId: coll, allDescendants: true }, mine(user)),
+      collectionGroup: await query(user, DB, { collectionId: coll, allDescendants: true }),
+      'collectionGroup (workerId = εγώ)': await query(user, DB, { collectionId: coll, allDescendants: true }, mine(user)),
     };
     const leaked = Object.entries(statuses).filter(([, status]) => status !== 403);
     check(`${coll}: ${Object.keys(statuses).join(', ')} → 403`, leaked.length === 0, leaked.map(([op, status]) => `${op} ${status}`).join(', '));
@@ -156,11 +156,11 @@ check('Ο Β έμεινε ανέπαφος (είδος, ρόλος, κανένα
 
 // ── 3. Μέσα στον Α: ό,τι επιτρέπουν τα rules ──
 section('Μέσα στον Α');
-check('Διαχειριστής: διαβάζει τον οργανισμό του', (await getDoc(aAdmin, `${FS}/organizations/${A}`)) === 200);
-check('Εργάτης: διαβάζει τον οργανισμό του', (await getDoc(aWorker, `${FS}/organizations/${A}`)) === 200);
-check('Εργάτης: δεν αλλάζει τον οργανισμό του', (await update(aWorker, `${FS}/organizations/${A}`, { active: { booleanValue: false } })) === 403);
-check('Διαχειριστής: δεν αλλάζει τον οργανισμό του (μόνο server)', (await update(aAdmin, `${FS}/organizations/${A}`, { name: S('Άλλο') })) === 403);
-check('orgCodes του Α: 403 και για τον Διαχειριστή', (await getDoc(aAdmin, `${FS}/orgCodes/${A}-code`)) === 403);
+check('Διαχειριστής: διαβάζει τον οργανισμό του', (await getDoc(aAdmin, `${DB}/organizations/${A}`)) === 200);
+check('Εργάτης: διαβάζει τον οργανισμό του', (await getDoc(aWorker, `${DB}/organizations/${A}`)) === 200);
+check('Εργάτης: δεν αλλάζει τον οργανισμό του', (await update(aWorker, `${DB}/organizations/${A}`, { active: { booleanValue: false } })) === 403);
+check('Διαχειριστής: δεν αλλάζει τον οργανισμό του (μόνο server)', (await update(aAdmin, `${DB}/organizations/${A}`, { name: S('Άλλο') })) === 403);
+check('orgCodes του Α: 403 και για τον Διαχειριστή', (await getDoc(aAdmin, `${DB}/orgCodes/${A}-code`)) === 403);
 
 const A_ITEM = `a-item-${rand()}`;
 check('Διαχειριστής: νέο είδος', (await create(aAdmin, orgFs(A), 'items', A_ITEM, { name: S('Υγρό Α'), category: S('Υγρά'), unit: S('τεμ.'), status: S('none'), kind: S('consumable'), quantity: I(2) })) === 200);
@@ -238,6 +238,13 @@ check('Α: ο Εργάτης όχι τη λίστα άλλου', (await listPhot
 check('Α: ο Εργάτης δεν γράφει σε φάκελο άλλου', (await upload(aWorker, jobPhotoPath(A, aAdmin.uid, A_JOB, 'x.jpg'))) === 403);
 check('Α: κανείς δεν σβήνει (ούτε ο ίδιος)', (await deletePhoto(aWorker, aPhoto)) === 403 && (await deletePhoto(aAdmin, aPhoto)) === 403);
 check('Α: ο Διαχειριστής δεν γράφει στον φάκελο του Εργάτη', (await upload(aAdmin, jobPhotoPath(A, aWorker.uid, A_JOB, 'y.jpg'))) === 403);
+// Η εργασία κρατά τη διαδρομή της φωτογραφίας, και μόνο τη δική της.
+const jobUrl = `${orgFs(A)}/jobs/${A_JOB}`;
+check('Εργασία: όχι διαδρομή άλλου οργανισμού', (await update(aWorker, jobUrl, { checkoutPhotoPath: S(jobPhotoPath(B, aWorker.uid, A_JOB, 'checkout.jpg')) })) === 403);
+check('Εργασία: όχι διαδρομή άλλης εργασίας', (await update(aWorker, jobUrl, { checkoutPhotoPath: S(jobPhotoPath(A, aWorker.uid, 'other', 'checkout.jpg')) })) === 403);
+check('Εργασία: όχι παλιά διαδρομή στο root', (await update(aWorker, jobUrl, { checkoutPhotoPath: S(`jobPhotos/${aWorker.uid}/${A_JOB}/checkout.jpg`) })) === 403);
+check('Εργασία: όχι download URL', (await update(aWorker, jobUrl, { checkoutPhotoUrl: S('https://example.com/x.jpg') })) === 403);
+check('Εργασία: η δική της διαδρομή', (await update(aWorker, jobUrl, { checkoutPhotoPath: S(aPhoto), photoPending: { booleanValue: false } })) === 200);
 for (const [who, user] of attackers) {
   const statuses = {
     get: await download(user, bPhoto),
@@ -259,8 +266,8 @@ section('Token χωρίς claim ή με άλλον οργανισμό');
 const forgerUid = `${A}-forger-${rand()}`;
 const forgerDoc = { label: S('Πλαστός'), role: S('admin'), orgId: S(A), createdAt: NOW };
 await ownerPut(`${orgFs(A)}/accessCodes/${forgerUid}`, forgerDoc);
-await ownerPut(`${FS}/accessCodes/${forgerUid}`, forgerDoc);
-await ownerPut(`${FS}/items/root-item`, { name: S('Παλιό είδος'), status: S('none') });
+await ownerPut(`${DB}/accessCodes/${forgerUid}`, forgerDoc);
+await ownerPut(`${DB}/items/root-item`, { name: S('Παλιό είδος'), status: S('none') });
 const as = async (claims) => {
   const token = await tokenFor(forgerUid, claims);
   return { uid: forgerUid, label: 'Πλαστός', token, claim: decode(token).orgId };
@@ -270,22 +277,22 @@ const noClaim = await as({});
 const otherClaim = await as({ orgId: B });
 check('Setup: τα tokens έχουν το claim που ζητήθηκε', proper.claim === A && noClaim.claim === undefined && otherClaim.claim === B, `${proper.claim}, ${noClaim.claim}, ${otherClaim.claim}`);
 check('Σωστό claim: ο Α δουλεύει', (await getDoc(proper, `${orgFs(A)}/items`)) === 200);
-check('Σωστό claim: το root (παλιά δεδομένα) δουλεύει ακόμη', (await getDoc(proper, `${FS}/items/root-item`)) === 200);
+check('Σωστό claim: το root (παλιά δεδομένα) δουλεύει ακόμη', (await getDoc(proper, `${DB}/items/root-item`)) === 200);
 for (const [name, user] of [['Χωρίς claim', noClaim], ['Με claim του Β', otherClaim]]) {
   const statuses = {
     'Α items': await getDoc(user, `${orgFs(A)}/items`),
     'Α accessCodes': await getDoc(user, `${orgFs(A)}/accessCodes`),
     'Β items': await getDoc(user, `${orgFs(B)}/items`),
     'Β accessCodes': await getDoc(user, `${orgFs(B)}/accessCodes/${bWorker.uid}`),
-    'root items': await getDoc(user, `${FS}/items/root-item`),
-    'root accessCodes': await getDoc(user, `${FS}/accessCodes`),
+    'root items': await getDoc(user, `${DB}/items/root-item`),
+    'root accessCodes': await getDoc(user, `${DB}/accessCodes`),
     'Storage Β': await download(user, bPhoto),
     'Storage Α': await download(user, aPhoto),
   };
   const leaked = Object.entries(statuses).filter(([, status]) => status !== 403);
   check(`${name}: ${Object.keys(statuses).join(', ')} → 403`, leaked.length === 0, leaked.map(([op, status]) => `${op} ${status}`).join(', '));
 }
-check('Χωρίς σύνδεση: Α και root → 403', (await getDoc(null, `${orgFs(A)}/items`)) === 403 && (await getDoc(null, `${FS}/items/root-item`)) === 403);
+check('Χωρίς σύνδεση: Α και root → 403', (await getDoc(null, `${orgFs(A)}/items`)) === 403 && (await getDoc(null, `${DB}/items/root-item`)) === 403);
 
 // ── 6. Διαγραμμένος χρήστης ──
 section('Διαγραμμένος χρήστης');
@@ -293,7 +300,7 @@ check('(Πριν τη διαγραφή ο Εργάτης Α διαβάζει ε�
 const deleted = await fetch(`${orgFs(A)}/accessCodes/${aWorker.uid}`, { method: 'DELETE', headers: OWNER });
 check('Διαγραφή του εγγράφου του', deleted.ok);
 check('Ίδιο, ακόμη έγκυρο token: είδη → 403', (await getDoc(aWorker, `${orgFs(A)}/items`)) === 403);
-check('…ο οργανισμός → 403', (await getDoc(aWorker, `${FS}/organizations/${A}`)) === 403);
+check('…ο οργανισμός → 403', (await getDoc(aWorker, `${DB}/organizations/${A}`)) === 403);
 check('…«Συχνά» → 403', (await getDoc(aWorker, `${orgFs(A)}/userPrefs/${aWorker.uid}`)) === 403);
 check('…η φωτογραφία του → 403', (await download(aWorker, aPhoto)) === 403);
 check('…νέα φωτογραφία → 403', (await upload(aWorker, jobPhotoPath(A, aWorker.uid, A_JOB, 'z.jpg'))) === 403);

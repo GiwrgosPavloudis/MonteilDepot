@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { FS, ORG_CODE, ORG_ID, ROOT } from './paths.mjs';
+import { DB, FS, ORG_CODE, ORG_ID, ROOT } from './paths.mjs';
 import { ensureOrg, provision } from './provision.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
@@ -35,7 +35,7 @@ const refresh = async (refreshToken) => (await fetch(`${AUTH}/securetoken.google
 const authAdmin = (action, body) => fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/demo-stocktracer/accounts:${action}`, { method: 'POST', headers: OWNER, body: JSON.stringify(body) });
 const clearClaims = (localId) => authAdmin('update', { localId, customAttributes: '{}' });
 const attemptsReset = async () => {
-  const docs = (await (await fetch(`${FS}/loginAttempts?pageSize=300`, { headers: OWNER })).json()).documents || [];
+  const docs = (await (await fetch(`${DB}/loginAttempts?pageSize=300`, { headers: OWNER })).json()).documents || [];
   await Promise.all(docs.map((d) => fetch(`http://127.0.0.1:8180/v1/${d.name}`, { method: 'DELETE', headers: OWNER })));
 };
 /** Custom token χωρίς orgId, όπως μιας συσκευής από πριν τους οργανισμούς. Ο emulator δέχεται ανυπόγραφα. */
@@ -49,10 +49,10 @@ await fetch(ROOT, { method: 'DELETE' });
 await ensureOrg();
 await provision('Διαχειριστής', '9999');
 await provision('Μαρία', '1111');
-await fetch(`${FS}/organizations/org-b`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { name: S('Β'), code: S('οργανισμος-β'), active: { booleanValue: true } } }) });
-await fetch(`${FS}/orgCodes/οργανισμος-β`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { orgId: S('org-b') } }) });
-await fetch(`${FS}/organizations/org-off`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { name: S('Off'), code: S('ανενεργος'), active: { booleanValue: false } } }) });
-await fetch(`${FS}/orgCodes/ανενεργος`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { orgId: S('org-off') } }) });
+await fetch(`${DB}/organizations/org-b`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { name: S('Β'), code: S('οργανισμος-β'), active: { booleanValue: true } } }) });
+await fetch(`${DB}/orgCodes/οργανισμος-β`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { orgId: S('org-b') } }) });
+await fetch(`${DB}/organizations/org-off`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { name: S('Off'), code: S('ανενεργος'), active: { booleanValue: false } } }) });
+await fetch(`${DB}/orgCodes/ανενεργος`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { orgId: S('org-off') } }) });
 const adminLogin = await login(ORG_CODE, 'Διαχειριστής', '9999');
 const adminToken = (await exchange(adminLogin.result.token)).idToken;
 const created = await call('createAccessCode', { label: 'Νίκος', code: '2222', role: 'worker' }, adminToken);
@@ -121,10 +121,10 @@ check('Το claim είναι και στον λογαριασμό Auth', JSON.pa
 
 // ── 5. Δικαιώματα ──
 const asMaria = { Authorization: `Bearer ${first.idToken}` };
-check('5. Εργάτης: βλέπει τον οργανισμό του', (await fetch(`${FS}/organizations/${ORG_ID}`, { headers: asMaria })).status === 200);
-check('Εργάτης: 403 σε άλλον οργανισμό', (await fetch(`${FS}/organizations/org-b`, { headers: asMaria })).status === 403);
-check('Εργάτης: 403 στο orgCodes', (await fetch(`${FS}/orgCodes/${encodeURIComponent(ORG_CODE)}`, { headers: asMaria })).status === 403);
-check('Χωρίς σύνδεση: 403 στο orgCodes', (await fetch(`${FS}/orgCodes/${encodeURIComponent(ORG_CODE)}`)).status === 403);
+check('5. Εργάτης: βλέπει τον οργανισμό του', (await fetch(`${DB}/organizations/${ORG_ID}`, { headers: asMaria })).status === 200);
+check('Εργάτης: 403 σε άλλον οργανισμό', (await fetch(`${DB}/organizations/org-b`, { headers: asMaria })).status === 403);
+check('Εργάτης: 403 στο orgCodes', (await fetch(`${DB}/orgCodes/${encodeURIComponent(ORG_CODE)}`, { headers: asMaria })).status === 403);
+check('Χωρίς σύνδεση: 403 στο orgCodes', (await fetch(`${DB}/orgCodes/${encodeURIComponent(ORG_CODE)}`)).status === 403);
 
 await clearClaims(uid);
 const legacy = await exchange(legacyToken(uid));

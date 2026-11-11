@@ -1,7 +1,7 @@
 // Διαχωρισμός ρόλων — έλεγχος στον server με απευθείας κλήσεις API (χωρίς UI).
 import { provision } from './provision.mjs';
 import { writeFile } from 'node:fs/promises';
-import { DOCS, FS, ORG_CODE } from './paths.mjs';
+import { COMMIT, DOCS, FS, ORG_CODE } from './paths.mjs';
 
 const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
@@ -41,7 +41,7 @@ const login = async (label, code) => {
 };
 const S = (v) => ({ stringValue: v });
 const auth = (u) => ({ Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' });
-const commit = async (u, writes) => (await fetch(`${FS}:commit`, { method: 'POST', headers: auth(u), body: JSON.stringify({ writes }) })).status;
+const commit = async (u, writes) => (await fetch(`${COMMIT}`, { method: 'POST', headers: auth(u), body: JSON.stringify({ writes }) })).status;
 const patch = async (u, path, fields) => {
   const mask = Object.keys(fields).map((f) => `updateMask.fieldPaths=${f}`).join('&');
   return (await fetch(`${FS}/${path}?${mask}`, { method: 'PATCH', headers: auth(u), body: JSON.stringify({ fields }) })).status;

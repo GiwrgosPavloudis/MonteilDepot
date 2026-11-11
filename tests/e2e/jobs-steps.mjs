@@ -5,7 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { FS, ORG_CODE, fillOrg } from './paths.mjs';
+import { FS, ORG_CODE, ORG_PHOTO, fillOrg, photoExists } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -233,8 +233,11 @@ check('Συνέχεια: πάλι στο βήμα 2, ίδια εργασία', (
 await worker.locator('input[type="file"]').setInputFiles(PHOTO);
 await worker.locator('[data-photo] img').waitFor({ timeout: 15000 });
 check('Φωτογραφία: μικρογραφία και «Αλλαγή»', (await worker.getByRole('button', { name: 'Αλλαγή', exact: true }).count()) === 1 && (await worker.getByRole('button', { name: /Φωτογραφία όλων μαζί/ }).count()) === 0);
-await waitFor(async () => /^http/.test((await getDoc(`jobs/${job1Id}`)).checkoutPhotoUrl?.stringValue || ''), 10000);
-check('Φωτογραφία: ανέβηκε', /^http/.test((await getDoc(`jobs/${job1Id}`)).checkoutPhotoUrl?.stringValue || ''));
+await waitFor(async () => ORG_PHOTO.test((await getDoc(`jobs/${job1Id}`)).checkoutPhotoPath?.stringValue || ''), 10000);
+const job1Photo = (await getDoc(`jobs/${job1Id}`)).checkoutPhotoPath?.stringValue || '';
+check('Φωτογραφία: ανέβηκε στον φάκελο του οργανισμού', ORG_PHOTO.test(job1Photo) && job1Photo.includes(`/${job1Id}/`), job1Photo);
+check('…το αρχείο υπάρχει στο Storage', await photoExists(job1Photo));
+check('…και η εργασία δεν κρατά download URL', !(await getDoc(`jobs/${job1Id}`)).checkoutPhotoUrl);
 await worker.waitForTimeout(500);
 check('«Ολοκλήρωση · 3 από 3 έτοιμα» ενεργό', !(await complete().isDisabled()) && /3\s*από\s*3/.test(await complete().innerText()));
 await audit(worker, '204-checkout-ready');
@@ -333,7 +336,7 @@ check('…η οθόνη γύρισε στο βήμα 1', (await indicator(worker
 await worker.context().setOffline(false);
 const schoolDone = await waitFor(async () => {
   const school = (await jobsOf(maria)).find((d) => d.fields.locationName?.stringValue === 'Σχολείο');
-  return school?.fields.status?.stringValue === 'submitted' && /^http/.test(school?.fields.checkoutPhotoUrl?.stringValue || '') && school?.fields.photoPending?.booleanValue === false;
+  return school?.fields.status?.stringValue === 'submitted' && ORG_PHOTO.test(school?.fields.checkoutPhotoPath?.stringValue || '') && school?.fields.photoPending?.booleanValue === false;
 }, 15000);
 check('Μόλις επανέλθει: έργο, εργασία, φωτογραφία στον server', schoolDone);
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { ensureOrg } from './provision.mjs';
-import { FS, ORG_CODE, ORG_ID, ROOT, fillOrg, orgFs } from './paths.mjs';
+import { DB, ORG_CODE, ORG_ID, ROOT, fillOrg, orgFs } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -34,7 +34,7 @@ const signIn = async (t) => (await (await fetch('http://127.0.0.1:9199/identityt
 const tokenOf = async (label, code) => signIn((await call('loginWithCode', { orgCode: ORG_CODE, label, code })).result.token);
 // Κωδικοί και nameIndex: μέσα στον οργανισμό, όπου τους γράφει ο server.
 const list = async (name) => (await (await fetch(`${orgFs(ORG_ID)}/${name}?pageSize=100`, { headers: OWNER })).json()).documents || [];
-const getDoc = async (p) => (await (await fetch(`${FS}/${p}`, { headers: OWNER })).json()).fields;
+const getRootDoc = async (p) => (await (await fetch(`${DB}/${p}`, { headers: OWNER })).json()).fields;
 const codes = async () => (await list('accessCodes')).map((d) => ({ label: d.fields.label.stringValue, role: d.fields.role.stringValue }));
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
@@ -101,7 +101,7 @@ await nav(first).waitFor({ timeout: 15000 });
 await first.waitForTimeout(800);
 const afterFirst = await codes();
 check('Η εγγραφή επιτρέπεται, ο χρήστης γίνεται admin', afterFirst.length === 1 && afterFirst[0].label === 'Πρώτος Admin' && afterFirst[0].role === 'admin', JSON.stringify(afterFirst));
-check('Γράφτηκε το meta/setup', (await getDoc('meta/setup'))?.done?.booleanValue === true);
+check('Γράφτηκε το meta/setup', (await getRootDoc('meta/setup'))?.done?.booleanValue === true);
 check('Το UI δείχνει Διαχειριστή (5 καρτέλες)', (await tabs(first)) === 'Απόθεμα,Εργασίες,Παραγγελία,Βλάβες,Ιστορικό', await tabs(first));
 
 // ── 2. Δεύτερη εγγραφή από το UI ──
@@ -138,11 +138,11 @@ check('Κανένας νέος χρήστης', (await codes()).length === 1);
 check('Ο Διαχειριστής συνδέεται κανονικά με τον κωδικό του', Boolean((await call('loginWithCode', { orgCode: ORG_CODE, label: 'Πρώτος Admin', code: '9999' })).result?.token));
 
 // Χαμένο meta/setup: οι χρήστες αρκούν για να μείνει κλειστή η εγγραφή.
-await fetch(`${FS}/meta/setup`, { method: 'DELETE', headers: OWNER });
+await fetch(`${DB}/meta/setup`, { method: 'DELETE', headers: OWNER });
 const noSetup = await call('registerCode', { label: 'Χωρίς Setup', code: '1234' });
 check('Χωρίς meta/setup, με υπάρχοντες χρήστες: απορρίπτεται', noSetup.error?.message === CLOSED, JSON.stringify(noSetup));
 check('…και δεν γίνεται admin κανείς νέος', (await codes()).length === 1);
-await fetch(`${FS}/meta/setup`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { done: { booleanValue: true } } }) });
+await fetch(`${DB}/meta/setup`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { done: { booleanValue: true } } }) });
 
 // ── 4. Προσθήκη από τους Κωδικούς ──
 check('4. Η φόρμα ανοίγει με προεπιλογή Εργάτη', await addWorker(first, 'Πρώτος Admin', 'Μαρία', '1111'));
@@ -172,8 +172,8 @@ const byWorker = await call('createAccessCode', { label: 'Από Εργάτη', 
 check('API: Εργάτης δεν προσθέτει χρήστη', byWorker.error?.status === 'PERMISSION_DENIED', JSON.stringify(byWorker));
 const anon = await call('createAccessCode', { label: 'Ανώνυμος', code: '6666' });
 check('API: χωρίς σύνδεση δεν προσθέτει χρήστη', ['UNAUTHENTICATED', 'PERMISSION_DENIED'].includes(anon.error?.status), JSON.stringify(anon));
-check('Το meta/setup διαβάζεται χωρίς σύνδεση', (await fetch(`${FS}/meta/setup`)).status === 200);
-check('…αλλά δεν γράφεται', [401, 403].includes((await fetch(`${FS}/meta/setup`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"fields":{}}' })).status));
+check('Το meta/setup διαβάζεται χωρίς σύνδεση', (await fetch(`${DB}/meta/setup`)).status === 200);
+check('…αλλά δεν γράφεται', [401, 403].includes((await fetch(`${DB}/meta/setup`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"fields":{}}' })).status));
 
 // ── 5. Δύο ταυτόχρονες πρώτες εγγραφές ──
 await clear();

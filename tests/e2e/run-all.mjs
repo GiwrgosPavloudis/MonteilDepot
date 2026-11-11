@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { ROOT } from './paths.mjs';
+import { DB, ROOT, ROOT_COLLECTIONS } from './paths.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, '.output');
@@ -18,6 +18,7 @@ const APPS = ['http://localhost:5273/'];
 const READY_TIMEOUT_MS = 120_000;
 
 // clear: άδεια βάση πριν το σενάριο. seed: δοκιμαστικά είδη. users: Διαχειριστής, Μαρία, Νίκος.
+// rootFixtures: συλλογές του root που γράφει το ίδιο το σενάριο ως owner (για να ελέγξει ότι κανείς δεν τις διαβάζει).
 const SUITES = [
   { name: 'registration' },
   { name: 'org-login' },
@@ -32,7 +33,8 @@ const SUITES = [
   { name: 'order-flow', clear: true, seed: true, users: true },
   { name: 'hide-location', clear: true, seed: true },
   { name: 'roles-api', clear: true },
-  { name: 'org-isolation', clear: true },
+  { name: 'notify-devices', clear: true },
+  { name: 'org-isolation', clear: true, rootFixtures: ['accessCodes', 'items'] },
   { name: 'org-functions', clear: true },
 ];
 
@@ -41,6 +43,12 @@ const chosen = filters.length ? SUITES.filter((suite) => filters.some((text) => 
 
 const runScript = (file) => spawnSync(process.execPath, [file], { cwd: HERE, encoding: 'utf8' });
 const clear = () => fetch(CLEAR_URL, { method: 'DELETE' });
+
+// Όλα τα δεδομένα ζουν μέσα στους οργανισμούς: στο root επιτρέπονται μόνο οι global συλλογές.
+const rootCollections = async () => {
+  const response = await fetch(`${DB}:listCollectionIds`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: '{}' });
+  return (await response.json()).collectionIds ?? [];
+};
 
 const answers = (url) => async () => {
   try {
@@ -115,13 +123,17 @@ for (const suite of chosen) {
 
   const report = path.join(OUT, `${suite.name}.txt`);
   rmSync(report, { force: true });
+  const rootBefore = new Set(await rootCollections());
   const { status, stderr } = runScript(`${suite.name}.mjs`);
   const text = existsSync(report) ? readFileSync(report, 'utf8') : '';
   const summary = text.match(/(\d+) επιτυχίες, (\d+) αποτυχίες/);
-  const ok = status === 0 && summary !== null && summary[2] === '0';
+  const allowed = [...ROOT_COLLECTIONS, ...(suite.rootFixtures ?? [])];
+  const rootLeaks = (await rootCollections()).filter((name) => !rootBefore.has(name) && !allowed.includes(name));
+  const ok = status === 0 && summary !== null && summary[2] === '0' && rootLeaks.length === 0;
   if (!ok) failed += 1;
 
   console.log(`${ok ? '✓' : '✗'} ${suite.name.padEnd(16)} ${summary ? `${summary[1]} επιτυχίες, ${summary[2]} αποτυχίες` : 'χωρίς αποτέλεσμα'}`);
+  if (rootLeaks.length > 0) console.log(`    ✗ Νέες συλλογές στο root: ${rootLeaks.join(', ')}`);
   if (!ok) {
     text.split('\n').filter((line) => line.startsWith('✗')).slice(0, 12).forEach((line) => console.log(`    ${line}`));
     if (!summary && stderr) console.log(stderr.split('\n').slice(0, 8).map((line) => `    ${line}`).join('\n'));

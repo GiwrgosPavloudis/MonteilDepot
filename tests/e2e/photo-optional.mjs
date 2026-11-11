@@ -5,7 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { FS, ROOT, fillOrg } from './paths.mjs';
+import { FS, ORG_PHOTO, ROOT, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -104,7 +104,7 @@ await worker.locator('input[type="file"]').setInputFiles(PHOTO);
 await worker.locator('[data-photo] img').waitFor({ timeout: 15000 });
 check('Με φωτογραφία: μικρογραφία και «Αλλαγή»', (await worker.getByRole('button', { name: 'Αλλαγή', exact: true }).count()) === 1);
 const withPhoto = () => list('jobs').then((docs) => docs.find((d) => d.fields.locationName?.stringValue === 'Με'));
-await waitFor(async () => /^http/.test((await withPhoto())?.fields.checkoutPhotoUrl?.stringValue || ''));
+await waitFor(async () => ORG_PHOTO.test((await withPhoto())?.fields.checkoutPhotoPath?.stringValue || ''));
 await worker.waitForTimeout(400);
 await action(worker, /Ολοκλήρωση/).click();
 await worker.getByText('Σύνοψη κατανάλωσης').waitFor();
