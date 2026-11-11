@@ -205,9 +205,6 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     startedAt: number;
   }>>(new Map());
 
-  // Είδη της Firestore για τα οποία έχει σταλεί ήδη το migration της κατάστασης.
-  const statusMigrated = useRef<Set<string>>(new Set());
-
   const commitItems = (next: StockItem[]) => {
     itemsRef.current = next;
     setItems(next);
@@ -317,34 +314,10 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       showToast('Δεν ήταν δυνατή η φόρτωση δεδομένων. Δοκιμάστε ξανά.', { tone: 'error' });
     };
 
-    // Migration: είδη από πριν υπάρξει το πεδίο `status` παίρνουν `none` — ανεξάρτητα
-    // από την ποσότητά τους. Γράφεται μόνο το πεδίο, ώστε να μην αλλάξει η «τελευταία
-    // αλλαγή» του είδους. Κάθε είδος στέλνεται μία φορά ανά συνεδρία.
-    const migrateStatus = (ids: string[]) => {
-      const pending = ids.filter((id) => !statusMigrated.current.has(id));
-      if (pending.length === 0) return;
-      pending.forEach((id) => statusMigrated.current.add(id));
-      void (async () => {
-        try {
-          for (let start = 0; start < pending.length; start += BATCH_LIMIT) {
-            const batch = writeBatch(db);
-            pending
-              .slice(start, start + BATCH_LIMIT)
-              .forEach((id) => batch.update(dataDoc(db, orgId, 'items', id), { status: 'none' }));
-            await batch.commit();
-          }
-        } catch (err) {
-          pending.forEach((id) => statusMigrated.current.delete(id));
-          console.warn('Status migration failed:', err);
-        }
-      })();
-    };
-
     // includeMetadataChanges: ειδοποίηση και όταν μια αλλαγή μας φτάσει στον server
     // (hasPendingWrites true → false), για την ένδειξη «Δεν έχει αποθηκευτεί ακόμη».
     const unsubItems = onSnapshot(dataCollection(db, orgId, 'items'), { includeMetadataChanges: true }, (snap) => {
       const loaded: StockItem[] = [];
-      const needsStatus: string[] = [];
       snap.forEach((docSnap) => {
         const d = docSnap.data();
         const id = docSnap.id;
@@ -372,7 +345,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           statusReportId: typeof d.statusReportId === 'string' ? d.statusReportId : undefined,
           orderedBy: typeof d.orderedBy === 'string' ? d.orderedBy : undefined,
           orderedAt: d.orderedAt?.toMillis ? d.orderedAt.toMillis() : (typeof d.orderedAt === 'number' ? d.orderedAt : undefined),
-          kind: parseKind(d.kind, d.category),
+          kind: parseKind(d.kind),
           packageSizeMl: typeof d.packageSizeMl === 'number' ? d.packageSizeMl : undefined,
           usageActive: d.usageActive === true,
           measureMode: parseMeasureMode(d.measureMode),
@@ -382,14 +355,9 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           faultReportId: typeof d.faultReportId === 'string' ? d.faultReportId : undefined,
           pending: docSnap.metadata.hasPendingWrites,
         });
-        if (d.status !== 'none' && d.status !== 'low' && d.status !== 'out') {
-          needsStatus.push(id);
-        }
       });
       commitItems(loaded);
       setLoading(false);
-      // Μόνο ο Διαχειριστής: τα rules δεν επιτρέπουν σε Εργάτη αλλαγή κατάστασης χωρίς αναφορά.
-      if (isAdmin) migrateStatus(needsStatus);
     }, handleListenError);
 
     // Το Ιστορικό το διαβάζει μόνο ο Διαχειριστής (firestore.rules)· ο Εργάτης δεν

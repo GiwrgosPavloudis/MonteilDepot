@@ -71,15 +71,9 @@ service cloud.firestore {
           && getAfter(item).data.get('status', 'none') == request.resource.data.status);
     }
 
-    // Μηχάνημα: ρητό `kind`, αλλιώς η κατηγορία «Μηχανήματα» (όπως το `parseKind` του client).
-    // Ρητή λίστα παραλλαγών: το lower() των rules δεν αλλάζει ελληνικά κεφαλαία.
+    // Μηχάνημα: μόνο το ρητό `kind` (όπως το `parseKind` του client). Η φόρμα και η εισαγωγή το γράφουν πάντα.
     function isMachine(data) {
-      return data.get('kind', '') == 'machine'
-        || (!(data.get('kind', '') in ['machine', 'consumable'])
-          && data.get('category', '').trim() in [
-            'Μηχανήματα', 'Μηχανηματα', 'μηχανήματα', 'μηχανηματα', 'ΜΗΧΑΝΗΜΑΤΑ',
-            'Μηχάνημα', 'Μηχανημα', 'μηχάνημα', 'μηχανημα', 'ΜΗΧΑΝΗΜΑ'
-          ]);
+      return data.get('kind', '') == 'machine';
     }
 
     function hasOpenFault(data) {

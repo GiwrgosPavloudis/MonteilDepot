@@ -16,9 +16,8 @@
  * ψάχνεται μόνο μέσα σε αυτόν. Στο root δεν γράφεται ούτε διαβάζεται κανένας κωδικός.
  *
  * Ο κωδικός **δεν αποθηκεύεται πουθενά σε καθαρό κείμενο**: μόνο scrypt hash με τυχαίο salt
- * ανά χρήστη, στο `nameIndex` που δεν διαβάζει κανένας client. Κωδικοί από παλαιότερες
- * εκδόσεις (πεδίο `code`) μετατρέπονται αυτόματα στην πρώτη επιτυχή σύνδεση οποιουδήποτε
- * χρήστη (`migrateLegacyCodes`). Ξεχασμένος κωδικός → «Νέος κωδικός» από τον Διαχειριστή.
+ * ανά χρήστη, στο `nameIndex` που δεν διαβάζει κανένας client. Ξεχασμένος κωδικός → «Νέος κωδικός»
+ * από τον Διαχειριστή.
  *
  * Global (έξω από τους οργανισμούς):
  *   loginAttempts/{key}   { failures, windowStart, lockedUntil }
@@ -28,7 +27,6 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
@@ -78,49 +76,16 @@ const DUMMY_SALT = Buffer.alloc(16);
 
 /**
  * Σύγκριση σταθερού χρόνου. Το scrypt τρέχει πάντα, και για όνομα που δεν υπάρχει, αλλιώς ο χρόνος θα
- * το πρόδιδε. Δέχεται και παλιό έγγραφο με `code` (πριν το hash).
+ * το πρόδιδε.
  */
 const verifyCode = async (index: DocumentSnapshot, code: string) => {
   const salt = index.get('salt');
   const hash = index.get('hash');
   const hashed = typeof salt === 'string' && typeof hash === 'string';
   const actual = await scryptAsync(code, hashed ? Buffer.from(salt, 'hex') : DUMMY_SALT, HASH_BYTES);
-  if (hashed) {
-    const expected = Buffer.from(hash, 'hex');
-    return expected.length === actual.length && timingSafeEqual(expected, actual);
-  }
-  const legacy = index.get('code');
-  return typeof legacy === 'string' && legacy.length === code.length && timingSafeEqual(Buffer.from(legacy), Buffer.from(code));
-};
-
-/**
- * Μετατρέπει όσους κωδικούς έχουν μείνει σε καθαρό κείμενο (παλαιότερες εκδόσεις): hash στο
- * `nameIndex` και σβήσιμο του `code` από το `nameIndex` και το `accessCodes`. Όταν δεν έχει
- * μείνει κανένας, κοστίζει ένα κενό query.
- */
-const migrateLegacyCodes = async (store: Store) => {
-  const nameIndex = store.collection('nameIndex');
-  const accessCodes = store.collection('accessCodes');
-  const legacy = await nameIndex.where('code', '>=', '').limit(200).get();
-  for (const index of legacy.docs) {
-    const code = index.get('code');
-    if (typeof code !== 'string') continue;
-    const { salt, hash } = await hashCode(code);
-    const batch = db.batch();
-    batch.update(index.ref, { salt, hash, code: FieldValue.delete() });
-    const codeId = index.get('codeId');
-    if (typeof codeId === 'string' && codeId) {
-      batch.set(accessCodes.doc(codeId), { code: FieldValue.delete() }, { merge: true });
-    }
-    await batch.commit();
-  }
-  // Και όσα accessCodes έχουν ακόμη `code` χωρίς αντίστοιχο index (π.χ. μισή εγγραφή).
-  const leftovers = await accessCodes.where('code', '>=', '').limit(200).get();
-  if (!leftovers.empty) {
-    const batch = db.batch();
-    leftovers.docs.forEach((snap) => batch.update(snap.ref, { code: FieldValue.delete() }));
-    await batch.commit();
-  }
+  if (!hashed) return false;
+  const expected = Buffer.from(hash, 'hex');
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
 };
 
 /**
@@ -242,8 +207,6 @@ export const loginWithCode = onCall(async (request) => {
   }
 
   await ipRef.delete();
-  // Αυτόματη μετατροπή παλιών κωδικών σε hash. Ένα σφάλμα εδώ δεν πρέπει να εμποδίσει τη σύνδεση.
-  await migrateLegacyCodes(store).catch((err) => console.error('migrateLegacyCodes failed', err));
   return {
     token: await createSession(
       codeSnap.id,
@@ -296,7 +259,6 @@ export const resetAccessCode = onCall(async (request) => {
       throw new HttpsError('not-found', NOT_FOUND);
     }
     tx.set(nameDoc(store, String(target.get('label') ?? '')), { codeId: id, ...secret });
-    tx.update(target.ref, { code: FieldValue.delete() });
   });
 
   return { ok: true };

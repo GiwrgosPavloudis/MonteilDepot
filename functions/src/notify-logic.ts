@@ -188,17 +188,9 @@ export const buildSummary = (items: ShortageItem[]): Message | null => {
 
 /** Απλός έλεγχος μορφής email (η πραγματική επαλήθευση είναι η παράδοση). */
 /**
- * Μηχάνημα (όπως το `parseKind` του client): ρητό `kind`, αλλιώς η κατηγορία «Μηχανήματα».
- * Τα μηχανήματα δεν έχουν έλλειψη — μόνο βλάβες — οπότε δεν μπαίνουν στη σύνοψη.
+ * Μηχάνημα: μόνο το ρητό `kind` (όπως το `parseKind` του client και το `isMachine` των rules). Η φόρμα και η
+ * εισαγωγή το γράφουν πάντα. Τα μηχανήματα δεν έχουν έλλειψη — μόνο βλάβες — οπότε δεν μπαίνουν στη σύνοψη.
  */
-export const isMachineItem = (kind: unknown, category: unknown): boolean => {
-  if (kind === 'machine' || kind === 'consumable') return kind === 'machine';
-  const normalized = String(category ?? '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim();
-  return normalized === 'μηχανηματα' || normalized === 'μηχανημα';
-};
+export const isMachineItem = (kind: unknown): boolean => kind === 'machine';
 
 export const isValidEmail =(value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);

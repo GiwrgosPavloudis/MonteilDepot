@@ -15,7 +15,7 @@ export type StockStatus = 'none' | 'low' | 'out';
 /**
  * Τύπος είδους. `consumable` (Αναλώσιμο, προεπιλογή): αναφορές «Λίγο έμεινε»/«Τελείωσε» και
  * παραγγελίες. `machine` (Μηχάνημα): μόνο «Αναφορά βλάβης» → «Επισκευάστηκε».
- * Χωρίς ρητή τιμή, η κατηγορία «Μηχανήματα» σημαίνει μηχάνημα (`parseKind`).
+ * Η φόρμα και η εισαγωγή το γράφουν πάντα· η κατηγορία «Μηχανήματα» το προτείνει (`inferKind`).
  */
 export type ItemKind = 'consumable' | 'machine';
 
@@ -227,8 +227,7 @@ export type Role = 'admin' | 'worker';
 
 /**
  * Ένας χρήστης (κωδικός πρόσβασης). Ο ίδιος ο κωδικός **δεν** είναι εδώ: αποθηκεύεται μόνο ως
- * hash με salt (Firebase: στο `nameIndex`, μόνο server· local mode: PBKDF2 στη συσκευή) και
- * δεν μπορεί να εμφανιστεί ξανά.
+ * scrypt hash με salt στο `nameIndex` (μόνο server) και δεν μπορεί να εμφανιστεί ξανά.
  */
 export interface AccessCode {
   id: string;

@@ -182,7 +182,7 @@ const deliver = async (
 
 const openShortages = async (store: Store): Promise<ShortageItem[]> => {
   const snap = await store.collection('items').where('status', 'in', ['low', 'out']).get();
-  return snap.docs.filter((d) => !isMachineItem(d.get('kind'), d.get('category'))).map((d) => ({
+  return snap.docs.filter((d) => !isMachineItem(d.get('kind'))).map((d) => ({
     name: String(d.get('name') ?? 'Χωρίς όνομα'),
     status: d.get('status') === 'out' ? 'out' : 'low',
     ordered: d.get('orderedAt') != null,

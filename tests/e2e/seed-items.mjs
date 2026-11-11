@@ -23,6 +23,7 @@ for (const [i, [name, category, location]] of items.entries()) {
     body: JSON.stringify({
       fields: {
         name: str(name), category: str(category), location: str(location), unit: str('τεμ.'),
+        kind: str(category === 'Μηχανήματα' ? 'machine' : 'consumable'),
         status: str('none'), quantity: { integerValue: '0' }, minQuantity: { integerValue: '5' },
         updatedBy: str('Διαχειριστής'),
       },
