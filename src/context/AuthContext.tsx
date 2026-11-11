@@ -174,7 +174,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (!isValidOrgId(claims?.orgId)) {
-        // Παλιά συνεδρία χωρίς δίκτυο: δεν αποσυνδέουμε, ξαναδοκιμάζουμε όταν επανέλθει η σύνδεση.
+        // Παλιά συνεδρία χωρίς δίκτυο: δεν αποσυνδέουμε (δεν μπορούμε να ξέρουμε). Ο χρήστης μένει μέσα
+        // χωρίς δεδομένα (`orgId: ''`: κανένας listener, καμία διαδρομή), και ξαναδοκιμάζουμε μόλις
+        // επανέλθει η σύνδεση.
         if (!retryOnline) {
           retryOnline = () => {
             stopRetry();
@@ -182,7 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           };
           window.addEventListener('online', retryOnline);
         }
-        setSessionUser(null);
+        setSessionUser({ id: user.uid, label: 'Χρήστης', role: 'worker', orgId: '' });
         setAuthResolved(true);
         return;
       }

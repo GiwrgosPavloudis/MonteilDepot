@@ -110,7 +110,7 @@ const ChannelToggle: React.FC<{
 export const NotificationSettingsView: React.FC = () => {
   const { currentUser } = useAuth();
   const { showToast } = useStock();
-  const uid = currentUser?.id;
+  const uid = currentUser?.orgId ? currentUser.id : undefined;
   const orgId = currentUser?.orgId ?? '';
 
   const [settings, setSettings] = useState<Settings>(DEFAULTS);

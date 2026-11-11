@@ -75,6 +75,9 @@ if (isFirebaseConfigured) {
     const firebaseAuth = getAuth(firebaseApp);
     const firebaseFunctions = getFunctions(firebaseApp, FUNCTIONS_REGION);
     const firebaseStorage = getStorage(firebaseApp);
+    // Λήψη φωτογραφίας (getBlob): χωρίς δίκτυο το μήνυμα «δεν φορτώνει» να φαίνεται σε δευτερόλεπτα,
+    // όχι μετά από 2 λεπτά επαναλήψεων. Το ανέβασμα έχει δικό του όριο (maxUploadRetryTime).
+    firebaseStorage.maxOperationRetryTime = 5_000;
     if (useEmulators) {
       connectAuthEmulator(firebaseAuth, `http://127.0.0.1:${AUTH_PORT}`, { disableWarnings: true });
       connectFunctionsEmulator(firebaseFunctions, '127.0.0.1', FUNCTIONS_PORT);

@@ -152,7 +152,8 @@ const byNewest = (a: Job, b: Job) => (b.checkoutAt ?? b.checkinAt ?? b.createdAt
 export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, isAdmin } = useAuth();
   const { showToast, trackSave } = useStock();
-  const uid = currentUser?.id ?? null;
+  // Χωρίς οργανισμό (παλιά συνεδρία χωρίς δίκτυο) δεν υπάρχουν δεδομένα για τη συνεδρία.
+  const uid = currentUser?.orgId ? currentUser.id : null;
   // Όλα τα δεδομένα είναι στον οργανισμό της συνεδρίας (organizations/{orgId}/…).
   const orgId = currentUser?.orgId ?? '';
 

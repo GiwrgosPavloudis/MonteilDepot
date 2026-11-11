@@ -240,7 +240,8 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Load initial data & Realtime Firestore Listeners
   // Στη Firestore τα rules επιτρέπουν ανάγνωση μόνο σε συνδεδεμένους, οπότε οι
   // listeners ξεκινούν με τη σύνδεση και σταματούν με την αποσύνδεση.
-  const sessionId = currentUser?.id ?? null;
+  // Χωρίς οργανισμό (παλιά συνεδρία χωρίς δίκτυο) δεν υπάρχουν δεδομένα για τη συνεδρία.
+  const sessionId = currentUser?.orgId ? currentUser.id : null;
   // Όλα τα δεδομένα είναι στον οργανισμό της συνεδρίας (organizations/{orgId}/…).
   const orgId = currentUser?.orgId ?? '';
 

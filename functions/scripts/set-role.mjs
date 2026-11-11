@@ -10,8 +10,6 @@ import './require-node.mjs';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-const { dataCollectionPath, orgDocPath } = await import('../src/paths.ts');
-
 const [, , label, role] = process.argv;
 if (!label || !['admin', 'worker'].includes(role)) {
   console.error('Χρήση: set-role.mjs "<όνομα>" <admin|worker>');
@@ -30,10 +28,12 @@ const normalize = (value) =>
 initializeApp({ projectId: process.env.GCLOUD_PROJECT });
 const db = getFirestore();
 
-// Μέχρι το βήμα 9 (`--org`) ψάχνει στα αντίγραφα του root, που έχουν το `orgId` κάθε χρήστη, και
-// αλλάζει τον ρόλο στον οργανισμό του (εκεί τον διαβάζουν functions και rules) και στο αντίγραφο.
-const snap = await db.collection(dataCollectionPath('accessCodes')).get();
-const matches = snap.docs.filter((doc) => normalize(doc.get('label')) === normalize(label));
+// Μέχρι το βήμα 9 (`--org`) ψάχνει το όνομα σε όλους τους οργανισμούς, και αρνείται όνομα που υπάρχει σε
+// πολλούς. Κωδικός μόνο στο root (δεδομένα από πριν τους οργανισμούς, βλ. βήμα 8) αλλάζει εκεί.
+const snap = await db.collectionGroup('accessCodes').get();
+const byName = snap.docs.filter((doc) => normalize(doc.get('label')) === normalize(label));
+const inOrgs = byName.filter((doc) => doc.ref.path.startsWith('organizations/'));
+const matches = inOrgs.length > 0 ? inOrgs : byName;
 if (matches.length === 0) {
   console.error(`Δεν βρέθηκε κωδικός με όνομα «${label}».`);
   process.exit(1);
@@ -44,14 +44,6 @@ if (matches.length > 1) {
 }
 
 const [match] = matches;
-const orgId = match.get('orgId');
-const inOrg = typeof orgId === 'string' && orgId ? db.doc(orgDocPath(orgId, 'accessCodes', match.id)) : null;
-if (inOrg && !(await inOrg.get()).exists) {
-  console.error(`Ο κωδικός «${match.get('label')}» δεν υπάρχει στον οργανισμό ${orgId}.`);
-  process.exit(1);
-}
-const batch = db.batch();
-batch.update(match.ref, { role });
-if (inOrg) batch.update(inOrg, { role });
-await batch.commit();
-console.log(`«${match.get('label')}» (${match.id}${inOrg ? `, ${orgId}` : ''}) → ${role}`);
+await match.ref.update({ role });
+const orgId = match.ref.path.startsWith('organizations/') ? match.ref.parent.parent.id : null;
+console.log(`«${match.get('label')}» (${match.id}${orgId ? `, ${orgId}` : ', root'}) → ${role}`);
