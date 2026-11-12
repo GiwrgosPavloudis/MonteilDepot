@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import {
-  collection,
   onSnapshot,
   doc,
   updateDoc,
@@ -18,15 +17,15 @@ import {
   arrayRemove,
 } from 'firebase/firestore';
 import type { WriteBatch } from 'firebase/firestore';
+import { dataCollection, dataDoc } from '../lib/firestorePaths';
 import { FirebaseError } from 'firebase/app';
-import { db, isFirebaseConfigured } from '../lib/firebase';
+import { db } from '../lib/firebase';
 import type { StockItem, StockMovement, StockStatus, MovementType, FilterState, NewStockItem } from '../types';
 import { sortCategories } from '../lib/categories';
 import {
   FAULT_DESCRIPTION_MAX,
   FAULT_DESCRIPTION_MIN,
   hasOpenFault,
-  inferKind,
   isOrdered,
   isShortage,
   parseKind,
@@ -148,21 +147,7 @@ const defaultFilters: FilterState = {
 
 const StockContext = createContext<StockContextType | undefined>(undefined);
 
-// v4: πεδίο `status`. Τα είδη του v3 μεταφέρονται μία φορά με κατάσταση `none`.
-const LOCAL_STORAGE_ITEMS_KEY = 'stocktracer_items_v4';
-const LEGACY_ITEMS_KEY_V3 = 'stocktracer_items_v3';
-const LOCAL_STORAGE_MOVEMENTS_KEY = 'stocktracer_movements_v3';
-const LOCAL_STORAGE_PRICES_KEY = 'stocktracer_item_prices_v1';
 const NO_PRICES: Readonly<Record<string, number>> = {};
-
-const readLocalPrices = (): Record<string, number> => {
-  if (remoteDb) return {};
-  try {
-    return JSON.parse(localStorage.getItem(LOCAL_STORAGE_PRICES_KEY) || '{}') as Record<string, number>;
-  } catch {
-    return {};
-  }
-};
 
 /** Τα πεδία του εγγράφου: η τιμή γράφεται μόνο στο `itemPrices`. */
 const toItemFields = (draft: ImportDraft): NewStockItem => {
@@ -171,13 +156,9 @@ const toItemFields = (draft: ImportDraft): NewStockItem => {
   delete fields.sizeFromKg;
   return fields;
 };
-// + id χρήστη: τα «Συχνά» είναι ανά λογαριασμό, όχι ανά συσκευή.
-const LOCAL_STORAGE_FAVORITES_PREFIX = 'stocktracer_favorites_v1_';
 
 // Όριο εγγραφών ανά writeBatch της Firestore.
 const BATCH_LIMIT = 500;
-
-const remoteDb = isFirebaseConfigured ? db : null;
 
 export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, isAdmin } = useAuth();
@@ -224,12 +205,6 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     startedAt: number;
   }>>(new Map());
 
-  // BroadcastChannel for cross-tab sync in local mode
-  const channelRef = useRef<BroadcastChannel | null>(null);
-
-  // Είδη της Firestore για τα οποία έχει σταλεί ήδη το migration της κατάστασης.
-  const statusMigrated = useRef<Set<string>>(new Set());
-
   const commitItems = (next: StockItem[]) => {
     itemsRef.current = next;
     setItems(next);
@@ -259,54 +234,20 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Η αποθήκευση απέτυχε. Ελέγξτε τη σύνδεση.', { tone: 'error' });
   };
 
-  // Multi-tab BroadcastChannel listener
-  useEffect(() => {
-    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-      const channel = new BroadcastChannel('stocktracer_sync_v2');
-      channelRef.current = channel;
-
-      channel.onmessage = (event) => {
-        if (event.data?.type === 'SYNC') {
-          if (event.data.items) {
-            // Merge incoming items, preserving any locally pending optimistic quantities
-            commitItems(
-              event.data.items.map((raw: StockItem) => {
-                const incoming = {
-                  ...raw,
-                  status: parseStockStatus(raw.status),
-                  kind: parseKind(raw.kind, raw.category),
-                };
-                const pending = pendingItemWrites.current.get(incoming.id);
-                if (pending) {
-                  return { ...incoming, quantity: pending.targetQty };
-                }
-                return incoming;
-              })
-            );
-          }
-          if (event.data.movements) commitMovements(event.data.movements);
-        }
-      };
-
-      return () => {
-        channel.close();
-      };
-    }
-  }, []);
-
   // Load initial data & Realtime Firestore Listeners
   // Στη Firestore τα rules επιτρέπουν ανάγνωση μόνο σε συνδεδεμένους, οπότε οι
   // listeners ξεκινούν με τη σύνδεση και σταματούν με την αποσύνδεση.
-  const sessionId = currentUser?.id ?? null;
+  // Χωρίς οργανισμό (παλιά συνεδρία χωρίς δίκτυο) δεν υπάρχουν δεδομένα για τη συνεδρία.
+  const sessionId = currentUser?.orgId ? currentUser.id : null;
+  // Όλα τα δεδομένα είναι στον οργανισμό της συνεδρίας (organizations/{orgId}/…).
+  const orgId = currentUser?.orgId ?? '';
 
   // ── «Συχνά» του χρήστη ──
   // Firestore: userPrefs/{uid} { favorites: string[] } (μόνο ο ίδιος, βλ. firestore.rules).
-  // Local mode: localStorage ανά χρήστη.
   const [favorites, setFavorites] = useState<ReadonlySet<string>>(() => new Set());
   const [favoritesLoaded, setFavoritesLoaded] = useState(false);
   // Για ποια σύνδεση έχει ήδη επιλεγεί το αρχικό φίλτρο («Συχνά» ή «Όλα»).
   const initialFilterSession = useRef<string | null>(null);
-  const favoritesKey = (userId: string) => `${LOCAL_STORAGE_FAVORITES_PREFIX}${userId}`;
 
   useEffect(() => {
     setFavorites(new Set());
@@ -316,31 +257,22 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     initialFilterSession.current = null;
     if (!sessionId) return;
 
-    if (remoteDb) {
-      return onSnapshot(
-        doc(remoteDb, 'userPrefs', sessionId),
-        (snap) => {
-          const list: unknown = snap.get('favorites');
-          setFavorites(
-            new Set(Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [])
-          );
-          setFavoritesLoaded(true);
-        },
-        (err) => {
-          console.warn('Favorites sync failed:', err);
-          setFavoritesLoaded(true);
-        }
-      );
-    }
+    return onSnapshot(
+      dataDoc(db, orgId, 'userPrefs', sessionId),
+      (snap) => {
+        const list: unknown = snap.get('favorites');
+        setFavorites(
+          new Set(Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [])
+        );
+        setFavoritesLoaded(true);
+      },
+      (err) => {
+        console.warn('Favorites sync failed:', err);
+        setFavoritesLoaded(true);
+      }
+    );
 
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(favoritesKey(sessionId)) || '[]');
-      setFavorites(new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []));
-    } catch {
-      // κατεστραμμένα δεδομένα — ξεκινάμε χωρίς «Συχνά»
-    }
-    setFavoritesLoaded(true);
-  }, [sessionId]);
+  }, [sessionId, orgId]);
 
   // Το Απόθεμα ανοίγει στα «Συχνά» αν ο χρήστης έχει (υπαρκτά) συχνά είδη, αλλιώς στα «Όλα».
   // Αποφασίζεται μία φορά ανά σύνδεση, όταν έχουν φορτώσει και τα είδη και τα «Συχνά».
@@ -360,219 +292,130 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     else next.delete(id);
     setFavorites(next);
 
-    if (remoteDb) {
-      // arrayUnion/arrayRemove: δύο συσκευές του ίδιου χρήστη δεν σβήνουν η μία τις αλλαγές της άλλης.
-      setDoc(
-        doc(remoteDb, 'userPrefs', sessionId),
-        { favorites: adding ? arrayUnion(id) : arrayRemove(id) },
-        { merge: true }
-      ).catch(reportWriteError);
-    } else {
-      try {
-        localStorage.setItem(favoritesKey(sessionId), JSON.stringify(Array.from(next)));
-      } catch {
-        // storage full or unavailable — μένει μόνο στη μνήμη
-      }
-    }
+    // arrayUnion/arrayRemove: δύο συσκευές του ίδιου χρήστη δεν σβήνουν η μία τις αλλαγές της άλλης.
+    setDoc(
+      dataDoc(db, orgId, 'userPrefs', sessionId),
+      { favorites: adding ? arrayUnion(id) : arrayRemove(id) },
+      { merge: true }
+    ).catch(reportWriteError);
   };
 
   useEffect(() => {
-    if (remoteDb) {
-      if (!sessionId) {
-        commitItems([]);
-        commitMovements([]);
-        setLoading(true);
-        return;
-      }
-
-      const handleListenError = (err: unknown) => {
-        console.warn('Firestore listen failed:', err);
-        setLoading(false);
-        showToast('Δεν ήταν δυνατή η φόρτωση δεδομένων. Δοκιμάστε ξανά.', { tone: 'error' });
-      };
-
-      // Migration: είδη από πριν υπάρξει το πεδίο `status` παίρνουν `none` — ανεξάρτητα
-      // από την ποσότητά τους. Γράφεται μόνο το πεδίο, ώστε να μην αλλάξει η «τελευταία
-      // αλλαγή» του είδους. Κάθε είδος στέλνεται μία φορά ανά συνεδρία.
-      const firestore = remoteDb;
-      const migrateStatus = (ids: string[]) => {
-        const pending = ids.filter((id) => !statusMigrated.current.has(id));
-        if (pending.length === 0) return;
-        pending.forEach((id) => statusMigrated.current.add(id));
-        void (async () => {
-          try {
-            for (let start = 0; start < pending.length; start += BATCH_LIMIT) {
-              const batch = writeBatch(firestore);
-              pending
-                .slice(start, start + BATCH_LIMIT)
-                .forEach((id) => batch.update(doc(firestore, 'items', id), { status: 'none' }));
-              await batch.commit();
-            }
-          } catch (err) {
-            pending.forEach((id) => statusMigrated.current.delete(id));
-            console.warn('Status migration failed:', err);
-          }
-        })();
-      };
-
-      // includeMetadataChanges: ειδοποίηση και όταν μια αλλαγή μας φτάσει στον server
-      // (hasPendingWrites true → false), για την ένδειξη «Δεν έχει αποθηκευτεί ακόμη».
-      const unsubItems = onSnapshot(collection(remoteDb, 'items'), { includeMetadataChanges: true }, (snap) => {
-        const loaded: StockItem[] = [];
-        const needsStatus: string[] = [];
-        snap.forEach((docSnap) => {
-          const d = docSnap.data();
-          const id = docSnap.id;
-          // Protect locally pending optimistic quantity from being overwritten by stale snapshot
-          const pending = pendingItemWrites.current.get(id);
-          const quantity = pending ? pending.targetQty : Number(d.quantity || 0);
-
-          // Προεπιλογές για ελλιπή έγγραφα (παλιά δεδομένα ή χειροκίνητη αλλαγή στη βάση):
-          // ένα κακό είδος δεν πρέπει να ρίχνει ολόκληρη την εφαρμογή.
-          loaded.push({
-            id,
-            name: typeof d.name === 'string' && d.name.trim() ? d.name : 'Χωρίς όνομα',
-            description: d.description || '',
-            category: typeof d.category === 'string' && d.category.trim() ? d.category : 'Άλλο',
-            unit: typeof d.unit === 'string' && d.unit.trim() ? d.unit : 'τεμ.',
-            quantity,
-            minQuantity: Number(d.minQuantity || 0),
-            location: typeof d.location === 'string' ? d.location : '',
-            supplier: d.supplier || '',
-            updatedAt: d.updatedAt?.toMillis ? d.updatedAt.toMillis() : (d.updatedAt || Date.now()),
-            updatedBy: d.updatedBy || '',
-            status: parseStockStatus(d.status),
-            statusBy: typeof d.statusBy === 'string' ? d.statusBy : undefined,
-            statusAt: d.statusAt?.toMillis ? d.statusAt.toMillis() : (typeof d.statusAt === 'number' ? d.statusAt : undefined),
-            statusReportId: typeof d.statusReportId === 'string' ? d.statusReportId : undefined,
-            orderedBy: typeof d.orderedBy === 'string' ? d.orderedBy : undefined,
-            orderedAt: d.orderedAt?.toMillis ? d.orderedAt.toMillis() : (typeof d.orderedAt === 'number' ? d.orderedAt : undefined),
-            kind: parseKind(d.kind, d.category),
-            packageSizeMl: typeof d.packageSizeMl === 'number' ? d.packageSizeMl : undefined,
-            usageActive: d.usageActive === true,
-            measureMode: parseMeasureMode(d.measureMode),
-            faultDescription: typeof d.faultDescription === 'string' ? d.faultDescription : undefined,
-            faultBy: typeof d.faultBy === 'string' ? d.faultBy : undefined,
-            faultAt: d.faultAt?.toMillis ? d.faultAt.toMillis() : (typeof d.faultAt === 'number' ? d.faultAt : undefined),
-            faultReportId: typeof d.faultReportId === 'string' ? d.faultReportId : undefined,
-            pending: docSnap.metadata.hasPendingWrites,
-          });
-          if (d.status !== 'none' && d.status !== 'low' && d.status !== 'out') {
-            needsStatus.push(id);
-          }
-        });
-        commitItems(loaded);
-        setLoading(false);
-        // Μόνο ο Διαχειριστής: τα rules δεν επιτρέπουν σε Εργάτη αλλαγή κατάστασης χωρίς αναφορά.
-        if (isAdmin) migrateStatus(needsStatus);
-      }, handleListenError);
-
-      // Το Ιστορικό το διαβάζει μόνο ο Διαχειριστής (firestore.rules)· ο Εργάτης δεν
-      // κάνει καν το αίτημα, ώστε να μη βλέπει σφάλμα δικαιωμάτων.
-      if (!isAdmin) {
-        commitMovements([]);
-        return () => unsubItems();
-      }
-
-      const q = query(collection(remoteDb, 'movements'), orderBy('timestamp', 'desc'), limit(150));
-      const unsubMovs = onSnapshot(q, (snap) => {
-        const loaded: StockMovement[] = [];
-        snap.forEach((docSnap) => {
-          const d = docSnap.data();
-          loaded.push({
-            id: docSnap.id,
-            itemId: d.itemId,
-            itemName: d.itemName,
-            type: d.type,
-            amount: Number(d.amount || 0),
-            quantityBefore: Number(d.quantityBefore || 0),
-            quantityAfter: Number(d.quantityAfter || 0),
-            note: d.note || '',
-            userId: d.userId,
-            userDisplayName: d.userDisplayName || 'Χρήστης',
-            timestamp: d.timestamp?.toMillis ? d.timestamp.toMillis() : (d.timestamp || Date.now()),
-            ...(d.type === 'αναφορά' || d.type === 'ακύρωση' || d.type === 'αφαίρεση'
-              ? {
-                  status: parseStockStatus(d.status),
-                  previousStatus: parseStockStatus(d.previousStatus),
-                  undone: d.undone === true,
-                }
-              : {}),
-          });
-        });
-        commitMovements(loaded);
-      }, handleListenError);
-
-      return () => {
-        unsubItems();
-        unsubMovs();
-      };
-    } else {
-      loadLocalData();
-    }
-  }, [sessionId, isAdmin]);
-
-  const loadLocalData = () => {
-    try {
-      const savedItems = localStorage.getItem(LOCAL_STORAGE_ITEMS_KEY);
-      const savedMovs = localStorage.getItem(LOCAL_STORAGE_MOVEMENTS_KEY);
-
-      // Ξεκινάμε πάντα με άδεια αποθήκη — κανένα demo/seed δεδομένο.
-      let loadedItems: StockItem[];
-      if (savedItems) {
-        loadedItems = (JSON.parse(savedItems) as StockItem[]).map((item) => ({
-          ...item,
-          status: parseStockStatus(item.status),
-          kind: parseKind(item.kind, item.category),
-        }));
-      } else {
-        // Migration v3 → v4: όλα τα υπάρχοντα είδη ξεκινούν χωρίς κατάσταση,
-        // ακόμη κι αν έχουν ποσότητα 0.
-        const legacy = localStorage.getItem(LEGACY_ITEMS_KEY_V3);
-        loadedItems = legacy
-          ? (JSON.parse(legacy) as Omit<StockItem, 'status' | 'kind'>[]).map((item) => ({
-              ...item,
-              status: 'none',
-              kind: inferKind(item.category),
-            }))
-          : [];
-        if (legacy) {
-          localStorage.setItem(LOCAL_STORAGE_ITEMS_KEY, JSON.stringify(loadedItems));
-          localStorage.removeItem(LEGACY_ITEMS_KEY_V3);
-        }
-      }
-
-      commitItems(loadedItems);
-      commitMovements(savedMovs ? JSON.parse(savedMovs) : []);
-    } catch {
+    if (!sessionId) {
       commitItems([]);
       commitMovements([]);
-    } finally {
-      setLoading(false);
+      setLoading(true);
+      return;
     }
-  };
 
-  // Local mode: γράφει την τρέχουσα κατάσταση στο localStorage και στις άλλες καρτέλες.
+    const handleListenError = (err: unknown) => {
+      console.warn('Firestore listen failed:', err);
+      setLoading(false);
+      showToast('Δεν ήταν δυνατή η φόρτωση δεδομένων. Δοκιμάστε ξανά.', { tone: 'error' });
+    };
+
+    // includeMetadataChanges: ειδοποίηση και όταν μια αλλαγή μας φτάσει στον server
+    // (hasPendingWrites true → false), για την ένδειξη «Δεν έχει αποθηκευτεί ακόμη».
+    const unsubItems = onSnapshot(dataCollection(db, orgId, 'items'), { includeMetadataChanges: true }, (snap) => {
+      const loaded: StockItem[] = [];
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        const id = docSnap.id;
+        // Protect locally pending optimistic quantity from being overwritten by stale snapshot
+        const pending = pendingItemWrites.current.get(id);
+        const quantity = pending ? pending.targetQty : Number(d.quantity || 0);
+
+        // Προεπιλογές για ελλιπή έγγραφα (παλιά δεδομένα ή χειροκίνητη αλλαγή στη βάση):
+        // ένα κακό είδος δεν πρέπει να ρίχνει ολόκληρη την εφαρμογή.
+        loaded.push({
+          id,
+          name: typeof d.name === 'string' && d.name.trim() ? d.name : 'Χωρίς όνομα',
+          description: d.description || '',
+          category: typeof d.category === 'string' && d.category.trim() ? d.category : 'Άλλο',
+          unit: typeof d.unit === 'string' && d.unit.trim() ? d.unit : 'τεμ.',
+          quantity,
+          minQuantity: Number(d.minQuantity || 0),
+          location: typeof d.location === 'string' ? d.location : '',
+          supplier: d.supplier || '',
+          updatedAt: d.updatedAt?.toMillis ? d.updatedAt.toMillis() : (d.updatedAt || Date.now()),
+          updatedBy: d.updatedBy || '',
+          status: parseStockStatus(d.status),
+          statusBy: typeof d.statusBy === 'string' ? d.statusBy : undefined,
+          statusAt: d.statusAt?.toMillis ? d.statusAt.toMillis() : (typeof d.statusAt === 'number' ? d.statusAt : undefined),
+          statusReportId: typeof d.statusReportId === 'string' ? d.statusReportId : undefined,
+          orderedBy: typeof d.orderedBy === 'string' ? d.orderedBy : undefined,
+          orderedAt: d.orderedAt?.toMillis ? d.orderedAt.toMillis() : (typeof d.orderedAt === 'number' ? d.orderedAt : undefined),
+          kind: parseKind(d.kind),
+          packageSizeMl: typeof d.packageSizeMl === 'number' ? d.packageSizeMl : undefined,
+          usageActive: d.usageActive === true,
+          measureMode: parseMeasureMode(d.measureMode),
+          faultDescription: typeof d.faultDescription === 'string' ? d.faultDescription : undefined,
+          faultBy: typeof d.faultBy === 'string' ? d.faultBy : undefined,
+          faultAt: d.faultAt?.toMillis ? d.faultAt.toMillis() : (typeof d.faultAt === 'number' ? d.faultAt : undefined),
+          faultReportId: typeof d.faultReportId === 'string' ? d.faultReportId : undefined,
+          pending: docSnap.metadata.hasPendingWrites,
+        });
+      });
+      commitItems(loaded);
+      setLoading(false);
+    }, handleListenError);
+
+    // Το Ιστορικό το διαβάζει μόνο ο Διαχειριστής (firestore.rules)· ο Εργάτης δεν
+    // κάνει καν το αίτημα, ώστε να μη βλέπει σφάλμα δικαιωμάτων.
+    if (!isAdmin) {
+      commitMovements([]);
+      return () => unsubItems();
+    }
+
+    const q = query(dataCollection(db, orgId, 'movements'), orderBy('timestamp', 'desc'), limit(150));
+    const unsubMovs = onSnapshot(q, (snap) => {
+      const loaded: StockMovement[] = [];
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        loaded.push({
+          id: docSnap.id,
+          itemId: d.itemId,
+          itemName: d.itemName,
+          type: d.type,
+          amount: Number(d.amount || 0),
+          quantityBefore: Number(d.quantityBefore || 0),
+          quantityAfter: Number(d.quantityAfter || 0),
+          note: d.note || '',
+          userId: d.userId,
+          userDisplayName: d.userDisplayName || 'Χρήστης',
+          timestamp: d.timestamp?.toMillis ? d.timestamp.toMillis() : (d.timestamp || Date.now()),
+          ...(d.type === 'αναφορά' || d.type === 'ακύρωση' || d.type === 'αφαίρεση'
+            ? {
+                status: parseStockStatus(d.status),
+                previousStatus: parseStockStatus(d.previousStatus),
+                undone: d.undone === true,
+              }
+            : {}),
+        });
+      });
+      commitMovements(loaded);
+    }, handleListenError);
+
+    return () => {
+      unsubItems();
+      unsubMovs();
+    };
+  }, [sessionId, orgId, isAdmin]);
+
   // Τιμές: μόνο ο Διαχειριστής έχει listener, και τα rules απορρίπτουν κάθε άλλον.
-  const [allPrices, setAllPrices] = useState<Record<string, number>>(readLocalPrices);
+  const [allPrices, setAllPrices] = useState<Record<string, number>>({});
   const pricesRef = useRef(allPrices);
   const itemPrices = isAdmin ? allPrices : NO_PRICES;
 
   const commitPrices = (next: Record<string, number>) => {
     pricesRef.current = next;
     setAllPrices(next);
-    if (remoteDb) return;
-    try {
-      localStorage.setItem(LOCAL_STORAGE_PRICES_KEY, JSON.stringify(next));
-    } catch {
-      // storage full or unavailable — keep in-memory state
-    }
   };
 
   useEffect(() => {
-    if (!remoteDb || !sessionId || !isAdmin) return;
+    if (!sessionId || !isAdmin) return;
     return onSnapshot(
-      collection(remoteDb, 'itemPrices'),
+      dataCollection(db, orgId, 'itemPrices'),
       (snap) => {
         const next = Object.fromEntries(
           snap.docs.flatMap((priceDoc) => {
@@ -585,14 +428,13 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
       (err) => console.warn('Item prices sync failed:', err)
     );
-  }, [sessionId, isAdmin]);
+  }, [sessionId, orgId, isAdmin]);
 
   const setItemPrice: StockContextType['setItemPrice'] = async (id, price) => {
     if (price === pricesRef.current[id]) return;
     const others = Object.fromEntries(Object.entries(pricesRef.current).filter(([key]) => key !== id));
     commitPrices(price === undefined ? others : { ...others, [id]: price });
-    if (!remoteDb) return;
-    const priceRef = doc(remoteDb, 'itemPrices', id);
+    const priceRef = dataDoc(db, orgId, 'itemPrices', id);
     try {
       if (price === undefined) await deleteDoc(priceRef);
       else await setDoc(priceRef, { price, updatedAt: serverTimestamp(), updatedBy: currentUser?.label || 'Προσωπικό' });
@@ -607,28 +449,11 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (present.length === 0) return;
     const removing = new Set(present);
     commitPrices(Object.fromEntries(Object.entries(pricesRef.current).filter(([id]) => !removing.has(id))));
-    const firestore = remoteDb;
-    if (!firestore) return;
     for (let start = 0; start < present.length; start += BATCH_LIMIT) {
-      const batch = writeBatch(firestore);
-      present.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(doc(firestore, 'itemPrices', id)));
+      const batch = writeBatch(db);
+      present.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(dataDoc(db, orgId, 'itemPrices', id)));
       batch.commit().catch((err) => console.warn('Item price delete failed:', err));
     }
-  };
-
-  const persistLocal = () => {
-    if (remoteDb) return;
-    try {
-      localStorage.setItem(LOCAL_STORAGE_ITEMS_KEY, JSON.stringify(itemsRef.current));
-      localStorage.setItem(LOCAL_STORAGE_MOVEMENTS_KEY, JSON.stringify(movementsRef.current));
-    } catch {
-      // storage full or unavailable — keep in-memory state
-    }
-    channelRef.current?.postMessage({
-      type: 'SYNC',
-      items: itemsRef.current,
-      movements: movementsRef.current,
-    });
   };
 
   // Record or Merge Movement (10-second debounce for consecutive clicks)
@@ -662,14 +487,11 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
 
       commitMovements([newMov, ...movementsRef.current]);
-      persistLocal();
 
-      if (remoteDb) {
-        addDoc(collection(remoteDb, 'movements'), {
-          ...newMov,
-          timestamp: serverTimestamp(),
-        }).catch(reportWriteError);
-      }
+      addDoc(dataCollection(db, orgId, 'movements'), {
+        ...newMov,
+        timestamp: serverTimestamp(),
+      }).catch(reportWriteError);
       return;
     }
 
@@ -700,7 +522,6 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
         commitMovements([merged, ...rest]);
       }
-      persistLocal();
 
       existing.timeout = setTimeout(() => {
         finalizeDebounce(key);
@@ -726,7 +547,6 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
 
       commitMovements([newMov, ...movementsRef.current]);
-      persistLocal();
 
       const entry = {
         timeout: setTimeout(() => finalizeDebounce(key), 10000),
@@ -752,23 +572,21 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const netDiff = entry.currentQtyAfter - entry.initialQtyBefore;
     if (netDiff === 0) return;
 
-    if (remoteDb) {
-      const movType: MovementType = netDiff > 0 ? 'προσθήκη' : 'χρήση';
-      try {
-        await addDoc(collection(remoteDb, 'movements'), {
-          itemId: entry.itemId,
-          itemName: entry.itemName,
-          type: movType,
-          amount: Math.abs(netDiff),
-          quantityBefore: entry.initialQtyBefore,
-          quantityAfter: entry.currentQtyAfter,
-          userId: entry.userId,
-          userDisplayName: entry.userDisplayName,
-          timestamp: serverTimestamp(),
-        });
-      } catch (err) {
-        reportWriteError(err);
-      }
+    const movType: MovementType = netDiff > 0 ? 'προσθήκη' : 'χρήση';
+    try {
+      await addDoc(dataCollection(db, orgId, 'movements'), {
+        itemId: entry.itemId,
+        itemName: entry.itemName,
+        type: movType,
+        amount: Math.abs(netDiff),
+        quantityBefore: entry.initialQtyBefore,
+        quantityAfter: entry.currentQtyAfter,
+        userId: entry.userId,
+        userDisplayName: entry.userDisplayName,
+        timestamp: serverTimestamp(),
+      });
+    } catch (err) {
+      reportWriteError(err);
     }
   };
 
@@ -801,8 +619,6 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       )
     );
 
-    // Sync immediately across tabs for instant multi-tab live sync
-    persistLocal();
 
     // 2. 600ms DEBOUNCE FOR FIRESTORE WRITE
     let pending = pendingItemWrites.current.get(id);
@@ -828,17 +644,15 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const finalQuantity = entry.targetQty;
       const originalBefore = entry.initialQtyBefore;
 
-      if (remoteDb) {
-        try {
-          await updateDoc(doc(remoteDb, 'items', id), {
-            quantity: finalQuantity,
-            updatedAt: serverTimestamp(),
-            updatedBy,
-          });
-        } catch (err) {
-          reportWriteError(err);
-          return;
-        }
+      try {
+        await updateDoc(dataDoc(db, orgId, 'items', id), {
+          quantity: finalQuantity,
+          updatedAt: serverTimestamp(),
+          updatedBy,
+        });
+      } catch (err) {
+        reportWriteError(err);
+        return;
       }
 
       commitMovementDebounced(id, entry.itemName, originalBefore, finalQuantity, false);
@@ -870,19 +684,15 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       )
     );
 
-    if (remoteDb) {
-      try {
-        await updateDoc(doc(remoteDb, 'items', id), {
-          quantity: sanitized,
-          updatedAt: serverTimestamp(),
-          updatedBy,
-        });
-      } catch (err) {
-        reportWriteError(err);
-        return;
-      }
-    } else {
-      persistLocal();
+    try {
+      await updateDoc(dataDoc(db, orgId, 'items', id), {
+        quantity: sanitized,
+        updatedAt: serverTimestamp(),
+        updatedBy,
+      });
+    } catch (err) {
+      reportWriteError(err);
+      return;
     }
 
     commitMovementDebounced(id, item.name, previousQuantity, sanitized, true, note);
@@ -891,77 +701,41 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const addItem = async (itemData: NewStockItem): Promise<string | null> => {
     const updatedBy = currentUser?.label || 'Προσωπικό';
-    const now = Date.now();
 
-    if (remoteDb) {
-      // Είδος και αρχική κίνηση γράφονται μαζί ή καθόλου.
-      const itemRef = doc(collection(remoteDb, 'items'));
-      const batch = writeBatch(remoteDb);
-      batch.set(itemRef, {
-        ...itemData,
-        status: 'none',
-        updatedAt: serverTimestamp(),
-        updatedBy,
+    // Είδος και αρχική κίνηση γράφονται μαζί ή καθόλου.
+    const itemRef = doc(dataCollection(db, orgId, 'items'));
+    const batch = writeBatch(db);
+    batch.set(itemRef, {
+      ...itemData,
+      status: 'none',
+      updatedAt: serverTimestamp(),
+      updatedBy,
+    });
+
+    if (itemData.quantity > 0) {
+      batch.set(doc(dataCollection(db, orgId, 'movements')), {
+        itemId: itemRef.id,
+        itemName: itemData.name,
+        type: 'προσθήκη' as MovementType,
+        amount: itemData.quantity,
+        quantityBefore: 0,
+        quantityAfter: itemData.quantity,
+        note: 'Αρχική καταχώρηση',
+        userId: currentUser?.id || '',
+        userDisplayName: updatedBy,
+        timestamp: serverTimestamp(),
       });
-
-      if (itemData.quantity > 0) {
-        batch.set(doc(collection(remoteDb, 'movements')), {
-          itemId: itemRef.id,
-          itemName: itemData.name,
-          type: 'προσθήκη' as MovementType,
-          amount: itemData.quantity,
-          quantityBefore: 0,
-          quantityAfter: itemData.quantity,
-          note: 'Αρχική καταχώρηση',
-          userId: currentUser?.id || '',
-          userDisplayName: updatedBy,
-          timestamp: serverTimestamp(),
-        });
-      }
-
-      try {
-        await batch.commit();
-      } catch (err) {
-        reportWriteError(err);
-        return null;
-      }
-
-      showToast('Το είδος προστέθηκε');
-      return itemRef.id;
-    } else {
-      const newId = `item-${Date.now()}`;
-      const newItem: StockItem = {
-        ...itemData,
-        status: 'none',
-        id: newId,
-        updatedAt: now,
-        updatedBy,
-      };
-
-      commitItems([newItem, ...itemsRef.current]);
-
-      if (itemData.quantity > 0) {
-        const newMov: StockMovement = {
-          id: `mov-${Date.now()}`,
-          itemId: newId,
-          itemName: itemData.name,
-          type: 'προσθήκη',
-          amount: itemData.quantity,
-          quantityBefore: 0,
-          quantityAfter: itemData.quantity,
-          note: 'Αρχική καταχώρηση',
-          userId: currentUser?.id || '',
-          userDisplayName: updatedBy,
-          timestamp: now,
-        };
-        commitMovements([newMov, ...movementsRef.current]);
-      }
-
-      persistLocal();
-
-      showToast('Το είδος προστέθηκε');
-      return newId;
     }
+
+    try {
+      await batch.commit();
+    } catch (err) {
+      reportWriteError(err);
+      return null;
+    }
+
+    showToast('Το είδος προστέθηκε');
+    return itemRef.id;
   };
 
   const importItems = async (drafts: ImportDraft[], replace = false, updates: ImportUpdate[] = []): Promise<number> => {
@@ -971,14 +745,13 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const userId = currentUser?.id || '';
     const now = Date.now();
 
-    // Στη Firestore τα ids δημιουργούνται από πριν, ώστε η τοπική λίστα να
-    // ταιριάζει με το snapshot που θα ακολουθήσει.
-    const itemRefs = remoteDb ? drafts.map(() => doc(collection(remoteDb, 'items'))) : [];
+    // Τα ids δημιουργούνται από πριν, ώστε η τοπική λίστα να ταιριάζει με το snapshot που θα ακολουθήσει.
+    const itemRefs = drafts.map(() => doc(dataCollection(db, orgId, 'items')));
 
     const created: StockItem[] = drafts.map((draft, index) => ({
       ...toItemFields(draft),
       status: 'none',
-      id: remoteDb ? itemRefs[index].id : `item-${now}-${index}`,
+      id: itemRefs[index].id,
       updatedAt: now,
       updatedBy,
     }));
@@ -1036,78 +809,72 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     commitMovements([...newMovements, ...previousMovements]);
     commitPrices(nextPrices);
 
-    if (remoteDb) {
-      const firestore = remoteDb;
-      // Πρώτα οι νέες εγγραφές, μετά οι διαγραφές: αν μια εισαγωγή πάνω από
-      // BATCH_LIMIT εγγραφές αποτύχει στη μέση, δεν χάνονται υπάρχοντα είδη.
-      const ops: Array<(batch: WriteBatch) => void> = [];
+    // Πρώτα οι νέες εγγραφές, μετά οι διαγραφές: αν μια εισαγωγή πάνω από
+    // BATCH_LIMIT εγγραφές αποτύχει στη μέση, δεν χάνονται υπάρχοντα είδη.
+    const ops: Array<(batch: WriteBatch) => void> = [];
 
-      created.forEach((item, index) => {
-        const draft = drafts[index];
+    created.forEach((item, index) => {
+      const draft = drafts[index];
+      ops.push((batch) =>
+        batch.set(itemRefs[index], { ...toItemFields(draft), status: 'none', updatedAt: serverTimestamp(), updatedBy })
+      );
+      if (draft.price !== undefined) {
+        const { price } = draft;
         ops.push((batch) =>
-          batch.set(itemRefs[index], { ...toItemFields(draft), status: 'none', updatedAt: serverTimestamp(), updatedBy })
+          batch.set(dataDoc(db, orgId, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
         );
-        if (draft.price !== undefined) {
-          const { price } = draft;
-          ops.push((batch) =>
-            batch.set(doc(firestore, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
-          );
-        }
-        if (draft.quantity > 0) {
-          ops.push((batch) =>
-            batch.set(doc(collection(firestore, 'movements')), {
-              itemId: item.id,
-              itemName: draft.name,
-              type: 'προσθήκη' as MovementType,
-              amount: draft.quantity,
-              quantityBefore: 0,
-              quantityAfter: draft.quantity,
-              note: 'Εισαγωγή αρχείου',
-              userId,
-              userDisplayName: updatedBy,
-              timestamp: serverTimestamp(),
-            })
-          );
-        }
-      });
-
-      applied.forEach(({ item, price, size }) => {
-        if (price !== undefined) {
-          ops.push((batch) =>
-            batch.set(doc(firestore, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
-          );
-        }
-        if (size !== undefined) {
-          ops.push((batch) =>
-            batch.update(doc(firestore, 'items', item.id), { packageSizeMl: size, updatedAt: serverTimestamp(), updatedBy })
-          );
-        }
-      });
-
-      if (replace) {
-        previousItems.forEach((item) => {
-          cancelPendingItemWrite(item.id);
-          ops.push((batch) => batch.delete(doc(firestore, 'items', item.id)));
-          if (item.id in previousPrices) ops.push((batch) => batch.delete(doc(firestore, 'itemPrices', item.id)));
-        });
       }
-
-      try {
-        for (let start = 0; start < ops.length; start += BATCH_LIMIT) {
-          const batch = writeBatch(firestore);
-          ops.slice(start, start + BATCH_LIMIT).forEach((op) => op(batch));
-          await batch.commit();
-        }
-      } catch (err) {
-        commitItems(previousItems);
-        commitMovements(previousMovements);
-        commitPrices(previousPrices);
-        reportWriteError(err);
-        return 0;
+      if (draft.quantity > 0) {
+        ops.push((batch) =>
+          batch.set(doc(dataCollection(db, orgId, 'movements')), {
+            itemId: item.id,
+            itemName: draft.name,
+            type: 'προσθήκη' as MovementType,
+            amount: draft.quantity,
+            quantityBefore: 0,
+            quantityAfter: draft.quantity,
+            note: 'Εισαγωγή αρχείου',
+            userId,
+            userDisplayName: updatedBy,
+            timestamp: serverTimestamp(),
+          })
+        );
       }
-    } else {
-      if (replace) previousItems.forEach((item) => cancelPendingItemWrite(item.id));
-      persistLocal();
+    });
+
+    applied.forEach(({ item, price, size }) => {
+      if (price !== undefined) {
+        ops.push((batch) =>
+          batch.set(dataDoc(db, orgId, 'itemPrices', item.id), { price, updatedAt: serverTimestamp(), updatedBy })
+        );
+      }
+      if (size !== undefined) {
+        ops.push((batch) =>
+          batch.update(dataDoc(db, orgId, 'items', item.id), { packageSizeMl: size, updatedAt: serverTimestamp(), updatedBy })
+        );
+      }
+    });
+
+    if (replace) {
+      previousItems.forEach((item) => {
+        cancelPendingItemWrite(item.id);
+        ops.push((batch) => batch.delete(dataDoc(db, orgId, 'items', item.id)));
+        if (item.id in previousPrices) ops.push((batch) => batch.delete(dataDoc(db, orgId, 'itemPrices', item.id)));
+      });
+    }
+
+    try {
+      for (let start = 0; start < ops.length; start += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        ops.slice(start, start + BATCH_LIMIT).forEach((op) => op(batch));
+        await batch.commit();
+      }
+    } catch (err) {
+      commitItems(previousItems);
+      commitMovements(previousMovements);
+      commitPrices(previousPrices);
+      reportWriteError(err);
+      return 0;
     }
 
     const priced = drafts.filter((draft) => draft.price !== undefined).length + applied.filter(({ price }) => price !== undefined).length;
@@ -1137,23 +904,19 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       )
     );
 
-    if (remoteDb) {
-      // Ένα πεδίο που άδειασε (undefined) πρέπει να σβηστεί, όχι να αγνοηθεί.
-      const firestoreUpdates = Object.fromEntries(
-        Object.entries(updates).map(([key, value]) => [key, value === undefined ? deleteField() : value])
-      );
-      try {
-        await updateDoc(doc(remoteDb, 'items', id), {
-          ...firestoreUpdates,
-          updatedAt: serverTimestamp(),
-          updatedBy,
-        });
-      } catch (err) {
-        reportWriteError(err);
-        return;
-      }
-    } else {
-      persistLocal();
+    // Ένα πεδίο που άδειασε (undefined) πρέπει να σβηστεί, όχι να αγνοηθεί.
+    const firestoreUpdates = Object.fromEntries(
+      Object.entries(updates).map(([key, value]) => [key, value === undefined ? deleteField() : value])
+    );
+    try {
+      await updateDoc(dataDoc(db, orgId, 'items', id), {
+        ...firestoreUpdates,
+        updatedAt: serverTimestamp(),
+        updatedBy,
+      });
+    } catch (err) {
+      reportWriteError(err);
+      return;
     }
 
     showToast('Αποθηκεύτηκε');
@@ -1163,15 +926,11 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     cancelPendingItemWrite(id);
     commitItems(itemsRef.current.filter((it) => it.id !== id));
 
-    if (remoteDb) {
-      try {
-        await deleteDoc(doc(remoteDb, 'items', id));
-      } catch (err) {
-        reportWriteError(err);
-        return;
-      }
-    } else {
-      persistLocal();
+    try {
+      await deleteDoc(dataDoc(db, orgId, 'items', id));
+    } catch (err) {
+      reportWriteError(err);
+      return;
     }
 
     clearPrices([id]);
@@ -1232,9 +991,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const previousStatus = item.status;
     const updatedBy = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
-    const movementId = remoteDb
-      ? doc(collection(remoteDb, 'movements')).id
-      : `mov-${now}-${Math.random().toString(36).substring(2, 6)}`;
+    const movementId = doc(dataCollection(db, orgId, 'movements')).id;
 
     const movement: StockMovement = {
       id: movementId,
@@ -1254,26 +1011,19 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       timestamp: now,
     };
 
-    // 1. Αμέσως στην οθόνη (και στις άλλες καρτέλες σε local mode).
+    // 1. Αμέσως στην οθόνη.
     setStatusLocally(id, { status, statusBy: updatedBy, statusAt: now, statusReportId: movementId }, updatedBy, now);
     commitMovements([movement, ...movementsRef.current]);
-    persistLocal();
 
     const label = `${item.name}: ${REPORT_LABEL[status]}`;
     const undo = { label: 'Αναίρεση', onClick: () => undoReport(id, movementId, status, previous) };
-
-    // Local mode: αποθηκεύτηκε ήδη στη συσκευή.
-    if (!remoteDb) {
-      showToast(label, { durationMs: UNDO_DURATION_MS, action: undo });
-      return;
-    }
 
     // 2. Κατάσταση + εγγραφή ιστορικού μαζί ή καθόλου. Χωρίς σήμα η Firestore το κρατά
     //    στη συσκευή και το στέλνει όταν επανέλθει — αλλά δεν το δείχνουμε ως επιτυχία
     //    πριν απαντήσει ο server (trackSave).
     const { id: _movementId, ...movementData } = movement;
-    const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    const batch = writeBatch(db);
+    batch.update(dataDoc(db, orgId, 'items', id), {
       status,
       statusBy: updatedBy,
       statusAt: serverTimestamp(),
@@ -1281,7 +1031,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...movementData, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...movementData, timestamp: serverTimestamp() });
 
     trackSave(batch.commit(), label, {
       action: undo,
@@ -1374,38 +1124,29 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     commitMovements(
       movementsRef.current.map((m) => (m.id === movementId ? { ...m, undone: true } : m))
     );
-    persistLocal();
 
-    if (remoteDb) {
-      // Επιστρέφει ακριβώς την προηγούμενη αναφορά (π.χ. «Λίγο έμεινε» του Νίκου, με το id
-      // της κίνησής της) — ή τη σβήνει, αν πριν δεν υπήρχε. Ο server ελέγχει ότι ταιριάζουν
-      // με τα previous* της κίνησης που αναιρείται, και ότι δεν πέρασε το όριο χρόνου.
-      const batch = writeBatch(remoteDb);
-      batch.update(doc(remoteDb, 'items', id), {
-        status: previous.status,
-        statusBy: previous.statusBy ?? deleteField(),
-        statusAt: previous.statusAt ? Timestamp.fromMillis(previous.statusAt) : deleteField(),
-        statusReportId: previous.statusReportId ?? deleteField(),
-        updatedAt: serverTimestamp(),
-        updatedBy,
-      });
-      batch.update(doc(remoteDb, 'movements', movementId), { undone: true });
-      trackSave(batch.commit(), `Αναίρεση: ${item.name}`, {
-        onSaved: () => showToast('Η αναφορά αναιρέθηκε'),
-        onError: reportWriteError,
-      });
-      return;
-    }
-
-    showToast('Η αναφορά αναιρέθηκε');
+    // Επιστρέφει ακριβώς την προηγούμενη αναφορά (π.χ. «Λίγο έμεινε» του Νίκου, με το id
+    // της κίνησής της) — ή τη σβήνει, αν πριν δεν υπήρχε. Ο server ελέγχει ότι ταιριάζουν
+    // με τα previous* της κίνησης που αναιρείται, και ότι δεν πέρασε το όριο χρόνου.
+    const batch = writeBatch(db);
+    batch.update(dataDoc(db, orgId, 'items', id), {
+      status: previous.status,
+      statusBy: previous.statusBy ?? deleteField(),
+      statusAt: previous.statusAt ? Timestamp.fromMillis(previous.statusAt) : deleteField(),
+      statusReportId: previous.statusReportId ?? deleteField(),
+      updatedAt: serverTimestamp(),
+      updatedBy,
+    });
+    batch.update(dataDoc(db, orgId, 'movements', movementId), { undone: true });
+    trackSave(batch.commit(), `Αναίρεση: ${item.name}`, {
+      onSaved: () => showToast('Η αναφορά αναιρέθηκε'),
+      onError: reportWriteError,
+    });
   };
 
   // ── Πορεία έλλειψης: Παραγγέλθηκε → Παρελήφθη (μόνο Διαχειριστής· το επιβάλλουν τα rules) ──
 
-  const newMovementId = () =>
-    remoteDb
-      ? doc(collection(remoteDb, 'movements')).id
-      : `mov-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+  const newMovementId = () => doc(dataCollection(db, orgId, 'movements')).id;
 
   const markOrdered = (orders: Array<{ id: string; quantity: number }>) => {
     const by = currentUser?.label || 'Προσωπικό';
@@ -1440,29 +1181,23 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       )
     );
     commitMovements([...movements, ...movementsRef.current]);
-    persistLocal();
 
     const label =
       targets.length === 1 ? `Παραγγέλθηκε: ${targets[0].item.name}` : `Παραγγέλθηκαν ${targets.length} είδη`;
-    if (!remoteDb) {
-      showToast(label);
-      return;
-    }
 
     // Είδος + κίνηση στο ίδιο batch (2 εγγραφές ανά είδος → έως 250 είδη ανά batch).
-    const firestore = remoteDb;
     const commits: Promise<void>[] = [];
     for (let start = 0; start < targets.length; start += BATCH_LIMIT / 2) {
-      const batch = writeBatch(firestore);
+      const batch = writeBatch(db);
       targets.slice(start, start + BATCH_LIMIT / 2).forEach(({ item }, offset) => {
         const { id: movementId, ...data } = movements[start + offset];
-        batch.update(doc(firestore, 'items', item.id), {
+        batch.update(dataDoc(db, orgId, 'items', item.id), {
           orderedBy: by,
           orderedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
           updatedBy: by,
         });
-        batch.set(doc(firestore, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+        batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
       });
       commits.push(batch.commit());
     }
@@ -1515,17 +1250,12 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       )
     );
     commitMovements([movement, ...movementsRef.current]);
-    persistLocal();
 
     const label = `Παρελήφθη: ${item.name}`;
-    if (!remoteDb) {
-      showToast(label);
-      return;
-    }
 
     const { id: movementId, ...data } = movement;
-    const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    const batch = writeBatch(db);
+    batch.update(dataDoc(db, orgId, 'items', id), {
       status: 'none',
       statusBy: deleteField(),
       statusAt: deleteField(),
@@ -1536,7 +1266,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportWriteError,
@@ -1586,17 +1316,12 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setFaultLocally(id, { faultDescription: description, faultBy: by, faultAt: now, faultReportId: movement.id }, by, now);
     commitMovements([movement, ...movementsRef.current]);
-    persistLocal();
 
     const label = `Βλάβη: ${item.name}`;
-    if (!remoteDb) {
-      showToast(label);
-      return;
-    }
 
     const { id: movementId, ...data } = movement;
-    const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    const batch = writeBatch(db);
+    batch.update(dataDoc(db, orgId, 'items', id), {
       faultDescription: description,
       faultBy: by,
       faultAt: serverTimestamp(),
@@ -1604,7 +1329,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: (err) => {
@@ -1646,17 +1371,12 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       now
     );
     commitMovements([movement, ...movementsRef.current]);
-    persistLocal();
 
     const label = `Επισκευάστηκε: ${item.name}`;
-    if (!remoteDb) {
-      showToast(label);
-      return;
-    }
 
     const { id: movementId, ...data } = movement;
-    const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    const batch = writeBatch(db);
+    batch.update(dataDoc(db, orgId, 'items', id), {
       faultDescription: deleteField(),
       faultBy: deleteField(),
       faultAt: deleteField(),
@@ -1664,7 +1384,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportWriteError,
@@ -1716,17 +1436,12 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       )
     );
     commitMovements([movement, ...movementsRef.current]);
-    persistLocal();
 
     const label = `Ακυρώθηκε η αναφορά: ${item.name}`;
-    if (!remoteDb) {
-      showToast(label);
-      return;
-    }
 
     const { id: movementId, ...data } = movement;
-    const batch = writeBatch(remoteDb);
-    batch.update(doc(remoteDb, 'items', id), {
+    const batch = writeBatch(db);
+    batch.update(dataDoc(db, orgId, 'items', id), {
       status: 'none',
       statusBy: deleteField(),
       statusAt: deleteField(),
@@ -1736,7 +1451,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(doc(remoteDb, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportWriteError,
@@ -1798,25 +1513,19 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       )
     );
     commitMovements([...movements, ...movementsRef.current]);
-    persistLocal();
 
     const label =
       targets.length === 1
         ? 'Αφαιρέθηκε από την παραγγελία'
         : `Αφαιρέθηκαν από την παραγγελία (${targets.length})`;
     const undo = { label: 'Αναίρεση', onClick: () => undoRemoveFromOrder(removed) };
-    if (!remoteDb) {
-      showToast(label, { durationMs: UNDO_DURATION_MS, action: undo });
-      return;
-    }
 
-    const firestore = remoteDb;
     const commits: Promise<void>[] = [];
     for (let start = 0; start < targets.length; start += BATCH_LIMIT / 2) {
-      const batch = writeBatch(firestore);
+      const batch = writeBatch(db);
       targets.slice(start, start + BATCH_LIMIT / 2).forEach(({ item }, offset) => {
         const { id: movementId, ...data } = movements[start + offset];
-        batch.update(doc(firestore, 'items', item.id), {
+        batch.update(dataDoc(db, orgId, 'items', item.id), {
           status: 'none',
           statusBy: deleteField(),
           statusAt: deleteField(),
@@ -1824,7 +1533,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           updatedAt: serverTimestamp(),
           updatedBy: by,
         });
-        batch.set(doc(firestore, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+        batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
       });
       commits.push(batch.commit());
     }
@@ -1856,23 +1565,17 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     restorable.forEach(({ itemId, previous }) => setStatusLocally(itemId, previous, by, now));
     const undoneIds = new Set(restorable.map((r) => r.movementId));
     commitMovements(movementsRef.current.map((m) => (undoneIds.has(m.id) ? { ...m, undone: true } : m)));
-    persistLocal();
 
     const label =
       restorable.length < removed.length
         ? `Επανήλθαν ${restorable.length} από ${removed.length} — τα υπόλοιπα δηλώθηκαν ξανά στο μεταξύ.`
         : 'Η αφαίρεση αναιρέθηκε';
-    if (!remoteDb) {
-      showToast(label);
-      return;
-    }
 
-    const firestore = remoteDb;
     const commits: Promise<void>[] = [];
     for (let start = 0; start < restorable.length; start += BATCH_LIMIT / 2) {
-      const batch = writeBatch(firestore);
+      const batch = writeBatch(db);
       restorable.slice(start, start + BATCH_LIMIT / 2).forEach(({ itemId, movementId, previous }) => {
-        batch.update(doc(firestore, 'items', itemId), {
+        batch.update(dataDoc(db, orgId, 'items', itemId), {
           status: previous.status,
           statusBy: previous.statusBy ?? deleteField(),
           statusAt: previous.statusAt ? Timestamp.fromMillis(previous.statusAt) : deleteField(),
@@ -1880,7 +1583,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           updatedAt: serverTimestamp(),
           updatedBy: by,
         });
-        batch.update(doc(firestore, 'movements', movementId), { undone: true });
+        batch.update(dataDoc(db, orgId, 'movements', movementId), { undone: true });
       });
       commits.push(batch.commit());
     }
@@ -1898,22 +1601,17 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ids.forEach((id) => cancelPendingItemWrite(id));
     commitItems(previousItems.filter((it) => !removing.has(it.id)));
 
-    if (remoteDb) {
-      const firestore = remoteDb;
-      try {
-        for (let start = 0; start < ids.length; start += BATCH_LIMIT) {
-          const batch = writeBatch(firestore);
-          ids.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(doc(firestore, 'items', id)));
-          await batch.commit();
-        }
-      } catch (err) {
-        // Αν πέρασε μέρος των batches, το snapshot θα φέρει την πραγματική κατάσταση.
-        commitItems(previousItems);
-        reportWriteError(err);
-        return false;
+    try {
+      for (let start = 0; start < ids.length; start += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        ids.slice(start, start + BATCH_LIMIT).forEach((id) => batch.delete(dataDoc(db, orgId, 'items', id)));
+        await batch.commit();
       }
-    } else {
-      persistLocal();
+    } catch (err) {
+      // Αν πέρασε μέρος των batches, το snapshot θα φέρει την πραγματική κατάσταση.
+      commitItems(previousItems);
+      reportWriteError(err);
+      return false;
     }
 
     clearPrices(ids);

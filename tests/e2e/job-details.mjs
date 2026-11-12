@@ -5,6 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { FS, ORG_PHOTO, ROOT, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -12,8 +13,6 @@ const OUT = path.join(HERE, 'shots');
 await mkdir(OUT, { recursive: true });
 const PHOTO = process.argv[2] ?? fileURLToPath(new URL('../../public/pwa-512.png', import.meta.url));
 const APP = 'http://localhost:5273/';
-const ROOT = 'http://127.0.0.1:8180/emulator/v1/projects/demo-stocktracer/databases/(default)/documents';
-const FS = 'http://127.0.0.1:8180/v1/projects/demo-stocktracer/databases/(default)/documents';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 
 const results = [];
@@ -54,6 +53,7 @@ const phone = async () => {
 const login = async (page, name, code) => {
   await page.goto(APP);
   await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
+  await fillOrg(page);
   await page.locator('#login-name').fill(name);
   for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });
@@ -90,7 +90,7 @@ const runJob = async (page, project, { isNew = true, picks, values, photo, note 
   if (photo) {
     await page.locator('input[type="file"]').setInputFiles(PHOTO);
     await page.locator('[data-photo] img').waitFor({ timeout: 15000 });
-    await waitFor(async () => (await list('jobs')).some((d) => d.fields.locationName?.stringValue === project && /^http/.test(d.fields.checkoutPhotoUrl?.stringValue || '')));
+    await waitFor(async () => (await list('jobs')).some((d) => d.fields.locationName?.stringValue === project && ORG_PHOTO.test(d.fields.checkoutPhotoPath?.stringValue || '')));
     await page.waitForTimeout(500);
   }
   await action(page, /Ολοκλήρωση/).click();
@@ -232,8 +232,12 @@ check('Βλέπει ξένη εργασία στο ίδιο φύλλο, ανά �
 await closeSheet(admin);
 await admin.locator('[data-admin-job="Γραφεία"] button').first().click();
 await sheet(admin).waitFor();
-check('Βλέπει και τη φωτογραφία, το σχόλιο, την ανωμαλία', (await sheet(admin).getByRole('button', { name: 'Άνοιγμα φωτογραφίας' }).locator('img').count()) === 1 && /Έλειπε το καπάκι/.test(await text(sheet(admin))) && (await sheet(admin).locator('[data-anomaly="Χλωρίνη"]').count()) === 1);
+// Η φωτογραφία κατεβαίνει μέσω του Storage SDK (getBlob, με τα Storage rules): λίγο μετά το φύλλο.
+const adminPhoto = await sheet(admin).getByRole('button', { name: 'Άνοιγμα φωτογραφίας' }).locator('img').waitFor({ timeout: 10000 }).then(() => true, () => false);
+check('Βλέπει και τη φωτογραφία, το σχόλιο, την ανωμαλία', adminPhoto && /Έλειπε το καπάκι/.test(await text(sheet(admin))) && (await sheet(admin).locator('[data-anomaly="Χλωρίνη"]').count()) === 1);
 await audit(admin, '505-admin-details', '[data-job-details]');
+await sheet(admin).getByRole('button', { name: 'Άνοιγμα φωτογραφίας' }).scrollIntoViewIfNeeded();
+await audit(admin, '505b-admin-photo', '[data-job-details]');
 await closeSheet(admin);
 
 // 6. Χωρίς σύνδεση, από την cache

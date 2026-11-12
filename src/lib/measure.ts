@@ -30,7 +30,7 @@ const startsWithAny = (text: string, stems: string[]) =>
   text.split(/[^\p{L}\p{N}]+/u).some((word) => stems.some((stem) => word.startsWith(stem)));
 const containsAny = (text: string, stems: string[]) => stems.some((stem) => text.includes(stem));
 
-/** Ίδιος κανόνας για νέο είδος, εισαγωγή αρχείου και το εφάπαξ `set-measure-modes`. */
+/** Ίδιος κανόνας για νέο είδος και εισαγωγή αρχείου. */
 export const inferMeasureMode = (item: { name?: string; category?: string; packageSizeMl?: number }): MeasureMode => {
   const name = normalizeSearch(item.name ?? '');
   const category = normalizeSearch(item.category ?? '');

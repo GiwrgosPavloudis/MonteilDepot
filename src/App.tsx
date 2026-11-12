@@ -3,8 +3,23 @@ import { AuthProvider } from './context/AuthContext';
 import { StockProvider } from './context/StockContext';
 import { JobsProvider } from './context/JobsContext';
 import { MainContent } from './components/MainContent';
+import { firebaseReady } from './lib/firebase';
+
+/** Η εφαρμογή χρειάζεται πάντα Firebase: τοπικά τρέχει με τους emulators. */
+const FirebaseMissing: React.FC = () => (
+  <main className="grid min-h-screen place-items-center bg-canvas px-4">
+    <section role="alert" data-firebase-missing className="panel max-w-sm space-y-2 p-4">
+      <h1 className="text-[14px] font-semibold text-fg">Λείπουν οι ρυθμίσεις Firebase</h1>
+      <p className="text-[12.5px] leading-5 text-fg-2">
+        Για τοπική χρήση άνοιξε την εφαρμογή με το «Εκκίνηση StockTracer.cmd». Για την παραγωγή φτιάξε το αρχείο
+        .env, όπως γράφει το README.
+      </p>
+    </section>
+  </main>
+);
 
 export const App: React.FC = () => {
+  if (!firebaseReady) return <FirebaseMissing />;
   return (
     <AuthProvider>
       <StockProvider>

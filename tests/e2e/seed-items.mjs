@@ -1,5 +1,6 @@
 // Δοκιμαστικά είδη στον emulator (μόνο τοπικά) για έλεγχο διάταξης σε στενή οθόνη.
-const base = 'http://127.0.0.1:8180/v1/projects/demo-stocktracer/databases/(default)/documents';
+import { FS } from './paths.mjs';
+const base = FS;
 const items = [
   ['Απολυμαντικό με υπεροξείδιο του υδρογόνου για επιφάνειες νοσοκομείων', 'Απολυμαντικά', 'Ράφι Α1 — πάνω ράφι, δεξιά πλευρά'],
   ['Μηχανή πλυσίματος-στεγνώματος δαπέδων', 'Μηχανήματα', 'Αποθήκη υπογείου'],
@@ -22,6 +23,7 @@ for (const [i, [name, category, location]] of items.entries()) {
     body: JSON.stringify({
       fields: {
         name: str(name), category: str(category), location: str(location), unit: str('τεμ.'),
+        kind: str(category === 'Μηχανήματα' ? 'machine' : 'consumable'),
         status: str('none'), quantity: { integerValue: '0' }, minQuantity: { integerValue: '5' },
         updatedBy: str('Διαχειριστής'),
       },

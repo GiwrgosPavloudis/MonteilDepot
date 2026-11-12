@@ -17,7 +17,6 @@ import { AccessCodesView } from './AccessCodesView';
 import { NotificationSettingsView } from './NotificationSettingsView';
 import { ToastContainer } from './ToastContainer';
 import { LoginScreen } from './LoginScreen';
-import { RegisterScreen } from './RegisterScreen';
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 import type { StockItem } from '../types';
@@ -37,7 +36,7 @@ const tabFromUrl = (url: string): Tab | null => {
 };
 
 export const MainContent: React.FC = () => {
-  const { currentUser, isAdmin, canRegister, loading: authLoading } = useAuth();
+  const { currentUser, isAdmin, loading: authLoading } = useAuth();
   const { items, filters, deleteItems, favorites } = useStock();
 
   const deepLinkTab = useRef(tabFromUrl(window.location.href));
@@ -50,9 +49,6 @@ export const MainContent: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-  // Εκτός σύνδεσης: πρώτα η σύνδεση· πριν την αρχική εγκατάσταση, και δημιουργία κωδικού από κάτω.
-  const [showRegister, setShowRegister] = useState(false);
-
   // Modals
   const [detailItem, setDetailItem] = useState<StockItem | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -185,7 +181,6 @@ export const MainContent: React.FC = () => {
   useEffect(() => {
     setActiveTab(deepLinkTab.current ?? 'stock');
     if (currentUser) deepLinkTab.current = null;
-    setShowRegister(false);
     setSelecting(false);
     setSelectedIds(new Set());
     setConfirmBulkDelete(false);
@@ -228,11 +223,7 @@ export const MainContent: React.FC = () => {
   }
 
   if (!currentUser) {
-    return showRegister && canRegister ? (
-      <RegisterScreen onLogin={() => setShowRegister(false)} />
-    ) : (
-      <LoginScreen onRegister={() => setShowRegister(true)} />
-    );
+    return <LoginScreen />;
   }
 
   // Create an O(1) lookup map of items

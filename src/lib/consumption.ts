@@ -435,22 +435,3 @@ export const anomalyAverage = (consumed: number, history: number[], config = JOB
   const average = recent.reduce((sum, value) => sum + value, 0) / recent.length;
   return consumed > average * config.anomalyMultiplier ? average : null;
 };
-
-/**
- * Ιστορικό από ολοκληρωμένες εργασίες, για το local mode (με Firebase το κρατά ο server στο
- * `locationStats`, γιατί ο Εργάτης δεν διαβάζει ξένες εργασίες).
- */
-export const historyFromJobs = (
-  jobs: Array<{ id: string; locationId: string; status: string; checkoutAt?: number }>,
-  bottles: Array<{ jobId: string; productId: string; consumedAmount: number | null; measureMode?: string }>,
-  locationId: string,
-  productId: string,
-  excludeJobId?: string
-): number[] =>
-  jobs
-    .filter((job) => job.locationId === locationId && job.status === 'submitted' && job.id !== excludeJobId)
-    .sort((a, b) => (a.checkoutAt ?? 0) - (b.checkoutAt ?? 0))
-    .flatMap((job) => {
-      const own = bottles.filter((b) => b.jobId === job.id && b.productId === productId && !isPieceBottle(b));
-      return own.length ? [own.reduce((sum, b) => sum + (b.consumedAmount ?? 0), 0)] : [];
-    });

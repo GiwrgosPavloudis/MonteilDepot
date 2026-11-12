@@ -234,7 +234,7 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
   );
 
   const override = view && job && view.jobId === job.id ? view.target : null;
-  const hasPhoto = Boolean(job?.checkoutPhotoUrl || job?.photoPending);
+  const hasPhoto = Boolean(job?.checkoutPhotoPath || job?.photoPending);
   const step = jobStep(job?.status, override, isCheckoutReady(bottles, hasPhoto));
 
   // Κάθε βήμα ξεκινά από την κορυφή της οθόνης.

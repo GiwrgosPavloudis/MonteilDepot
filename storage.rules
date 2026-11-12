@@ -1,15 +1,34 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Φωτογραφία-απόδειξη εργασίας: ο εργάτης γράφει μόνο στον δικό του φάκελο, μόνο εικόνες έως
-    // 10 MB, και δεν σβήνει. Ο Διαχειριστής τη βλέπει με το download URL που γράφεται στην
-    // εργασία (jobs/{id}.checkoutPhotoUrl), την οποία διαβάζουν μόνο εκείνος και ο εργάτης.
-    match /jobPhotos/{uid}/{jobId}/{file} {
-      allow read: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null
+    // Φωτογραφία-απόδειξη εργασίας, ανά οργανισμό: ο εργάτης γράφει και διαβάζει μόνο στον δικό
+    // του φάκελο, μόνο εικόνες έως 10 MB. Ο Διαχειριστής διαβάζει όλο τον οργανισμό του. Κανείς δεν
+    // σβήνει. Μέλος και ρόλος διαβάζονται από τη Firestore (cross-service rules), όπως στα
+    // firestore.rules: ο διαγραμμένος χρήστης χάνει αμέσως την πρόσβαση, και ο ρόλος δεν έρχεται
+    // ποτέ από το token.
+    match /organizations/{orgId}/jobPhotos/{uid}/{jobId}/{file} {
+      function myCode() {
+        return /databases/(default)/documents/organizations/$(orgId)/accessCodes/$(request.auth.uid);
+      }
+
+      function inOrg() {
+        return request.auth != null
+          && request.auth.token.get('orgId', '') == orgId
+          && firestore.exists(myCode())
+          && firestore.get(myCode()).data.get('orgId', '') == orgId;
+      }
+
+      function isOrgAdmin() {
+        return inOrg() && firestore.get(myCode()).data.get('role', 'worker') == 'admin';
+      }
+
+      allow read: if inOrg() && (request.auth.uid == uid || isOrgAdmin());
+      allow create, update: if inOrg()
         && request.auth.uid == uid
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
     }
+
+    // Κάθε άλλη διαδρομή (και το παλιό jobPhotos/{uid}/… του root): καμία πρόσβαση.
   }
 }

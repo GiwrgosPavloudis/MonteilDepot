@@ -1,16 +1,17 @@
 /**
  * Web Push (Firebase Cloud Messaging) για τους Διαχειριστές: εγγραφή/διαγραφή αυτής της συσκευής.
- * Τα tokens αποθηκεύονται στο notificationSettings/{uid}.tokens (μία εγγραφή ανά συσκευή) και
+ * Τα tokens αποθηκεύονται στο organizations/{orgId}/notificationSettings/{uid}.tokens (μία εγγραφή ανά συσκευή) και
  * τα χρησιμοποιεί ο server (functions/src/notifications.ts). Τις ειδοποιήσεις τις εμφανίζει ο
  * service worker της εφαρμογής (sw/sw.ts).
  *
  * iPhone: λειτουργεί μόνο από iOS 16.4 και μόνο όταν η εφαρμογή έχει προστεθεί στην αρχική
  * οθόνη από το Safari και ανοίγει από εκεί· η άδεια ζητείται μόνο μετά από πάτημα κουμπιού.
  */
-import { arrayRemove, arrayUnion, doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, serverTimestamp, setDoc } from 'firebase/firestore';
+import { dataDoc } from './firestorePaths';
 import { deleteToken, getMessaging, getToken, isSupported } from 'firebase/messaging';
 
-import { app, db, isFirebaseConfigured } from './firebase';
+import { app, db } from './firebase';
 
 // Δημόσιο κλειδί Web Push (Firebase Console → Project settings → Cloud Messaging → Web Push certificates).
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY || '';
@@ -21,7 +22,7 @@ export type PushSupport =
   | 'ready' // υποστηρίζεται — μπορεί να ζητηθεί άδεια
   | 'ios-install' // iPhone/iPad σε Safari: πρώτα «Προσθήκη στην οθόνη αφετηρίας»
   | 'unsupported' // ο browser δεν υποστηρίζει Web Push
-  | 'not-configured'; // λείπει Firebase ή VAPID key
+  | 'not-configured'; // λείπει το VAPID key
 
 const isIos = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -32,7 +33,7 @@ export const isStandalone = () =>
   Boolean((navigator as { standalone?: boolean }).standalone);
 
 export const getPushSupport = async (): Promise<PushSupport> => {
-  if (!isFirebaseConfigured || !app || !db || !VAPID_KEY) return 'not-configured';
+  if (!VAPID_KEY) return 'not-configured';
   // Στο iPhone το PushManager υπάρχει μόνο στην εγκατεστημένη εφαρμογή.
   if (isIos() && !isStandalone()) return 'ios-install';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
@@ -61,8 +62,7 @@ const serviceWorkerReady = (): Promise<ServiceWorkerRegistration> =>
   ]);
 
 /** Ζητά άδεια (πρέπει να καλείται από πάτημα κουμπιού) και εγγράφει τη συσκευή. */
-export const enablePush = async (uid: string): Promise<string> => {
-  if (!app || !db) throw new Error('Δεν υπάρχει σύνδεση με Firebase.');
+export const enablePush = async (orgId: string, uid: string): Promise<string> => {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
     throw new Error(
@@ -76,7 +76,7 @@ export const enablePush = async (uid: string): Promise<string> => {
     serviceWorkerRegistration: await serviceWorkerReady(),
   });
   await setDoc(
-    doc(db, 'notificationSettings', uid),
+    dataDoc(db, orgId, 'notificationSettings', uid),
     { tokens: arrayUnion(token), updatedAt: serverTimestamp() },
     { merge: true }
   );
@@ -89,16 +89,16 @@ export const enablePush = async (uid: string): Promise<string> => {
 };
 
 /** Σταματά τις ειδοποιήσεις σε αυτή τη συσκευή (οι άλλες συσκευές του χρήστη δεν επηρεάζονται). */
-export const disablePush = async (uid: string): Promise<void> => {
+export const disablePush = async (orgId: string, uid: string): Promise<void> => {
   const token = getDeviceToken();
-  if (db && token) {
+  if (token) {
     await setDoc(
-      doc(db, 'notificationSettings', uid),
+      dataDoc(db, orgId, 'notificationSettings', uid),
       { tokens: arrayRemove(token), updatedAt: serverTimestamp() },
       { merge: true }
     );
   }
-  if (app) await deleteToken(getMessaging(app)).catch(() => undefined);
+  await deleteToken(getMessaging(app)).catch(() => undefined);
   try {
     localStorage.removeItem(DEVICE_TOKEN_KEY);
   } catch {

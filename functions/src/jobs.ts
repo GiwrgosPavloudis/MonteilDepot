@@ -3,26 +3,36 @@
  * Γίνεται στον server, ώστε η ένδειξη να μην εξαρτάται από τη συσκευή του εργάτη, και ώστε ο
  * μέσος όρος να φτάνει στον Εργάτη (`locationStats`) χωρίς να διαβάζει ξένες εργασίες.
  *
- *   locationStats/{locationId}  { products: { [productId]: number[] }, jobIds: string[] }
+ * Όλα διαβάζονται και γράφονται στον οργανισμό της εργασίας (από τη διαδρομή του trigger):
+ *   organizations/{orgId}/locationStats/{locationId}  { products: { [productId]: number[] }, jobIds: string[] }
+ *   organizations/{orgId}/jobCosts/{jobId}
  */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import type { Change, FirestoreEvent, QueryDocumentSnapshot } from 'firebase-functions/v2/firestore';
 
 import { applyTotals, costOfProducts, JOB_CONFIG, totalsByProduct } from './jobs-logic.js';
 import type { BottleRow } from './jobs-logic.js';
-import { db } from './shared.js';
+import { isFreshEvent } from './org-logic.js';
+import { orgTriggerPath } from './paths.js';
+import { db, orgStore } from './shared.js';
+import type { Store } from './shared.js';
 
 // Αρκετά ids ώστε μια επανάληψη του trigger να μη μετρήσει την ίδια εργασία δύο φορές.
 const MAX_TRACKED_JOBS = 100;
 
-export const onJobSubmitted = onDocumentUpdated('jobs/{jobId}', async (event) => {
+type JobEvent = FirestoreEvent<Change<QueryDocumentSnapshot> | undefined, Record<string, string>>;
+
+const handleJobSubmitted = async (store: Store, event: JobEvent) => {
   const before = event.data?.before.data();
   const after = event.data?.after.data();
   if (!before || !after || before.status === 'submitted' || after.status !== 'submitted') return;
+  // Μόνο η ώρα του γεγονότος (όχι το `checkoutAt`): μια υποβολή που συγχρονίζεται αργά μετρά κανονικά.
+  if (!isFreshEvent(Date.parse(event.time), Date.now())) return;
 
   const jobId = event.params.jobId;
-  const jobRef = db.doc(`jobs/${jobId}`);
-  const statsRef = db.doc(`locationStats/${String(after.locationId)}`);
-  const bottlesSnap = await db.collection('jobConsumables').where('jobId', '==', jobId).get();
+  const jobRef = store.doc('jobs', jobId);
+  const statsRef = store.doc('locationStats', String(after.locationId));
+  const bottlesSnap = await store.collection('jobConsumables').where('jobId', '==', jobId).get();
   const bottles: BottleRow[] = bottlesSnap.docs.map((doc) => ({
     productId: String(doc.get('productId')),
     productName: String(doc.get('productName') ?? ''),
@@ -31,15 +41,16 @@ export const onJobSubmitted = onDocumentUpdated('jobs/{jobId}', async (event) =>
   }));
   const incompleteBottles = bottles.filter((bottle) => bottle.consumedAmount === null).length;
   const totals = totalsByProduct(bottles);
-  const missingPhoto = JOB_CONFIG.requireCheckoutPhoto && !after.checkoutPhotoUrl && !after.photoPending;
+  // Στον οργανισμό η φωτογραφία είναι διαδρομή στο Storage· στο root (μέχρι το βήμα 9) download URL.
+  const missingPhoto = JOB_CONFIG.requireCheckoutPhoto && !after.checkoutPhotoPath && !after.checkoutPhotoUrl && !after.photoPending;
 
   const productIds = totals.map((total) => total.productId);
 
   await db.runTransaction(async (tx) => {
     const [stats, itemSnaps, priceSnaps] = await Promise.all([
       tx.get(statsRef),
-      productIds.length > 0 ? tx.getAll(...productIds.map((id) => db.doc(`items/${id}`))) : Promise.resolve([]),
-      productIds.length > 0 ? tx.getAll(...productIds.map((id) => db.doc(`itemPrices/${id}`))) : Promise.resolve([]),
+      productIds.length > 0 ? tx.getAll(...productIds.map((id) => store.doc('items', id))) : Promise.resolve([]),
+      productIds.length > 0 ? tx.getAll(...productIds.map((id) => store.doc('itemPrices', id))) : Promise.resolve([]),
     ]);
     const jobIds: string[] = stats.get('jobIds') ?? [];
     if (jobIds.includes(jobId)) return;
@@ -55,7 +66,7 @@ export const onJobSubmitted = onDocumentUpdated('jobs/{jobId}', async (event) =>
       return price === undefined ? [] : [[snap.id, price]];
     }));
     const sizes = Object.fromEntries(itemSnaps.map((snap) => [snap.id, numberField(snap, 'packageSizeMl')]));
-    tx.set(db.doc(`jobCosts/${jobId}`), {
+    tx.set(store.doc('jobCosts', jobId), {
       jobId,
       workerId: after.workerId,
       workerName: after.workerName,
@@ -72,4 +83,8 @@ export const onJobSubmitted = onDocumentUpdated('jobs/{jobId}', async (event) =>
       missingPhoto,
     });
   });
-});
+};
+
+export const onJobSubmitted = onDocumentUpdated(orgTriggerPath('jobs', 'jobId'), (event) =>
+  handleJobSubmitted(orgStore(event.params.orgId), event)
+);

@@ -7,21 +7,20 @@ import { normalizeSearch } from './search.ts';
  * Τα μηχανήματα δεν έχουν ποτέ έλλειψη (μόνο βλάβες) — όλα τα helpers τα αγνοούν.
  */
 
-/** Οτιδήποτε άγνωστο ή παλιό (είδη πριν το migration) γίνεται `none`. */
+/** Οτιδήποτε άγνωστο γίνεται `none` (ένα χαλασμένο έγγραφο δεν ρίχνει τη λίστα). */
 export const parseStockStatus = (value: unknown): StockStatus =>
   value === 'low' || value === 'out' ? value : 'none';
 
 // ── Τύπος είδους: Αναλώσιμο / Μηχάνημα ──
 
-/** Κατηγορίες που σημαίνουν «Μηχάνημα» όταν το είδος δεν έχει ρητό τύπο (ίδιες στα rules). */
+/** Κατηγορίες που προτείνουν «Μηχάνημα» στη φόρμα είδους και στην εισαγωγή αρχείου (`inferKind`). */
 const MACHINE_CATEGORIES = ['μηχανηματα', 'μηχανημα'];
 
 export const inferKind = (category: string | undefined): ItemKind =>
   MACHINE_CATEGORIES.includes(normalizeSearch(category ?? '')) ? 'machine' : 'consumable';
 
-/** Ρητός τύπος αν υπάρχει (ο Διαχειριστής μπορεί να τον αλλάξει), αλλιώς από την κατηγορία. */
-export const parseKind = (value: unknown, category: string | undefined): ItemKind =>
-  value === 'machine' || value === 'consumable' ? value : inferKind(category);
+/** Ο τύπος που είναι γραμμένος στο είδος. Η φόρμα και η εισαγωγή γράφουν πάντα `kind`· ό,τι άλλο είναι αναλώσιμο. */
+export const parseKind = (value: unknown): ItemKind => (value === 'machine' ? 'machine' : 'consumable');
 
 export const KIND_LABEL: Record<ItemKind, string> = { consumable: 'Αναλώσιμο', machine: 'Μηχάνημα' };
 

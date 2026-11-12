@@ -5,6 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { COMMIT, DOCS, FS, ROOT, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -12,9 +13,6 @@ const OUT = path.join(HERE, 'shots');
 await mkdir(OUT, { recursive: true });
 const PHOTO = process.argv[2] ?? fileURLToPath(new URL('../../public/pwa-512.png', import.meta.url));
 const APP = 'http://localhost:5273/';
-const ROOT = 'http://127.0.0.1:8180/emulator/v1/projects/demo-stocktracer/databases/(default)/documents';
-const FS = 'http://127.0.0.1:8180/v1/projects/demo-stocktracer/databases/(default)/documents';
-const DOCS = 'projects/demo-stocktracer/databases/(default)/documents';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 
 const results = [];
@@ -63,6 +61,7 @@ const phone = async () => {
 const login = async (page, name, code) => {
   await page.goto(APP);
   await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
+  await fillOrg(page);
   await page.locator('#login-name').fill(name);
   for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });
@@ -265,7 +264,7 @@ await admin.waitForTimeout(300);
 // ── 7. Rules μέσω API ──
 {
   const auth = (u) => ({ Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' });
-  const commit = (u, writes) => fetch(`${FS}:commit`, { method: 'POST', headers: auth(u), body: JSON.stringify({ writes }) }).then((r) => r.status);
+  const commit = (u, writes) => fetch(`${COMMIT}`, { method: 'POST', headers: auth(u), body: JSON.stringify({ writes }) }).then((r) => r.status);
   const stamp = (...f) => f.map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }));
   const t = Date.now();
   const newJob = (id, productId, productName, snapshot) => commit(maria, [

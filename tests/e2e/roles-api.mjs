@@ -1,9 +1,8 @@
 // Διαχωρισμός ρόλων — έλεγχος στον server με απευθείας κλήσεις API (χωρίς UI).
 import { provision } from './provision.mjs';
 import { writeFile } from 'node:fs/promises';
+import { COMMIT, DOCS, FS, ORG_CODE } from './paths.mjs';
 
-const FS = 'http://127.0.0.1:8180/v1/projects/demo-stocktracer/databases/(default)/documents';
-const DOCS = 'projects/demo-stocktracer/databases/(default)/documents';
 const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,7 +33,7 @@ const signIn = async (customToken) =>
   })).json()).idToken;
 const uidOf = (t) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).user_id;
 const login = async (label, code) => {
-  let r = await call('loginWithCode', { label, code });
+  let r = await call('loginWithCode', { orgCode: ORG_CODE, label, code });
   if (r.error) r = await provision(label, code);
   if (r.error) throw new Error(`${label}: ${r.error.message}`);
   const token = await signIn(r.result.token);
@@ -42,7 +41,7 @@ const login = async (label, code) => {
 };
 const S = (v) => ({ stringValue: v });
 const auth = (u) => ({ Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' });
-const commit = async (u, writes) => (await fetch(`${FS}:commit`, { method: 'POST', headers: auth(u), body: JSON.stringify({ writes }) })).status;
+const commit = async (u, writes) => (await fetch(`${COMMIT}`, { method: 'POST', headers: auth(u), body: JSON.stringify({ writes }) })).status;
 const patch = async (u, path, fields) => {
   const mask = Object.keys(fields).map((f) => `updateMask.fieldPaths=${f}`).join('&');
   return (await fetch(`${FS}/${path}?${mask}`, { method: 'PATCH', headers: auth(u), body: JSON.stringify({ fields }) })).status;
@@ -210,7 +209,7 @@ check('Ο Νίκος: αναφορά → 403', (await commit(other, reportWrites
 const refresh = await fetch('http://127.0.0.1:9199/securetoken.googleapis.com/v1/token?key=demo-api-key', {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=invalid',
 });
-check('Ο Νίκος: δεν μπορεί να συνδεθεί ξανά με τον παλιό κωδικό', outcome(await call('loginWithCode', { label: 'Νίκος', code: '2222' })) === 'PERMISSION_DENIED');
+check('Ο Νίκος: δεν μπορεί να συνδεθεί ξανά με τον παλιό κωδικό', outcome(await call('loginWithCode', { orgCode: ORG_CODE, label: 'Νίκος', code: '2222' })) === 'PERMISSION_DENIED');
 void refresh;
 
 // Καθαρισμός ειδών δοκιμής

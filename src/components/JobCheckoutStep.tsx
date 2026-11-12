@@ -28,7 +28,7 @@ export const JobCheckoutStep: React.FC<{
   const ready = bottles.filter((bottle) => bottle.remainingFraction !== null).length;
   const pieces = bottles.filter(isPieceBottle).length;
   const onlyPieces = pieces > 0 && pieces === bottles.length;
-  const hasPhoto = Boolean(job.checkoutPhotoUrl || job.photoPending);
+  const hasPhoto = Boolean(job.checkoutPhotoPath || job.photoPending);
 
   const handlePhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];

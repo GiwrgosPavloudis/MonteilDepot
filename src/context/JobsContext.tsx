@@ -1,7 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addDoc,
-  collection,
   deleteDoc,
   doc,
   limit,
@@ -15,10 +14,11 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import type { DocumentData, DocumentSnapshot } from 'firebase/firestore';
-import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { dataCollection, dataDoc, jobPhotoPath, jobPhotoRef } from '../lib/firestorePaths';
+import { uploadBytes } from 'firebase/storage';
 
-import { db, isFirebaseConfigured, storage } from '../lib/firebase';
-import { anomalyAverage, consumedFor, costOfProducts, historyFromJobs, liquidTotals, rejectedBottlesMessage, summarizeBottles } from '../lib/consumption';
+import { db, storage } from '../lib/firebase';
+import { consumedFor, rejectedBottlesMessage } from '../lib/consumption';
 import { parseMeasureMode } from '../lib/measure';
 import { compressPhoto, deleteLocalPhoto, loadLocalPhoto, savePhotoLocally } from '../lib/jobPhotos';
 import { normalizeSearch } from '../lib/search';
@@ -34,8 +34,8 @@ interface JobsContextType {
   /** Κόστος υποβληθεισών εργασίας ανά id. Μόνο για Διαχειριστή: για Εργάτη είναι πάντα κενό. */
   jobCosts: Readonly<Record<string, JobCost>>;
   loading: boolean;
-  /** Καταναλώσεις του προϊόντος στην τοποθεσία (παλαιότερες → νεότερες), χωρίς την `excludeJobId`. */
-  locationHistory: (locationId: string, productId: string, excludeJobId?: string) => number[];
+  /** Καταναλώσεις του προϊόντος στην τοποθεσία (παλαιότερες → νεότερες), από το `locationStats`. */
+  locationHistory: (locationId: string, productId: string) => number[];
   addLocation: (name: string, address: string) => void;
   setLocationActive: (id: string, active: boolean) => void;
   addJob: (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>) => void;
@@ -59,8 +59,6 @@ interface JobsContextType {
 
 const JobsContext = createContext<JobsContextType | undefined>(undefined);
 
-const LOCAL_KEY = 'stocktracer_jobs_v1';
-const CHANNEL = 'stocktracer_jobs_sync_v1';
 // Οι παλαιότερες εργασίες μένουν στη βάση· ο Διαχειριστής φορτώνει τις πιο πρόσφατες.
 const ADMIN_JOB_LIMIT = 500;
 const ADMIN_BOTTLE_LIMIT = 3000;
@@ -68,28 +66,7 @@ const ADMIN_BOTTLE_LIMIT = 3000;
 const START_BATCH_PRODUCTS = 10;
 const REJECTED_TOAST_MS = 8000;
 
-const remoteDb = isFirebaseConfigured ? db : null;
 const NO_COSTS: Readonly<Record<string, JobCost>> = {};
-
-interface LocalData {
-  locations: JobLocation[];
-  jobs: Job[];
-  consumables: JobConsumable[];
-  jobCosts?: Record<string, JobCost>;
-}
-
-const EMPTY: LocalData = { locations: [], jobs: [], consumables: [] };
-
-const readLocal = (): LocalData => {
-  if (remoteDb) return EMPTY;
-  try {
-    return { ...EMPTY, ...JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}') };
-  } catch {
-    return EMPTY;
-  }
-};
-
-const newId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const millis = (value: unknown): number | undefined => {
   const candidate = value as { toMillis?: () => number } | number | null | undefined;
@@ -124,7 +101,7 @@ const toJob = (snap: DocumentSnapshot<DocumentData>): Job => {
     createdAt: millis(d.createdAt) ?? 0,
     checkinAt: millis(d.checkinAt),
     checkoutAt: millis(d.checkoutAt),
-    checkoutPhotoUrl: typeof d.checkoutPhotoUrl === 'string' ? d.checkoutPhotoUrl : undefined,
+    checkoutPhotoPath: typeof d.checkoutPhotoPath === 'string' ? d.checkoutPhotoPath : undefined,
     photoPending: d.photoPending === true,
     workerNote: typeof d.workerNote === 'string' ? d.workerNote : undefined,
     anomaly: d.anomaly === true,
@@ -174,48 +151,22 @@ const byNewest = (a: Job, b: Job) => (b.checkoutAt ?? b.checkinAt ?? b.createdAt
  */
 export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, isAdmin } = useAuth();
-  const { items, itemPrices, showToast, trackSave } = useStock();
-  const uid = currentUser?.id ?? null;
+  const { showToast, trackSave } = useStock();
+  // Χωρίς οργανισμό (παλιά συνεδρία χωρίς δίκτυο) δεν υπάρχουν δεδομένα για τη συνεδρία.
+  const uid = currentUser?.orgId ? currentUser.id : null;
+  // Όλα τα δεδομένα είναι στον οργανισμό της συνεδρίας (organizations/{orgId}/…).
+  const orgId = currentUser?.orgId ?? '';
 
-  const [local, setLocal] = useState<LocalData>(readLocal);
-  const localRef = useRef(local);
-  const channelRef = useRef<BroadcastChannel | null>(null);
   const [locations, setLocations] = useState<JobLocation[]>([]);
   const [remoteJobs, setRemoteJobs] = useState<Job[]>([]);
   const [remoteBottles, setRemoteBottles] = useState<JobConsumable[]>([]);
   const [stats, setStats] = useState<Record<string, Record<string, number[]>>>({});
   const [remoteCosts, setRemoteCosts] = useState<Record<string, JobCost>>({});
-  const [loading, setLoading] = useState(Boolean(remoteDb));
+  const [loading, setLoading] = useState(true);
   // Μπουκάλια που έβγαλε ο ίδιος ο χρήστης: η εξαφάνισή τους δεν είναι απόρριψη από τον server.
   const removedBottles = useRef<Set<string>>(new Set());
 
-  const commitLocal = useCallback((patch: Partial<LocalData>) => {
-    const next = { ...localRef.current, ...patch };
-    localRef.current = next;
-    setLocal(next);
-    try {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(next));
-    } catch {
-      // storage full or unavailable — keep in-memory state
-    }
-    channelRef.current?.postMessage(next);
-  }, []);
-
-  // Local mode: συγχρονισμός μεταξύ καρτελών.
   useEffect(() => {
-    if (remoteDb || typeof BroadcastChannel === 'undefined') return;
-    const channel = new BroadcastChannel(CHANNEL);
-    channelRef.current = channel;
-    channel.onmessage = (event: MessageEvent<LocalData>) => {
-      localRef.current = event.data;
-      setLocal(event.data);
-    };
-    return () => channel.close();
-  }, []);
-
-  useEffect(() => {
-    const firestore = remoteDb;
-    if (!firestore) return;
     if (!uid) {
       setLocations([]);
       setRemoteJobs([]);
@@ -226,12 +177,12 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const onError = (err: unknown) => console.warn('Jobs sync failed:', err);
     const unconfirmedBottles = new Map<string, string>();
-    const jobsRef = collection(firestore, 'jobs');
-    const bottlesRef = collection(firestore, 'jobConsumables');
+    const jobsRef = dataCollection(db, orgId, 'jobs');
+    const bottlesRef = dataCollection(db, orgId, 'jobConsumables');
     const unsubs = [
-      onSnapshot(collection(firestore, 'locations'), (snap) => setLocations(snap.docs.map(toLocation)), onError),
+      onSnapshot(dataCollection(db, orgId, 'locations'), (snap) => setLocations(snap.docs.map(toLocation)), onError),
       onSnapshot(
-        collection(firestore, 'locationStats'),
+        dataCollection(db, orgId, 'locationStats'),
         (snap) =>
           setStats(Object.fromEntries(snap.docs.map((d) => [d.id, (d.get('products') ?? {}) as Record<string, number[]>]))),
         onError
@@ -276,7 +227,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (isAdmin) {
       unsubs.push(
         onSnapshot(
-          query(collection(firestore, 'jobCosts'), orderBy('checkoutAt', 'desc'), limit(ADMIN_JOB_LIMIT)),
+          query(dataCollection(db, orgId, 'jobCosts'), orderBy('checkoutAt', 'desc'), limit(ADMIN_JOB_LIMIT)),
           (snap) => setRemoteCosts(Object.fromEntries(snap.docs.map((d) => [d.id, toJobCost(d)]))),
           onError
         )
@@ -284,21 +235,17 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     return () => unsubs.forEach((unsub) => unsub());
     // showToast: δεν χρειάζεται νέος listener όταν αλλάζει.
-  }, [uid, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [uid, orgId, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const jobs = useMemo(() => [...(remoteDb ? remoteJobs : local.jobs)].sort(byNewest), [remoteJobs, local.jobs]);
-  const consumables = remoteDb ? remoteBottles : local.consumables;
-  const allLocations = remoteDb ? locations : local.locations;
-  const jobCosts = isAdmin ? (remoteDb ? remoteCosts : (local.jobCosts ?? NO_COSTS)) : NO_COSTS;
+  const jobs = useMemo(() => [...remoteJobs].sort(byNewest), [remoteJobs]);
+  const consumables = remoteBottles;
+  const jobCosts = isAdmin ? remoteCosts : NO_COSTS;
   const sortedLocations = useMemo(
-    () => [...allLocations].sort((a, b) => a.name.localeCompare(b.name, 'el')),
-    [allLocations]
+    () => [...locations].sort((a, b) => a.name.localeCompare(b.name, 'el')),
+    [locations]
   );
 
-  const locationHistory = (locationId: string, productId: string, excludeJobId?: string) =>
-    remoteDb
-      ? (stats[locationId]?.[productId] ?? [])
-      : historyFromJobs(localRef.current.jobs, localRef.current.consumables, locationId, productId, excludeJobId);
+  const locationHistory = (locationId: string, productId: string) => stats[locationId]?.[productId] ?? [];
 
   const reportError = (err: unknown) => {
     console.warn('Jobs write failed:', err);
@@ -315,24 +262,14 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const addLocation = (name: string, address: string) => {
     const label = `Το έργο «${name}» προστέθηκε`;
-    if (!remoteDb) {
-      const entry: JobLocation = { id: newId('loc'), name, address, active: true, createdAt: Date.now() };
-      commitLocal({ locations: [...localRef.current.locations, entry] });
-      showToast(label);
-      return;
-    }
-    trackSave(setDoc(doc(collection(remoteDb, 'locations')), { name, address, active: true, createdAt: serverTimestamp() }), label, {
+    trackSave(setDoc(doc(dataCollection(db, orgId, 'locations')), { name, address, active: true, createdAt: serverTimestamp() }), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportError,
     });
   };
 
   const setLocationActive = (id: string, active: boolean) => {
-    if (!remoteDb) {
-      commitLocal({ locations: localRef.current.locations.map((l) => (l.id === id ? { ...l, active } : l)) });
-      return;
-    }
-    updateDoc(doc(remoteDb, 'locations', id), { active }).catch(reportError);
+    updateDoc(dataDoc(db, orgId, 'locations', id), { active }).catch(reportError);
   };
 
   const addJob = (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>) => {
@@ -345,23 +282,14 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       status: 'assigned' as const,
     };
     const label = `Η εργασία ανατέθηκε: ${worker.label}`;
-    if (!remoteDb) {
-      commitLocal({ jobs: [{ ...base, id: newId('job'), createdAt: Date.now() }, ...localRef.current.jobs] });
-      showToast(label);
-      return;
-    }
-    trackSave(setDoc(doc(collection(remoteDb, 'jobs')), { ...base, createdAt: serverTimestamp() }), label, {
+    trackSave(setDoc(doc(dataCollection(db, orgId, 'jobs')), { ...base, createdAt: serverTimestamp() }), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: reportError,
     });
   };
 
   const deleteJob = (id: string) => {
-    if (!remoteDb) {
-      commitLocal({ jobs: localRef.current.jobs.filter((job) => job.id !== id) });
-    } else {
-      deleteDoc(doc(remoteDb, 'jobs', id)).catch(reportError);
-    }
+    deleteDoc(dataDoc(db, orgId, 'jobs', id)).catch(reportError);
     showToast('Η εργασία διαγράφηκε');
   };
 
@@ -372,11 +300,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Ίδιο όνομα → ίδιο id: δύο εργάτες, έστω χωρίς σύνδεση, δεν φτιάχνουν διπλό έργο.
     const id = `project-${normalizeSearch(name).replace(/\//g, '-')}`;
     const project: JobLocation = { id, name, address: '', active: true, createdAt: Date.now() };
-    if (!remoteDb) {
-      commitLocal({ locations: [...localRef.current.locations, project] });
-      return project;
-    }
-    setDoc(doc(remoteDb, 'locations', id), {
+    setDoc(dataDoc(db, orgId, 'locations', id), {
       name,
       address: '',
       active: true,
@@ -419,34 +343,11 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       status: 'in_progress' as const,
     };
 
-    if (!remoteDb) {
-      const now = Date.now();
-      const jobId = job?.id ?? newId('job');
-      commitLocal({
-        jobs: job
-          ? localRef.current.jobs.map((j) => (j.id === job.id ? { ...j, status: 'in_progress' as const, checkinAt: now } : j))
-          : [{ ...newJob, id: jobId, createdAt: now, checkinAt: now }, ...localRef.current.jobs],
-        consumables: [
-          ...localRef.current.consumables,
-          ...valid.flatMap(({ item, count, size }) =>
-            Array.from({ length: count }, () => ({
-              ...bottleFields(project.id, item, bottleSize(item, size)),
-              jobId,
-              id: newId('bottle'),
-              createdAt: now,
-            }))
-          ),
-        ],
-      });
-      return;
-    }
-
-    const firestore = remoteDb;
-    const jobRef = job ? doc(firestore, 'jobs', job.id) : doc(collection(firestore, 'jobs'));
+    const jobRef = job ? dataDoc(db, orgId, 'jobs', job.id) : doc(dataCollection(db, orgId, 'jobs'));
     // Τα rules διαβάζουν κάθε προϊόν, με όριο αναγνώσεων ανά batch: η εργασία μπαίνει στο πρώτο.
     const commits: Array<Promise<void>> = [];
     for (let start = 0; start < valid.length; start += START_BATCH_PRODUCTS) {
-      const batch = writeBatch(firestore);
+      const batch = writeBatch(db);
       if (start === 0 && !job) {
         batch.set(jobRef, { ...newJob, createdAt: serverTimestamp(), checkinAt: serverTimestamp(), updatedAt: serverTimestamp() });
       } else if (start === 0) {
@@ -454,7 +355,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       valid.slice(start, start + START_BATCH_PRODUCTS).forEach(({ item, count, size }) => {
         for (let n = 0; n < count; n += 1) {
-          batch.set(doc(collection(firestore, 'jobConsumables')), {
+          batch.set(doc(dataCollection(db, orgId, 'jobConsumables')), {
             ...bottleFields(project.id, item, bottleSize(item, size)),
             jobId: jobRef.id,
             createdAt: serverTimestamp(),
@@ -476,16 +377,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addBottle: JobsContextType['addBottle'] = (job, item, size) => {
     const packageSize = bottleSize(item, size);
     if (!uid || !canAdd(item, packageSize)) return;
-    if (!remoteDb) {
-      commitLocal({
-        consumables: [
-          ...localRef.current.consumables,
-          { ...bottleFields(job.locationId, item, packageSize), jobId: job.id, id: newId('bottle'), createdAt: Date.now() },
-        ],
-      });
-      return;
-    }
-    addDoc(collection(remoteDb, 'jobConsumables'), {
+    addDoc(dataCollection(db, orgId, 'jobConsumables'), {
       ...bottleFields(job.locationId, item, packageSize),
       jobId: job.id,
       createdAt: serverTimestamp(),
@@ -493,25 +385,13 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const removeBottle: JobsContextType['removeBottle'] = (bottle) => {
-    if (!remoteDb) {
-      commitLocal({ consumables: localRef.current.consumables.filter((b) => b.id !== bottle.id) });
-      return;
-    }
     removedBottles.current.add(bottle.id);
-    deleteDoc(doc(remoteDb, 'jobConsumables', bottle.id)).catch(reportError);
+    deleteDoc(dataDoc(db, orgId, 'jobConsumables', bottle.id)).catch(reportError);
   };
 
   const setRemaining: JobsContextType['setRemaining'] = (bottle, remainingFraction) => {
     const consumed = consumedFor(bottle, remainingFraction);
-    if (!remoteDb) {
-      commitLocal({
-        consumables: localRef.current.consumables.map((b) =>
-          b.id === bottle.id ? { ...b, remainingFraction, consumedAmount: consumed } : b
-        ),
-      });
-      return;
-    }
-    updateDoc(doc(remoteDb, 'jobConsumables', bottle.id), {
+    updateDoc(dataDoc(db, orgId, 'jobConsumables', bottle.id), {
       remainingFraction,
       consumedAmount: consumed,
       updatedAt: serverTimestamp(),
@@ -521,38 +401,33 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Ανέβασμα από τη συσκευή. Αν αποτύχει, η φωτογραφία μένει τοπικά και ξαναδοκιμάζει.
   const uploading = useRef<Set<string>>(new Set());
   const uploadPhoto = useCallback(async (jobId: string, ownerId: string) => {
-    if (!remoteDb || !storage || uploading.current.has(jobId) || !navigator.onLine) return;
+    if (uploading.current.has(jobId) || !navigator.onLine) return;
     uploading.current.add(jobId);
     try {
       const photo = await loadLocalPhoto(jobId);
       if (!photo) return;
-      const target = storageRef(storage, `jobPhotos/${ownerId}/${jobId}/checkout.jpg`);
-      await uploadBytes(target, photo, { contentType: photo.type || 'image/jpeg' });
-      const url = await getDownloadURL(target);
-      await updateDoc(doc(remoteDb, 'jobs', jobId), { checkoutPhotoUrl: url, photoPending: false, updatedAt: serverTimestamp() });
+      // Κρατιέται η διαδρομή, όχι download URL: η φωτογραφία διαβάζεται μόνο μέσω των Storage rules.
+      const path = jobPhotoPath(orgId, ownerId, jobId);
+      await uploadBytes(jobPhotoRef(storage, orgId, path), photo, { contentType: photo.type || 'image/jpeg' });
+      await updateDoc(dataDoc(db, orgId, 'jobs', jobId), { checkoutPhotoPath: path, photoPending: false, updatedAt: serverTimestamp() });
       await deleteLocalPhoto(jobId);
     } catch (err) {
       console.warn('Photo upload failed, will retry:', err);
     } finally {
       uploading.current.delete(jobId);
     }
-  }, []);
+  }, [orgId]);
 
   const saveCheckoutPhoto: JobsContextType['saveCheckoutPhoto'] = async (job, file) => {
     await savePhotoLocally(job.id, await compressPhoto(file));
-    if (!remoteDb) {
-      // Local mode: η φωτογραφία μένει στη συσκευή («local» = δες στο IndexedDB).
-      commitLocal({ jobs: localRef.current.jobs.map((j) => (j.id === job.id ? { ...j, checkoutPhotoUrl: 'local' } : j)) });
-      return;
-    }
     // Χωρίς await: εκτός σύνδεσης η υπόσχεση δεν ολοκληρώνεται, και η φωτογραφία είναι ήδη στη συσκευή.
-    updateDoc(doc(remoteDb, 'jobs', job.id), { photoPending: true, updatedAt: serverTimestamp() }).catch(reportError);
+    updateDoc(dataDoc(db, orgId, 'jobs', job.id), { photoPending: true, updatedAt: serverTimestamp() }).catch(reportError);
     void uploadPhoto(job.id, job.workerId);
   };
 
   // Όσες φωτογραφίες περιμένουν: με το άνοιγμα της εφαρμογής και όταν επανέλθει η σύνδεση.
   useEffect(() => {
-    if (!remoteDb || !uid) return;
+    if (!uid) return;
     const flush = () =>
       remoteJobs
         .filter((job) => job.workerId === uid && job.photoPending)
@@ -565,41 +440,8 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const submitJob: JobsContextType['submitJob'] = (job, note) => {
     const workerNote = note.trim().slice(0, 1000);
     const label = 'Η εργασία υποβλήθηκε';
-    if (!remoteDb) {
-      // Χωρίς server, τα σύνολα και την ανωμαλία τα υπολογίζει η συσκευή.
-      const anomalies = liquidTotals(summarizeBottles(localRef.current.consumables.filter((b) => b.jobId === job.id))).flatMap((total) => {
-        const average = anomalyAverage(total.consumed, locationHistory(job.locationId, total.productId, job.id));
-        return average === null
-          ? []
-          : [{ productId: total.productId, productName: total.productName, consumed: total.consumed, average }];
-      });
-      const now = Date.now();
-      const totals = summarizeBottles(localRef.current.consumables.filter((b) => b.jobId === job.id));
-      const sizes = Object.fromEntries(items.map((item) => [item.id, item.packageSizeMl]));
-      commitLocal({
-        jobs: localRef.current.jobs.map((j) =>
-          j.id === job.id
-            ? { ...j, status: 'submitted', checkoutAt: now, workerNote: workerNote || undefined, anomalies, anomaly: anomalies.length > 0 }
-            : j
-        ),
-        jobCosts: {
-          ...localRef.current.jobCosts,
-          [job.id]: {
-            jobId: job.id,
-            workerId: job.workerId,
-            workerName: job.workerName,
-            locationId: job.locationId,
-            locationName: job.locationName,
-            checkoutAt: now,
-            ...costOfProducts(totals, itemPrices, sizes),
-          },
-        },
-      });
-      showToast(label);
-      return;
-    }
     trackSave(
-      updateDoc(doc(remoteDb, 'jobs', job.id), {
+      updateDoc(dataDoc(db, orgId, 'jobs', job.id), {
         status: 'submitted',
         checkoutAt: serverTimestamp(),
         ...(workerNote ? { workerNote } : {}),

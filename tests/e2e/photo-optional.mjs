@@ -5,6 +5,7 @@ import { provision } from './provision.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { FS, ORG_PHOTO, ROOT, fillOrg } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -12,8 +13,6 @@ const OUT = path.join(HERE, 'shots');
 await mkdir(OUT, { recursive: true });
 const PHOTO = process.argv[2] ?? fileURLToPath(new URL('../../public/pwa-512.png', import.meta.url));
 const APP = 'http://localhost:5273/';
-const ROOT = 'http://127.0.0.1:8180/emulator/v1/projects/demo-stocktracer/databases/(default)/documents';
-const FS = 'http://127.0.0.1:8180/v1/projects/demo-stocktracer/databases/(default)/documents';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 
 const results = [];
@@ -46,6 +45,7 @@ const open = async (width) => {
 const login = async (page, name, code) => {
   await page.goto(APP);
   await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
+  await fillOrg(page);
   await page.locator('#login-name').fill(name);
   for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });
@@ -104,7 +104,7 @@ await worker.locator('input[type="file"]').setInputFiles(PHOTO);
 await worker.locator('[data-photo] img').waitFor({ timeout: 15000 });
 check('Με φωτογραφία: μικρογραφία και «Αλλαγή»', (await worker.getByRole('button', { name: 'Αλλαγή', exact: true }).count()) === 1);
 const withPhoto = () => list('jobs').then((docs) => docs.find((d) => d.fields.locationName?.stringValue === 'Με'));
-await waitFor(async () => /^http/.test((await withPhoto())?.fields.checkoutPhotoUrl?.stringValue || ''));
+await waitFor(async () => ORG_PHOTO.test((await withPhoto())?.fields.checkoutPhotoPath?.stringValue || ''));
 await worker.waitForTimeout(400);
 await action(worker, /Ολοκλήρωση/).click();
 await worker.getByText('Σύνοψη κατανάλωσης').waitFor();
