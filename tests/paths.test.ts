@@ -173,7 +173,7 @@ describe('κεντρικές διαδρομές Firestore', () => {
         assert.match(text, /findOrg\(db, org\.orgCode\)/, file);
         assert.doesNotMatch(text, /globalDocPath|collectionGroup/, file);
       }
-      assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['create-organization.mjs', 'seed-products.mjs', 'set-role.mjs']);
+      assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['create-organization.mjs', 'delete-organization.mjs', 'seed-products.mjs', 'set-role.mjs']);
     });
 
     const serverFiles = filesIn('functions/src', ['.ts']).filter((file) => !file.endsWith('paths.ts'));
@@ -181,11 +181,12 @@ describe('κεντρικές διαδρομές Firestore', () => {
     // Αναφορές του server έξω από τους οργανισμούς, πέρα από τα global: καμία (από το βήμα 7).
     const SERVER_ROOT_ALLOWED: string[] = [];
     const touches = /\b(db|firestore|getFirestore\(\))\s*\.\s*(collection|doc|collectionGroup|recursiveDelete)\b|\bcollectionGroup\b|\bgetStorage\b|firebase-admin\/storage|\.bucket\s*\(/;
-    // Τα μόνα αρχεία που αγγίζουν τη βάση: το shared.ts (functions) και το create-org.ts (δημιουργία οργανισμού).
-    const DB_FILES = ['shared.ts', 'create-org.ts'];
+    // Τα μόνα αρχεία που αγγίζουν τη βάση: το shared.ts (functions), το create-org.ts και το delete-org.ts
+    // (δημιουργία και διαγραφή οργανισμού, για τα scripts).
+    const DB_FILES = ['shared.ts', 'create-org.ts', 'delete-org.ts'];
     const viaPaths = /db\.(collection|doc)\((globalCollectionPath|globalDocPath|orgCollectionPath|orgDocPath)\(|db\.doc\(write\.path\)/;
 
-    it('μόνο το shared.ts και το create-org.ts αγγίζουν τη βάση, και μόνο με διαδρομές του paths.ts', () => {
+    it('μόνο το shared.ts, το create-org.ts και το delete-org.ts αγγίζουν τη βάση, και μόνο με διαδρομές του paths.ts', () => {
       assert.deepEqual(SERVER_ROOT_ALLOWED, []);
       const outside = offenders(serverFiles.filter((file) => !DB_FILES.some((name) => file.endsWith(name))), touches);
       assert.deepEqual(outside, []);

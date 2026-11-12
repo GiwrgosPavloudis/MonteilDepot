@@ -45,5 +45,8 @@ export const orgCollectionPath = (orgId: string, name: DataCollection): string =
 export const orgDocPath = (orgId: string, name: DataCollection, id: string): string =>
   `${orgCollectionPath(orgId, name)}/${segment(id, 'id')}`;
 
+/** Όλα τα αρχεία ενός οργανισμού στο Storage (φωτογραφίες εργασιών): `organizations/{orgId}/`. */
+export const orgStoragePrefix = (orgId: string): string => `organizations/${segment(orgId, 'orgId')}/`;
+
 /** Η διαδρομή ενός trigger ανά οργανισμό, π.χ. «organizations/{orgId}/movements/{movementId}». */
 export const orgTriggerPath = (name: DataCollection, param: string): string => `organizations/{orgId}/${name}/{${param}}`;

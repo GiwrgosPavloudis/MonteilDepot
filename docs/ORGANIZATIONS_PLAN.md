@@ -88,7 +88,7 @@ tag `pre-organizations` (`7d2b1ef`, το τελευταίο `main` πριν το
   `create-organization`.
 - **Ο client διαβάζει και γράφει μόνο στον οργανισμό** (βήμα 6), και **ο server δεν αγγίζει το root** εκτός από τα global
   `organizations`, `orgCodes`, `loginAttempts`, χωρίς καμία άλλη εξαίρεση. Το `tests/paths.test.ts` το επιβάλλει: μόνο το
-  `shared.ts` και το `create-org.ts` καλούν τη βάση, μόνο με διαδρομές του `paths.ts`, κάθε trigger με `orgTriggerPath`,
+  `shared.ts`, το `create-org.ts` και το `delete-org.ts` καλούν τη βάση, μόνο με διαδρομές του `paths.ts`, κάθε trigger με `orgTriggerPath`,
   κανένα `collectionGroup`, ούτε στα scripts. Τα παλιά triggers `legacyNotifyOnOutReport`, `legacyOnJobSubmitted` και το
   `registerCode` έφυγαν: στο deploy θα ζητηθεί η διαγραφή τους.
 - **Τα rules δεν έχουν `match` στο root** εκτός από τον ίδιο τον οργανισμό (deny by default), ούτε τα `storage.rules`
@@ -150,8 +150,32 @@ tag `pre-organizations` (`7d2b1ef`, το τελευταίο `main` πριν το
 
 ## Πριν την παραγωγή
 
-- **CORS του κάδου Storage για το `getBlob`:** στον browser το `getBlob` θέλει ρύθμιση CORS στον κάδο της παραγωγής
-  (`gsutil cors set`, origin της εφαρμογής, `GET`). Στους emulators δεν χρειάζεται, οπότε δεν έχει δοκιμαστεί.
+Τα βήματα του πρώτου (δοκιμαστικού) deploy: [`docs/DEPLOY_CHECKLIST.md`](./DEPLOY_CHECKLIST.md), με `npm run preflight` πριν
+το deploy και `delete-organization` για τον δοκιμαστικό οργανισμό (12/11/2026).
+
+- **CORS του κάδου Storage για το `getBlob`:** στον browser το `getBlob` θέλει ρύθμιση CORS στον κάδο της παραγωγής. Το
+  [`cors.json`](../cors.json) του έργου (origins του `stocktracer-cleaning`, μόνο `GET`) εφαρμόζεται με `gcloud storage
+  buckets update` από το Cloud Shell (checklist, ΣΤ). Στους emulators δεν χρειάζεται, οπότε δεν έχει δοκιμαστεί.
+
+### Βρέθηκαν στην προετοιμασία του deploy (12/11/2026), χωρίς διόρθωση
+
+Κανένα δεν εμποδίζει το deploy ούτε χαλάει δεδομένα.
+
+- **README, περιοχή Firestore:** γράφει «`eur3` ή `europe-west1`». Οι functions είναι στο `europe-west1` και τα triggers της
+  Firestore πρέπει να είναι στη θέση της βάσης· για το `eur3` τα έγγραφα της Google δεν συμφωνούν (`europe-west1` ή
+  `europe-west4`). Το checklist λέει ρητά `europe-west1`· το README θέλει την ίδια διόρθωση.
+- **Cache του Hosting για `sw.js` και `index.html`:** το `firebase.json` δεν ορίζει `Cache-Control`. Με την προεπιλογή του
+  Hosting ο browser μπορεί να κρατά την παλιά έκδοση έως 1 ώρα μετά από νέο deploy. Λύση: `headers` με `no-cache` για αυτά τα
+  δύο.
+- **Το `functions/lib/index.js` εξάγει και δύο απλές συναρτήσεις** (`runAllDailySummaries`, `runDailySummaries`). Το deploy τις
+  αγνοεί (δεν είναι Cloud Functions), αλλά μπερδεύουν όποιον διαβάζει τα exports. Το preflight μετρά μόνο τις Cloud Functions.
+- **Τα `loginAttempts/ip_…` δεν σβήνονται ποτέ** μετά από αποτυχίες χωρίς επόμενη επιτυχημένη σύνδεση από την ίδια IP: μένουν
+  (μικρά, χωρίς προσωπικά δεδομένα, με hash της IP). Λύση: TTL policy της Firestore σε πεδίο λήξης.
+- **Κλειδί service account για τα scripts:** το JSON δίνει πλήρη πρόσβαση στο project. Το checklist λέει να μένει εκτός
+  OneDrive και να σβήνεται μετά. Μόνιμη λύση: `gcloud auth application-default login` αντί για κλειδί (θέλει τοπικό `gcloud`,
+  που δεν υπάρχει σήμερα).
+- **Η επιβεβαίωση της διαγραφής στην παραγωγή** (πληκτρολόγηση ονόματος, άρνηση χωρίς TTY) δεν μπορεί να δοκιμαστεί στους
+  emulators. Η σύγκριση είναι unit test (`confirmsName`)· η διαγραφή ίδια στο σενάριο `delete-org`.
 
 ## Οδηγίες για το βήμα 4: rules ανά οργανισμό
 

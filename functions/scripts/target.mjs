@@ -8,21 +8,34 @@ import './require-node.mjs';
 
 export const DEMO_PROJECT = 'demo-stocktracer';
 
-/** Αποφασίζει από τις μεταβλητές περιβάλλοντος, χωρίς να συνδεθεί πουθενά. Πετά σφάλμα αν δεν είναι σαφές. */
-export const resolveTarget = (env = process.env) => {
+/**
+ * Αποφασίζει από τις μεταβλητές περιβάλλοντος, χωρίς να συνδεθεί πουθενά. Πετά σφάλμα αν δεν είναι σαφές.
+ *
+ * `{ storage: true }` (scripts που αγγίζουν και το Storage): στον emulator χρειάζεται και το
+ * FIREBASE_STORAGE_EMULATOR_HOST, και στην παραγωγή δεν επιτρέπεται. Ο κάδος: FIREBASE_STORAGE_BUCKET, αλλιώς ο
+ * προεπιλεγμένος του project (`<project>.firebasestorage.app`· στον emulator `<project>.appspot.com`).
+ */
+export const resolveTarget = (env = process.env, { storage = false } = {}) => {
   const firestore = env.FIRESTORE_EMULATOR_HOST?.trim();
   const auth = env.FIREBASE_AUTH_EMULATOR_HOST?.trim();
+  const storageHost = env.FIREBASE_STORAGE_EMULATOR_HOST?.trim();
   const project = env.GCLOUD_PROJECT?.trim();
+  const bucketName = env.FIREBASE_STORAGE_BUCKET?.trim();
 
-  if (firestore || auth) {
+  if (firestore || auth || (storage && storageHost)) {
     if (!firestore || !auth) {
       throw new Error(
         'Για τον emulator χρειάζονται και τα δύο: FIRESTORE_EMULATOR_HOST και FIREBASE_AUTH_EMULATOR_HOST. ' +
           'Με ένα μόνο, το άλλο θα έγραφε στην παραγωγή.'
       );
     }
+    if (storage && !storageHost) {
+      throw new Error('Για τον emulator χρειάζεται και το FIREBASE_STORAGE_EMULATOR_HOST: αλλιώς το Storage θα ήταν της παραγωγής.');
+    }
     const name = project || DEMO_PROJECT;
-    return { emulator: true, project: name, description: `emulator (Firestore ${firestore}, Auth ${auth}), project ${name}` };
+    const bucket = storage ? bucketName || `${name}.appspot.com` : undefined;
+    const hosts = `Firestore ${firestore}, Auth ${auth}${storage ? `, Storage ${storageHost}` : ''}`;
+    return { emulator: true, project: name, bucket, description: `emulator (${hosts}), project ${name}` };
   }
 
   if (!project) {
@@ -34,7 +47,8 @@ export const resolveTarget = (env = process.env) => {
   if (project.startsWith('demo-')) {
     throw new Error(`Το project «${project}» είναι δοκιμαστικό (demo-): τρέχει μόνο με τους emulators.`);
   }
-  return { emulator: false, project, description: `ΠΑΡΑΓΩΓΗ, project ${project}` };
+  const bucket = storage ? bucketName || `${project}.firebasestorage.app` : undefined;
+  return { emulator: false, project, bucket, description: `ΠΑΡΑΓΩΓΗ, project ${project}${bucket ? `, κάδος ${bucket}` : ''}` };
 };
 
 /**
@@ -63,6 +77,10 @@ export const connect = async (target = resolveTarget()) => {
   const { initializeApp } = await import('firebase-admin/app');
   const { getAuth } = await import('firebase-admin/auth');
   const { getFirestore } = await import('firebase-admin/firestore');
-  const app = initializeApp({ projectId: target.project }, `stocktracer-script-${Date.now()}`);
-  return { ...target, db: getFirestore(app), auth: getAuth(app) };
+  const app = initializeApp({ projectId: target.project, storageBucket: target.bucket }, `stocktracer-script-${Date.now()}`);
+  const connected = { ...target, db: getFirestore(app), auth: getAuth(app) };
+  if (!target.bucket) return connected;
+  // Μόνο όταν το ζητήσει το script: τα υπόλοιπα δεν φορτώνουν καν το Storage.
+  const { getStorage } = await import('firebase-admin/storage');
+  return { ...connected, files: getStorage(app).bucket(target.bucket) };
 };

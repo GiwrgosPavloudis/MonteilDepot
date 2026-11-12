@@ -27,6 +27,13 @@ export const normalizeLabel = (label: string) =>
 /** Το id του εγγράφου στο `nameIndex`: ένα όνομα ανά οργανισμό, χωρίς να φαίνεται το ίδιο το όνομα. */
 export const nameKey = (label: string) => createHash('sha256').update(normalizeLabel(label)).digest('hex');
 
+/**
+ * Το id του μετρητή αποτυχιών ανά οργανισμό στο `loginAttempts`: hash του κωδικού που γράφτηκε (ήδη
+ * κανονικοποιημένου), ώστε άγνωστος και υπαρκτός οργανισμός να περνούν από τον ίδιο δρόμο. Το χρησιμοποιούν η
+ * σύνδεση και η διαγραφή οργανισμού.
+ */
+export const orgAttemptKey = (orgCode: string) => `org_${createHash('sha256').update(orgCode).digest('hex').slice(0, 32)}`;
+
 // ── Hash κωδικών ──────────────────────────────────────────────────────────────
 // scrypt (N=2^14, r=8, p=1, 32 bytes) με 16 τυχαία bytes salt ανά χρήστη. Με 4 ψηφία ένα hash
 // δεν αντέχει σε όποιον κλέψει ολόκληρη τη βάση· ο σκοπός είναι να μη βλέπει κανείς τους
