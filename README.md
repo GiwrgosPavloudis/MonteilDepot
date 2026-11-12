@@ -421,9 +421,8 @@ npm run test:e2e                 # όλα τα σενάρια (γύρω στα 5
 npm run test:e2e -- job-costs    # όσα περιέχουν το κείμενο στο όνομά τους
 ```
 
-Τα αποτελέσματα και τα screenshots μένουν στο `tests/e2e/.output/` (gitignored). Τα σενάρια στο
-`tests/e2e/unverified/` είναι παλαιότερα, δεν τρέχουν με το `test:e2e` και μπορεί να χρειάζονται
-προσαρμογή στις σημερινές οθόνες.
+Τα αποτελέσματα και τα screenshots μένουν στο `tests/e2e/.output/` (gitignored). Ό,τι δεν καλύπτουν ακόμη
+τα σενάρια είναι στο [`docs/ORGANIZATIONS_PLAN.md`](./docs/ORGANIZATIONS_PLAN.md), «Κενά κάλυψης».
 
 ---
 
