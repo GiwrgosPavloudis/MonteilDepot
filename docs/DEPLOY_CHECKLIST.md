@@ -58,7 +58,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=stocktracer-cle
 |---|---|---|---|
 | 24 | Εντολή | `firebase deploy --only firestore:rules,storage`. Στο πρώτο deploy των `storage.rules` ζητά δικαίωμα για cross-service rules (τα Storage rules διαβάζουν τον ρόλο από τη Firestore): **ναι** | «Deploy complete!». Console → Firestore → Rules και Storage → Rules: ημερομηνία σήμερα |
 | 25 | Εντολή | `firebase deploy --only functions`. Την πρώτη φορά ενεργοποιεί APIs (Cloud Functions, Cloud Build, Artifact Registry, Eventarc, Run, Scheduler) και κρατά λίγα λεπτά. Αν ρωτήσει για cleanup policy εικόνων: ναι, 1 ημέρα. Αν τα triggers αποτύχουν με μήνυμα για δικαιώματα/«first time using 2nd gen»: περίμενε 5 λεπτά και ξανά την ίδια εντολή | «Deploy complete!». `firebase functions:list`: 10 functions (`createAccessCode`, `dailySummary`, `deleteAccessCode`, `loginWithCode`, `notifyOnOutReport`, `onJobSubmitted`, `resetAccessCode`, `sendSummaryNow`, `sendTestNotification`, `setAccessCodeRole`), όλες `europe-west1`, **καμία** `e2e…` |
-| 26 | Εντολή | `firebase deploy --only hosting` | «Hosting URL: https://stocktracer-cleaning.web.app». Η σελίδα ανοίγει στην οθόνη σύνδεσης (όχι «Λείπουν ρυθμίσεις», όχι 404) |
+| 26 | Εντολή | `firebase deploy --only hosting` | «Hosting URL: https://stocktracer-cleaning.web.app». Η σελίδα ανοίγει στην οθόνη σύνδεσης (όχι «Λείπουν ρυθμίσεις», όχι 404). Cache (τοπικά δεν ελέγχεται: ο emulator στα Windows αγνοεί τα headers): `curl.exe -sI https://stocktracer-cleaning.web.app/sw.js` → `cache-control: no-cache`· το ίδιο για `/` και `/manifest.webmanifest`· ένα αρχείο του `assets/` (όνομα από το `dist/assets`) → `cache-control: public, max-age=31536000, immutable` |
 
 ## ΣΤ. CORS του κάδου (για τις φωτογραφίες)
 

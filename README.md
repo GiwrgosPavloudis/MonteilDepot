@@ -360,7 +360,8 @@ Functions στο [`functions/src/index.ts`](./functions/src/index.ts), region `e
 1. Firebase Console → νέο project (ή το `stocktracer-cleaning` του `.firebaserc`).
 2. **Πλάνο Blaze** (Usage and billing). Απαραίτητο για Cloud Functions· σε αυτόν τον όγκο
    το κόστος είναι πρακτικά μηδέν. Ορίστε budget alert (π.χ. 5€).
-3. **Firestore Database** → Create database → region `eur3` ή `europe-west1`, production mode.
+3. **Firestore Database** → Create database → region **`europe-west1`**, production mode. Η περιοχή δεν αλλάζει μετά·
+   είναι ίδια με τις functions, γιατί τα triggers της Firestore πρέπει να είναι στη θέση της βάσης (όχι `eur3`).
 4. **Storage** → Get started (για τις φωτογραφίες εργασιών), στην ίδια περιοχή.
 5. **Authentication** → Get started. Δεν χρειάζεται να ενεργοποιηθεί κάποιος provider
    (τα custom tokens δουλεύουν χωρίς).

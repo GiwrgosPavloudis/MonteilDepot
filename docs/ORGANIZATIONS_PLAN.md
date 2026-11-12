@@ -161,12 +161,13 @@ tag `pre-organizations` (`7d2b1ef`, το τελευταίο `main` πριν το
 
 Κανένα δεν εμποδίζει το deploy ούτε χαλάει δεδομένα.
 
-- **README, περιοχή Firestore:** γράφει «`eur3` ή `europe-west1`». Οι functions είναι στο `europe-west1` και τα triggers της
-  Firestore πρέπει να είναι στη θέση της βάσης· για το `eur3` τα έγγραφα της Google δεν συμφωνούν (`europe-west1` ή
-  `europe-west4`). Το checklist λέει ρητά `europe-west1`· το README θέλει την ίδια διόρθωση.
-- **Cache του Hosting για `sw.js` και `index.html`:** το `firebase.json` δεν ορίζει `Cache-Control`. Με την προεπιλογή του
-  Hosting ο browser μπορεί να κρατά την παλιά έκδοση έως 1 ώρα μετά από νέο deploy. Λύση: `headers` με `no-cache` για αυτά τα
-  δύο.
+- ~~**README, περιοχή Firestore:** «`eur3` ή `europe-west1`».~~ Διορθώθηκε (12/11/2026): `europe-west1`, όπως στο checklist.
+- ~~**Cache του Hosting για `sw.js` και `index.html`.**~~ Διορθώθηκε (12/11/2026): `headers` στο `firebase.json`. `no-cache`
+  για `/`, τις διαδρομές χωρίς κατάληξη (rewrite στο `index.html`), `index.html`, `sw.js`, `registerSW.js` και
+  `manifest.webmanifest`· ένα χρόνο `immutable` για το `assets/` (όνομα με hash). Τα εικονίδια μένουν στην προεπιλογή.
+- **Ο Hosting emulator στα Windows αγνοεί όλα τα `headers`:** το `glob-slasher` του superstatic κάνει τα `/` των κανόνων `\`,
+  οπότε κανένας κανόνας δεν ταιριάζει. Οι κανόνες ελέγχθηκαν με το `configMatcher` του superstatic όπως στην παραγωγή, και
+  ελέγχονται μετά το deploy (checklist, βήμα 26).
 - **Το `functions/lib/index.js` εξάγει και δύο απλές συναρτήσεις** (`runAllDailySummaries`, `runDailySummaries`). Το deploy τις
   αγνοεί (δεν είναι Cloud Functions), αλλά μπερδεύουν όποιον διαβάζει τα exports. Το preflight μετρά μόνο τις Cloud Functions.
 - **Τα `loginAttempts/ip_…` δεν σβήνονται ποτέ** μετά από αποτυχίες χωρίς επόμενη επιτυχημένη σύνδεση από την ίδια IP: μένουν
