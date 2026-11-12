@@ -6,9 +6,9 @@ service cloud.firestore {
     // (functions/src/index.ts), που δίνει custom token με uid = id του κωδικού και claim `orgId`.
     // Πρόσβαση έχει μόνο όποιος έχει κωδικό που υπάρχει ακόμα: η διαγραφή του κόβει αμέσως την πρόσβαση.
     //
-    // Τα δεδομένα κάθε οργανισμού είναι στο organizations/{orgId}/… . Τα παλιά match στο root μένουν
-    // μέχρι το βήμα 9 του docs/ORGANIZATIONS_PLAN.md. Η λογική είναι μία, σε συναρτήσεις με παράμετρο
-    // `org`: το id του οργανισμού, ή '' για το root.
+    // Τα δεδομένα κάθε οργανισμού είναι στο organizations/{orgId}/… και οι συναρτήσεις παίρνουν τον
+    // οργανισμό της διαδρομής (`org`). Στο root δεν υπάρχει κανένα match εκτός από τον ίδιο τον οργανισμό:
+    // όλα τα υπόλοιπα (orgCodes, loginAttempts, και κάθε άλλη διαδρομή) απορρίπτονται (deny by default).
     //
     // Ρόλοι (πεδίο `role` στο accessCodes/{uid}, κενό = Εργάτης):
     //   Διαχειριστής (admin): τα πάντα μέσα στον οργανισμό του.
@@ -18,9 +18,7 @@ service cloud.firestore {
     // Ο ρόλος διαβάζεται από τη βάση σε κάθε αίτημα (όχι από το token), ώστε να ισχύει αμέσως.
 
     function docPath(org, coll, id) {
-      return org == ''
-        ? /databases/$(database)/documents/$(coll)/$(id)
-        : /databases/$(database)/documents/organizations/$(org)/$(coll)/$(id);
+      return /databases/$(database)/documents/organizations/$(org)/$(coll)/$(id);
     }
 
     function claimedOrg() {
@@ -32,13 +30,12 @@ service cloud.firestore {
     }
 
     // Μέλος: ο οργανισμός του token είναι αυτός της διαδρομής, και το έγγραφο του χρήστη υπάρχει
-    // στον ίδιο οργανισμό. Token χωρίς claim, ή με claim άλλου οργανισμού, δεν περνά πουθενά (ούτε
-    // στο root, όπου το έγγραφο του χρήστη γράφει κι αυτό τον οργανισμό του).
+    // στον ίδιο οργανισμό. Token χωρίς claim, ή με claim άλλου οργανισμού, δεν περνά πουθενά.
     function inOrg(org) {
       let claim = claimedOrg();
       return claim is string
         && claim != ''
-        && (org == '' || org == claim)
+        && org == claim
         && exists(myCodePath(org))
         && get(myCodePath(org)).data.get('orgId', '') == claim;
     }
@@ -266,17 +263,15 @@ service cloud.firestore {
         && changesOnly(['status', 'checkinAt', 'updatedAt']);
     }
 
-    // Η φωτογραφία κρατιέται ως διαδρομή στο Storage, και μόνο αυτή της εργασίας, στον φάκελο του
-    // εργάτη μέσα στον οργανισμό. Στο root (μέχρι το βήμα 9) έμενε download URL.
+    // Η φωτογραφία κρατιέται ως διαδρομή στο Storage (ποτέ download URL), και μόνο αυτή της εργασίας,
+    // στον φάκελο του εργάτη μέσα στον οργανισμό.
     function isJobPhotoUpdate(org, jobId) {
       let path = request.resource.data.get('checkoutPhotoPath', null);
       return (resource.data.status == 'in_progress'
           || (resource.data.status == 'submitted' && resource.data.get('photoPending', false) == true))
-        && (org == ''
-          ? changesOnly(['photoPending', 'checkoutPhotoUrl', 'updatedAt'])
-          : (changesOnly(['photoPending', 'checkoutPhotoPath', 'updatedAt'])
-            && (path == null
-              || path == 'organizations/' + org + '/jobPhotos/' + request.auth.uid + '/' + jobId + '/checkout.jpg')));
+        && changesOnly(['photoPending', 'checkoutPhotoPath', 'updatedAt'])
+        && (path == null
+          || path == 'organizations/' + org + '/jobPhotos/' + request.auth.uid + '/' + jobId + '/checkout.jpg');
     }
 
     function isJobSubmit() {
@@ -405,7 +400,7 @@ service cloud.firestore {
     function canDeleteNotificationSettings(org, uid) {
       return request.auth != null
         && request.auth.uid == uid
-        && (org == '' || claimedOrg() == org);
+        && claimedOrg() == org;
     }
 
     // ── Οργανισμοί ──
@@ -488,76 +483,6 @@ service cloud.firestore {
       // nameIndex, notificationLog: μόνο server (καμία πρόσβαση από τον client).
     }
 
-    // ── Τα παλιά δεδομένα στο root (φεύγουν στο βήμα 9) ──
-
-    match /items/{itemId} {
-      allow read: if inOrg('');
-      allow create, delete: if isOrgAdmin('');
-      allow update: if canUpdateItem('');
-    }
-
-    match /movements/{movementId} {
-      allow read: if isOrgAdmin('');
-      allow create: if canCreateMovement('', movementId);
-      allow update: if canUpdateMovement('');
-      allow delete: if false;
-    }
-
-    match /locations/{locationId} {
-      allow read: if inOrg('');
-      allow write: if isOrgAdmin('');
-      allow create: if canCreateLocation('');
-    }
-
-    match /locationStats/{locationId} {
-      allow read: if inOrg('');
-      allow write: if false;
-    }
-
-    match /jobs/{jobId} {
-      allow read: if canReadOwn('');
-      allow create: if canCreateJob('');
-      allow delete: if isOrgAdmin('') && resource.data.status == 'assigned';
-      allow update: if canUpdateJob('', jobId);
-    }
-
-    match /jobConsumables/{bottleId} {
-      allow read: if canReadOwn('');
-      allow create: if canCreateBottle('');
-      allow update: if canUpdateBottle('');
-      allow delete: if canDeleteBottle('');
-    }
-
-    match /itemPrices/{itemId} {
-      allow read, delete: if isOrgAdmin('');
-      allow create, update: if canWritePrice('');
-    }
-
-    match /jobCosts/{jobId} {
-      allow read: if isOrgAdmin('');
-      allow write: if false;
-    }
-
-    match /accessCodes/{codeId} {
-      allow get: if inOrg('') && (request.auth.uid == codeId || isOrgAdmin(''));
-      allow list: if isOrgAdmin('');
-      allow write: if false;
-    }
-
-    match /userPrefs/{uid} {
-      allow read, delete: if inOrg('') && request.auth.uid == uid;
-      allow create, update: if canWritePrefs('', uid);
-    }
-
-    match /notificationSettings/{uid} {
-      allow read: if isOrgAdmin('') && request.auth.uid == uid;
-      allow create: if canCreateNotificationSettings('', uid);
-      allow update: if canUpdateNotificationSettings('', uid);
-      allow delete: if canDeleteNotificationSettings('', uid);
-    }
-
-    // notificationLog: μόνο server (καμία πρόσβαση από τον client).
-
-    // nameIndex, loginAttempts: μόνο server (καμία πρόσβαση από τον client).
+    // orgCodes, loginAttempts: μόνο server. Κάθε άλλη διαδρομή του root: καμία πρόσβαση.
   }
 }

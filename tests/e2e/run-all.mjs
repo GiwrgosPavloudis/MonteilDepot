@@ -34,7 +34,7 @@ const SUITES = [
   { name: 'hide-location', clear: true, seed: true },
   { name: 'roles-api', clear: true },
   { name: 'notify-devices', clear: true },
-  { name: 'org-isolation', clear: true, rootFixtures: ['accessCodes', 'items'] },
+  { name: 'org-isolation', clear: true, rootFixtures: ['accessCodes', 'itemPrices', 'items', 'jobConsumables', 'jobCosts', 'jobs', 'locationStats', 'locations', 'movements', 'notificationSettings', 'userPrefs'] },
   { name: 'org-functions', clear: true },
 ];
 

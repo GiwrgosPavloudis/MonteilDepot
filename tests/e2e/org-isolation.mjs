@@ -265,7 +265,7 @@ check('Η φωτογραφία του Β είναι ακόμη εκεί', (await
 
 // ── 5. Token χωρίς claim ή με claim άλλου οργανισμού ──
 section('Token χωρίς claim ή με άλλον οργανισμό');
-// Ένας χρήστης του Α που έχει έγγραφο και στο root (όπως οι χρήστες του βήματος 3), ώστε το root να ελέγχεται κι αυτό.
+// Ένας χρήστης του Α που έχει έγγραφο και στο root, ώστε να φαίνεται ότι ούτε έτσι ανοίγει τίποτα στο root.
 const forgerUid = `${A}-forger-${rand()}`;
 const forgerDoc = { label: S('Πλαστός'), role: S('admin'), orgId: S(A), createdAt: NOW };
 await ownerPut(`${orgFs(A)}/accessCodes/${forgerUid}`, forgerDoc);
@@ -280,7 +280,7 @@ const noClaim = await as({});
 const otherClaim = await as({ orgId: B });
 check('Setup: τα tokens έχουν το claim που ζητήθηκε', proper.claim === A && noClaim.claim === undefined && otherClaim.claim === B, `${proper.claim}, ${noClaim.claim}, ${otherClaim.claim}`);
 check('Σωστό claim: ο Α δουλεύει', (await getDoc(proper, `${orgFs(A)}/items`)) === 200);
-check('Σωστό claim: το root (παλιά δεδομένα) δουλεύει ακόμη', (await getDoc(proper, `${DB}/items/root-item`)) === 200);
+check('Σωστό claim, και με έγγραφο κωδικού στο root: το root → 403', (await getDoc(proper, `${DB}/items/root-item`)) === 403);
 for (const [name, user] of [['Χωρίς claim', noClaim], ['Με claim του Β', otherClaim]]) {
   const statuses = {
     'Α items': await getDoc(user, `${orgFs(A)}/items`),
@@ -297,7 +297,41 @@ for (const [name, user] of [['Χωρίς claim', noClaim], ['Με claim του �
 }
 check('Χωρίς σύνδεση: Α και root → 403', (await getDoc(null, `${orgFs(A)}/items`)) === 403 && (await getDoc(null, `${DB}/items/root-item`)) === 403);
 
-// ── 6. Διαγραμμένος χρήστης ──
+// ── 6. Το root: καμία πρόσβαση, για κανέναν ρόλο ──
+section('Root: deny by default');
+// Ένα έγγραφο-στόχος σε κάθε συλλογή δεδομένων του root (γραμμένο ως owner), και μία παλιά φωτογραφία στο Storage.
+for (const [coll, target] of Object.entries(TARGETS)) {
+  await ownerPut(`${DB}/${coll}/root-${target.id}`, target.fields ?? { label: S('Παλιός'), role: S('worker'), orgId: S(A) });
+}
+const legacyPhoto = (uid) => `jobPhotos/${uid}/${A_JOB}/checkout.jpg`;
+const ownerUpload = await fetch(`${STORAGE}?name=${encodeURIComponent(legacyPhoto(aWorker.uid))}`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'image/jpeg' }, body: JPEG });
+check('Setup: παλιά φωτογραφία στο root του Storage', ownerUpload.status === 200);
+for (const [who, user] of [['Διαχειριστής Α', aAdmin], ['Εργάτης Α', aWorker]]) {
+  for (const [coll, target] of Object.entries(TARGETS)) {
+    const doc = `${DB}/${coll}/root-${target.id}`;
+    const statuses = {
+      get: await getDoc(user, doc),
+      list: await getDoc(user, `${DB}/${coll}`),
+      query: await query(user, DB, { collectionId: coll }),
+      create: await create(user, DB, coll, target.own ? user.uid : `new-${rand()}`, target.fields ?? { label: S(user.label), role: S('admin'), orgId: S(A) }),
+      update: await update(user, doc, target.patch),
+      delete: await remove(user, doc),
+    };
+    const leaked = Object.entries(statuses).filter(([, status]) => status !== 403);
+    check(`${who} → root/${coll}: ${Object.keys(statuses).join(', ')} → 403`, leaked.length === 0, leaked.map(([op, status]) => `${op} ${status}`).join(', '));
+  }
+  const storage = {
+    'get (δική του παλιά)': await download(user, legacyPhoto(aWorker.uid)),
+    'create (δικός του παλιός φάκελος)': await upload(user, legacyPhoto(user.uid).replace('checkout', `n-${rand()}`)),
+    'update': await setMetadata(user, legacyPhoto(aWorker.uid)),
+    'delete': await deletePhoto(user, legacyPhoto(aWorker.uid)),
+  };
+  const leaked = Object.entries(storage).filter(([, status]) => status !== 403);
+  check(`${who} → Storage jobPhotos/{uid}/… του root: ${Object.keys(storage).join(', ')} → 403`, leaked.length === 0, leaked.map(([op, status]) => `${op} ${status}`).join(', '));
+}
+check('Τα έγγραφα του root έμειναν ίδια (κανένα δεν σβήστηκε)', (await Promise.all(Object.entries(TARGETS).map(async ([coll, target]) => (await fetch(`${DB}/${coll}/root-${target.id}`, { headers: OWNER })).status))).every((status) => status === 200));
+
+// ── 7. Διαγραμμένος χρήστης ──
 section('Διαγραμμένος χρήστης');
 check('(Πριν τη διαγραφή ο Εργάτης Α διαβάζει είδη)', (await getDoc(aWorker, `${orgFs(A)}/items`)) === 200);
 const deleted = await fetch(`${orgFs(A)}/accessCodes/${aWorker.uid}`, { method: 'DELETE', headers: OWNER });

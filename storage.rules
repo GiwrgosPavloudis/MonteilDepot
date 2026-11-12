@@ -29,13 +29,6 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
-    // Τα παλιά (φεύγουν στο βήμα 9): ο Διαχειριστής τη βλέπει με το download URL της εργασίας.
-    match /jobPhotos/{uid}/{jobId}/{file} {
-      allow read: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null
-        && request.auth.uid == uid
-        && request.resource.size < 10 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
-    }
+    // Κάθε άλλη διαδρομή (και το παλιό jobPhotos/{uid}/… του root): καμία πρόσβαση.
   }
 }

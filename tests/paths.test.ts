@@ -32,11 +32,15 @@ describe('κεντρικές διαδρομές Firestore', () => {
     assert.deepEqual([...SERVER].filter((name) => !SERVER_ONLY.includes(name)), [...CLIENT]);
   });
 
-  it('κάθε συλλογή του client έχει match στα rules, και καμία δεν περισσεύει', () => {
+  it('κάθε συλλογή του client έχει match στα rules μέσα στον οργανισμό, και καμία δεν περισσεύει', () => {
     const rules = readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
-    // Τα παλιά στο root μένουν μέχρι το βήμα 9 του docs/ORGANIZATIONS_PLAN.md.
-    const root = [...rules.matchAll(/^ {4}match \/(\w+)\/\{/gm)].map((m) => m[1]).filter((name) => name !== 'organizations');
-    assert.deepEqual(root.sort(), [...CLIENT].sort());
+    // Στο root μόνο ο ίδιος ο οργανισμός: κανένα match συλλογής δεδομένων (deny by default).
+    const root = [...rules.matchAll(/^ {4}match \/([^\n{]+)\{/gm)].map((m) => m[1].trim());
+    assert.deepEqual(root, ['organizations/']);
+    assert.doesNotMatch(rules, /\borg == ''|\(''\)/);
+    // Storage: μόνο οι φωτογραφίες μέσα στον οργανισμό (όχι το παλιό jobPhotos/{uid}/… του root).
+    const storage = readFileSync(path.join(ROOT, 'storage.rules'), 'utf8');
+    assert.deepEqual([...storage.matchAll(/^ {4}match (\S+)/gm)].map((m) => m[1]), ['/organizations/{orgId}/jobPhotos/{uid}/{jobId}/{file}']);
     const inOrg = [...rules.matchAll(/^ {6}match \/(\w+)\/\{/gm)].map((m) => m[1]);
     assert.deepEqual(inOrg.sort(), [...CLIENT].sort());
   });
