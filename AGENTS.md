@@ -27,6 +27,7 @@ npm run build --prefix functions   # build των Cloud Functions
 npm run test:e2e                   # σενάρια browser, μόνο στο δεύτερο σετ (README, «Δοκιμές στον browser»)
 npm run emulators                  # Firebase emulators (project demo-stocktracer, θέλει Java)
 npm run dev:emulator               # dev server συνδεδεμένος στους emulators (.env.emulator)
+npm run preflight                  # πριν το deploy, μόνο ανάγνωση (docs/DEPLOY_CHECKLIST.md)
 ```
 
 **Εκκίνηση με ένα πάτημα:** `Εκκίνηση StockTracer.cmd` (μόνο ASCII μέσα, CRLF — `.gitattributes`)
@@ -74,6 +75,11 @@ functions/scripts/target.mjs  # πού γράφει ένα script (emulator ή �
 functions/scripts/set-role.mjs # αλλαγή ρόλου κωδικού (--org, emulator ή παραγωγή)
 tests/e2e/orgs.mjs           # οι οργανισμοί των σεναρίων, με τη λογική του create-org.ts
 functions/scripts/seed-products.mjs # αρχικά προϊόντα εργασιών σε έναν οργανισμό (--org, μόνο χειροκίνητα)
+functions/src/delete-org.ts  # διαγραφή οργανισμού (η μόνη): δέντρο εγγράφων, orgCodes, loginAttempts, Auth, Storage
+functions/scripts/delete-organization.mjs # διαγραφή οργανισμού (--org, --dry-run· στην παραγωγή επιβεβαίωση με το όνομα)
+scripts/preflight.mjs        # έλεγχος πριν το deploy, ΜΟΝΟ ανάγνωση: branch, firebase use, .env, dist/, functions/lib
+docs/DEPLOY_CHECKLIST.md     # βήματα του πρώτου deploy (stocktracer-cleaning), με έλεγχο ανά βήμα
+cors.json                    # CORS του κάδου Storage: origins του stocktracer-cleaning, μόνο GET
 firestore.rules              # security rules (ρόλοι, εργασίες)
 storage.rules                # φωτογραφίες εργασιών
 tests/                       # unit tests (npm test)
@@ -123,7 +129,7 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 τρέχει σε βρόχο στους ενεργούς οργανισμούς με `runEach`. Ο server δεν διαβάζει ούτε γράφει δεδομένα στο root
 εκτός από τα global `organizations`, `orgCodes`, `loginAttempts`, χωρίς καμία άλλη εξαίρεση (λίστα `SERVER_ROOT_ALLOWED`
 άδεια). Τα παλιά triggers του root έφυγαν· το `tests/paths.test.ts` αποτυγχάνει για κάθε άλλη αναφορά στο `functions/src`
-(μόνο το `shared.ts` και το `create-org.ts` αγγίζουν τη βάση) και για κάθε `collectionGroup`, και στα scripts. Δοκιμές: `org-isolation` (rules) και `org-functions` (callables, triggers, σύνοψη).
+(μόνο το `shared.ts`, το `create-org.ts` και το `delete-org.ts` αγγίζουν τη βάση) και για κάθε `collectionGroup`, και στα scripts. Δοκιμές: `org-isolation` (rules) και `org-functions` (callables, triggers, σύνοψη).
 **Κωδικοί: ποτέ σε καθαρό κείμενο, ποτέ ανάκτηση** (απόφαση του χρήστη, 4/11/2026). Ο server
 κρατά μόνο scrypt hash με τυχαίο salt ανά χρήστη στο `nameIndex/{sha256(όνομα)}` `{ codeId, salt,
 hash }` (σύγκριση με `timingSafeEqual`)· το `accessCodes/{id}` έχει μόνο `{ label, role,

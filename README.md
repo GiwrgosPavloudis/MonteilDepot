@@ -360,7 +360,8 @@ Functions στο [`functions/src/index.ts`](./functions/src/index.ts), region `e
 1. Firebase Console → νέο project (ή το `stocktracer-cleaning` του `.firebaserc`).
 2. **Πλάνο Blaze** (Usage and billing). Απαραίτητο για Cloud Functions· σε αυτόν τον όγκο
    το κόστος είναι πρακτικά μηδέν. Ορίστε budget alert (π.χ. 5€).
-3. **Firestore Database** → Create database → region `eur3` ή `europe-west1`, production mode.
+3. **Firestore Database** → Create database → region **`europe-west1`**, production mode. Η περιοχή δεν αλλάζει μετά·
+   είναι ίδια με τις functions, γιατί τα triggers της Firestore πρέπει να είναι στη θέση της βάσης (όχι `eur3`).
 4. **Storage** → Get started (για τις φωτογραφίες εργασιών), στην ίδια περιοχή.
 5. **Authentication** → Get started. Δεν χρειάζεται να ενεργοποιηθεί κάποιος provider
    (τα custom tokens δουλεύουν χωρίς).
@@ -399,11 +400,27 @@ npm run dev:emulator              # τερματικό 2: εφαρμογή στ�
 
 ### Scripts διαχείρισης
 
-Όλα τα scripts του `functions/scripts/` (`create-organization`, `set-role`, `seed-products`) θέλουν **Node ≥ 22.18**,
-γιατί διαβάζουν απευθείας αρχεία `.ts`. Το ελέγχουν στην αρχή και, με παλιότερη έκδοση, σταματούν με κατανοητό μήνυμα
-χωρίς να αγγίξουν τη βάση. Όσα γράφουν σε υπάρχοντα οργανισμό (`set-role`, `seed-products`) θέλουν
-`--org <κωδικός οργανισμού>` και δεν τρέχουν χωρίς αυτό. Όλα τυπώνουν πρώτα πού γράφουν και αρνούνται ασαφή προορισμό:
-emulator μόνο με `FIRESTORE_EMULATOR_HOST` **και** `FIREBASE_AUTH_EMULATOR_HOST`, παραγωγή μόνο με ρητό `GCLOUD_PROJECT`.
+Όλα τα scripts του `functions/scripts/` (`create-organization`, `set-role`, `seed-products`, `delete-organization`) θέλουν
+**Node ≥ 22.18**, γιατί διαβάζουν απευθείας αρχεία `.ts`. Το ελέγχουν στην αρχή και, με παλιότερη έκδοση, σταματούν με
+κατανοητό μήνυμα χωρίς να αγγίξουν τη βάση. Όσα γράφουν σε υπάρχοντα οργανισμό (`set-role`, `seed-products`,
+`delete-organization`) θέλουν `--org <κωδικός οργανισμού>` και δεν τρέχουν χωρίς αυτό. Όλα τυπώνουν πρώτα πού γράφουν και
+αρνούνται ασαφή προορισμό: emulator μόνο με `FIRESTORE_EMULATOR_HOST` **και** `FIREBASE_AUTH_EMULATOR_HOST`, παραγωγή μόνο
+με ρητό `GCLOUD_PROJECT`.
+
+**Διαγραφή οργανισμού** (π.χ. του δοκιμαστικού, πριν δοθεί η εφαρμογή σε εταιρεία). Δεν αναιρείται:
+
+```powershell
+npm run delete-organization --prefix functions -- --org "<κωδικός οργανισμού>" --dry-run   # μόνο τι θα σβηστεί
+npm run delete-organization --prefix functions -- --org "<κωδικός οργανισμού>"
+```
+
+Σβήνει όλα τα έγγραφα κάτω από `organizations/{orgId}` (σε κάθε βάθος), τον ίδιο τον οργανισμό, το `orgCodes`, τον μετρητή
+αποτυχιών του κωδικού στο `loginAttempts`, τους χρήστες Auth του (και όσους έχουν το claim του χωρίς έγγραφο) και τα αρχεία
+του στο Storage (`organizations/{orgId}/`). Πρώτα τον κάνει ανενεργό, και τον κωδικό τον σβήνει τελευταίο, ώστε αν κοπεί
+στη μέση η ίδια εντολή να συνεχίζει. Στην παραγωγή ζητά να πληκτρολογηθεί το όνομα του οργανισμού. Επειδή αγγίζει και το
+Storage, στον emulator θέλει και `FIREBASE_STORAGE_EMULATOR_HOST`, και στην παραγωγή αρνείται αν υπάρχει. Κάδος: ο
+προεπιλεγμένος (`<project>.firebasestorage.app`) ή `FIREBASE_STORAGE_BUCKET`. Λογική στο `functions/src/delete-org.ts`·
+δοκιμή στο σενάριο `delete-org` (η διαγραφή του Α δεν αγγίζει τον Β).
 
 
 ### Δοκιμές στον browser
@@ -448,6 +465,10 @@ npm run test:e2e -- job-costs    # όσα περιέχουν το κείμενο
 
 ## Deploy
 
+**Βήμα προς βήμα, με έλεγχο σε κάθε βήμα: [`docs/DEPLOY_CHECKLIST.md`](./docs/DEPLOY_CHECKLIST.md).** Πριν το deploy,
+`npm run preflight` (μόνο ανάγνωση) ελέγχει branch, project, `.env`, build του client και functions. Παρακάτω οι
+λεπτομέρειες.
+
 **1. Προετοιμασία (μία φορά)**
 
 - Από το `main`: `npm run build`, `npm run lint`, `npm test`, `npm run build --prefix functions` και `npm run test:e2e`.
@@ -481,19 +502,10 @@ firebase deploy --only hosting
 
 **3. CORS του κάδου Storage**
 
-Οι φωτογραφίες εργασιών κατεβαίνουν με `getBlob`, που στον browser θέλει CORS στον κάδο. Φτιάξτε `cors.json`:
-
-```json
-[
-  {
-    "origin": ["https://<project>.web.app", "https://<project>.firebaseapp.com"],
-    "method": ["GET"],
-    "maxAgeSeconds": 3600
-  }
-]
-```
-
-και εφαρμόστε το (ο κάδος είναι το `VITE_FIREBASE_STORAGE_BUCKET`):
+Οι φωτογραφίες εργασιών κατεβαίνουν με `getBlob`, που στον browser θέλει CORS στον κάδο. Το [`cors.json`](./cors.json)
+του έργου έχει τα origins του `stocktracer-cleaning` (`web.app`, `firebaseapp.com`) και μόνο `GET`· για άλλο project
+αλλάξτε τα origins. Εφαρμόστε το (ο κάδος είναι το `VITE_FIREBASE_STORAGE_BUCKET`· χωρίς τοπικό `gcloud`, από το Cloud
+Shell, βλ. checklist):
 
 ```powershell
 gcloud storage buckets update gs://<bucket> --cors-file=cors.json
@@ -553,6 +565,11 @@ src/
   context/StockContext.tsx   state, optimistic UI, debounce, συγχώνευση κινήσεων
   components/                οθόνες και παρουσιακά components
 functions/src/index.ts       Cloud Functions: έλεγχος κωδικών, όριο προσπαθειών
+functions/src/create-org.ts  δημιουργία οργανισμού (script create-organization και e2e)
+functions/src/delete-org.ts  διαγραφή οργανισμού (script delete-organization και e2e)
+scripts/preflight.mjs        έλεγχος πριν το deploy, μόνο ανάγνωση (npm run preflight)
+docs/DEPLOY_CHECKLIST.md     τα βήματα του deploy, με έλεγχο σε κάθε βήμα
+cors.json                    CORS του κάδου Storage (stocktracer-cleaning, μόνο GET)
 firestore.rules
 ```
 

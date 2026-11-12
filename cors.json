@@ -1,0 +1,7 @@
+[
+  {
+    "origin": ["https://stocktracer-cleaning.web.app", "https://stocktracer-cleaning.firebaseapp.com"],
+    "method": ["GET"],
+    "maxAgeSeconds": 3600
+  }
+]

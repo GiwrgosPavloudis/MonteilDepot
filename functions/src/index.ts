@@ -31,7 +31,7 @@ import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
-import { CODE_LENGTH, cleanCode, cleanLabel, HASH_BYTES, hashCode, nameKey, scryptAsync } from './codes.js';
+import { CODE_LENGTH, cleanCode, cleanLabel, HASH_BYTES, hashCode, nameKey, orgAttemptKey, scryptAsync } from './codes.js';
 import { isValidOrgCode, normalizeOrgCode } from './org-logic.js';
 import { db, globalCollection, globalDoc, orgStore, parseRole, requireAdmin } from './shared.js';
 import type { Role, Store } from './shared.js';
@@ -185,7 +185,7 @@ export const loginWithCode = onCall(async (request) => {
   const ipRef = loginAttempts.doc(`ip_${ipKey(request)}`);
   // Ο μετρητής ανά οργανισμό κρατιέται με το hash του κωδικού που γράφτηκε, ώστε άγνωστος και
   // υπαρκτός οργανισμός να περνούν από τον ίδιο δρόμο.
-  const orgRef = loginAttempts.doc(`org_${createHash('sha256').update(orgCode).digest('hex').slice(0, 32)}`);
+  const orgRef = loginAttempts.doc(orgAttemptKey(orgCode));
 
   await assertNotLocked([ipRef, orgRef]);
 
