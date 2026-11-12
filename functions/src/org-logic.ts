@@ -40,9 +40,10 @@ export const MAX_ORG_NAME_LENGTH = 80;
 export const isValidOrgId = (id: string): boolean => /^[A-Za-z0-9_-]{1,64}$/.test(id) && !/^__.*__$/.test(id);
 
 /**
- * Πόσο παλιό γεγονός δέχονται τα triggers. Η μεταφορά δεδομένων (βήμα 8) αντιγράφει παλιές κινήσεις
- * και εργασίες: δεν πρέπει να στείλουν ειδοποιήσεις ούτε να μετρηθούν δεύτερη φορά. Οι εγγραφές της
- * εφαρμογής έχουν πάντα ώρα server τη στιγμή που φτάνουν (και μετά από ώρες χωρίς σύνδεση).
+ * Πόσο παλιό γεγονός δέχονται τα triggers. Μετρά **μόνο** το `event.time` του trigger (η ώρα που η εγγραφή έφτασε
+ * στον server, ίδια σε κάθε επανάληψη), σε σχέση με την ώρα που τρέχει η function. Ποτέ πεδίο του εγγράφου
+ * (`timestamp`, `checkoutAt`): μια συσκευή χωρίς δίκτυο μπορεί να το έχει γράψει ώρες πριν συγχρονιστεί, και η
+ * κίνηση ή η υποβολή της πρέπει να μετρηθεί κανονικά.
  */
 export const MAX_EVENT_AGE_MS = 5 * 60_000;
 
@@ -64,6 +65,6 @@ export const runEach = async <T>(ids: string[], run: (id: string) => Promise<T>)
   return results;
 };
 
-/** Αν ένα γεγονός με αυτή την ώρα server είναι πρόσφατο. Χωρίς ώρα: όχι (δεν το έγραψε η εφαρμογή). */
+/** Αν ένα γεγονός με αυτό το `event.time` (ms) είναι πρόσφατο τη στιγμή `nowMs`. Χωρίς έγκυρη ώρα: όχι. */
 export const isFreshEvent = (eventMs: number | null, nowMs: number): boolean =>
   eventMs !== null && Number.isFinite(eventMs) && nowMs - eventMs <= MAX_EVENT_AGE_MS && eventMs - nowMs <= MAX_EVENT_AGE_MS;

@@ -7,7 +7,6 @@
  *   organizations/{orgId}/locationStats/{locationId}  { products: { [productId]: number[] }, jobIds: string[] }
  *   organizations/{orgId}/jobCosts/{jobId}
  */
-import type { Timestamp } from 'firebase-admin/firestore';
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import type { Change, FirestoreEvent, QueryDocumentSnapshot } from 'firebase-functions/v2/firestore';
 
@@ -23,15 +22,12 @@ const MAX_TRACKED_JOBS = 100;
 
 type JobEvent = FirestoreEvent<Change<QueryDocumentSnapshot> | undefined, Record<string, string>>;
 
-const millis = (value: unknown): number | null =>
-  value && typeof (value as Timestamp).toMillis === 'function' ? (value as Timestamp).toMillis() : null;
-
 const handleJobSubmitted = async (store: Store, event: JobEvent) => {
   const before = event.data?.before.data();
   const after = event.data?.after.data();
   if (!before || !after || before.status === 'submitted' || after.status !== 'submitted') return;
-  // Η υποβολή έχει ώρα server τη στιγμή που φτάνει· μια παλιά εργασία (π.χ. από τη μεταφορά) δεν ξαναμετρά.
-  if (!isFreshEvent(millis(after.checkoutAt), Date.parse(event.time))) return;
+  // Μόνο η ώρα του γεγονότος (όχι το `checkoutAt`): μια υποβολή που συγχρονίζεται αργά μετρά κανονικά.
+  if (!isFreshEvent(Date.parse(event.time), Date.now())) return;
 
   const jobId = event.params.jobId;
   const jobRef = store.doc('jobs', jobId);

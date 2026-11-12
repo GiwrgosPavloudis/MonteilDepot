@@ -180,9 +180,8 @@ await fetch(`${orgFs(A)}/items?documentId=${A_ITEM}`, { method: 'POST', headers:
 const bLogBefore = (await ownerList(`${orgFs(B)}/notificationLog`)).length;
 const instantOf = async (org, itemName) => (await ownerList(`${orgFs(org)}/notificationLog`)).filter((d) => d.fields.kind.stringValue === 'instant-out' && d.fields.title.stringValue === `Τελείωσε: ${itemName}`);
 
-// Παλιά κίνηση (όπως από τη μεταφορά): γράφεται πρώτη, ώστε να έχει περάσει από το trigger πριν ελέγξουμε.
-const OLD = new Date(Date.now() - 60 * 60_000).toISOString();
-await ownerPut(`${orgFs(A)}/movements/old-${rand()}`, { itemId: S(A_ITEM), itemName: S('Παλιό είδος'), type: S('αναφορά'), status: S('out'), userId: S(aWorker.uid), userDisplayName: S('Μαρία'), timestamp: { timestampValue: OLD } });
+// Συσκευή που ήταν εκτός δικτύου: η ώρα στο έγγραφο είναι 2 ώρες πίσω, αλλά η εγγραφή φτάνει στον server τώρα.
+const OFFLINE = new Date(Date.now() - 2 * 3600_000).toISOString();
 const movId = `rep-${rand()}`;
 check('Ο Εργάτης του Α δηλώνει «Τελείωσε»', (await commit(aWorker, [
   { update: { name: `${orgDocs(A)}/items/${A_ITEM}`, fields: { status: S('out'), statusBy: S('Μαρία'), statusReportId: S(movId), updatedBy: S('Μαρία') } },
@@ -199,18 +198,34 @@ const aInstantPush = pushOf(aInstant);
 check('Η εγγραφή στο notificationLog του Α: push, skipped-emulator, 1 συσκευή', aInstantPush.length === 1 && aInstantPush[0].fields.status.stringValue === 'skipped-emulator' && aInstantPush[0].fields.detail?.stringValue === '1 συσκευές', aInstantPush.map(deliveryOf).join(', '));
 check('Κανένας Διαχειριστής του Β δεν ειδοποιήθηκε (κι ας έχουν συσκευές)', (await ownerList(`${orgFs(B)}/notificationLog`)).length === bLogBefore);
 check('Κανένας παραλήπτης έξω από τους Διαχειριστές του Α', aInstant.every((d) => d.fields.uid.stringValue === aAdmin.uid) && ![bAdmin.uid, bAdmin2.uid, aWorker.uid].some((uid) => aInstant.some((d) => d.fields.uid.stringValue === uid)));
-check('Η παλιά κίνηση (1 ώρα πριν) αγνοήθηκε', (await instantOf(A, 'Παλιό είδος')).length === 0);
+// «Τελείωσε» από τον ίδιο Εργάτη, με το `timestamp` της συσκευής (2 ώρες πίσω): τα rules δεν ζητούν ώρα server σε κίνηση.
+const OFF_ITEM = `a-offline-${rand()}`;
+await fetch(`${orgFs(A)}/items?documentId=${OFF_ITEM}`, { method: 'POST', headers: headers(aAdmin), body: JSON.stringify({ fields: { name: S('Υγρό εκτός δικτύου'), category: S('Υγρά'), unit: S('τεμ.'), status: S('none'), kind: S('consumable'), quantity: I(1) } }) });
+const offMov = `rep-off-${rand()}`;
+check('Εκτός δικτύου: ο Εργάτης στέλνει «Τελείωσε» με ώρα 2 ώρες πίσω', (await commit(aWorker, [
+  { update: { name: `${orgDocs(A)}/items/${OFF_ITEM}`, fields: { status: S('out'), statusBy: S('Μαρία'), statusReportId: S(offMov), updatedBy: S('Μαρία') } },
+    updateMask: { fieldPaths: ['status', 'statusBy', 'statusReportId', 'updatedBy'] },
+    updateTransforms: [{ fieldPath: 'statusAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
+  { update: { name: `${orgDocs(A)}/movements/${offMov}`, fields: { itemId: S(OFF_ITEM), itemName: S('Υγρό εκτός δικτύου'), type: S('αναφορά'), status: S('out'), previousStatus: S('none'), userId: S(aWorker.uid), userDisplayName: S('Μαρία'), timestamp: { timestampValue: OFFLINE } } },
+    currentDocument: { exists: false } },
+])) === 200);
+check('…ειδοποιείται ο Διαχειριστής (εγγραφή στο notificationLog του Α)', await waitFor(async () => (await instantOf(A, 'Υγρό εκτός δικτύου')).some((d) => d.fields.uid.stringValue === aAdmin.uid && d.fields.channel.stringValue === 'push')));
 check('Τίποτα στο root', (await ownerList(`${DB}/notificationLog`)).length === 0);
 
 section('Triggers: υποβολή εργασίας');
 const A_LOC = `a-loc-${rand()}`;
 const A_JOB = `a-job-${rand()}`;
-const OLD_JOB = `a-old-${rand()}`;
+const OFF_JOB = `a-offline-${rand()}`;
 await fetch(`${orgFs(A)}/locations?documentId=${A_LOC}`, { method: 'POST', headers: headers(aWorker), body: JSON.stringify({ fields: { name: S('Έργο Α'), address: S(''), active: { booleanValue: true }, createdBy: S(aWorker.uid) } }) });
-// Παλιά εργασία που «υποβάλλεται» με ώρα μιας ώρας πριν (όπως η αντιγραφή): δεν μετρά.
-await ownerPut(`${orgFs(A)}/jobs/${OLD_JOB}`, { locationId: S(A_LOC), locationName: S('Έργο Α'), workerId: S(aWorker.uid), workerName: S('Μαρία'), status: S('in_progress') });
-await ownerPut(`${orgFs(A)}/jobConsumables/${OLD_JOB}-1`, { jobId: S(OLD_JOB), workerId: S(aWorker.uid), locationId: S(A_LOC), productId: S(A_ITEM), productName: S('Υγρό Α'), packageSizeSnapshot: I(1000), remainingFraction: D(0), consumedAmount: D(1000) });
-await ownerPut(`${orgFs(A)}/jobs/${OLD_JOB}`, { locationId: S(A_LOC), locationName: S('Έργο Α'), workerId: S(aWorker.uid), workerName: S('Μαρία'), status: S('submitted'), checkoutAt: { timestampValue: OLD } });
+// Υποβολή με `checkoutAt` 2 ώρες πίσω, που φτάνει στον server τώρα. Ο Εργάτης δεν μπορεί να το γράψει έτσι (τα rules
+// ζητούν checkoutAt == ώρα server), οπότε τη γράφει ο owner: ελέγχεται ότι το trigger δεν κοιτά το πεδίο του εγγράφου.
+await ownerPut(`${orgFs(A)}/jobs/${OFF_JOB}`, { locationId: S(A_LOC), locationName: S('Έργο Α'), workerId: S(aWorker.uid), workerName: S('Μαρία'), status: S('in_progress') });
+await ownerPut(`${orgFs(A)}/jobConsumables/${OFF_JOB}-1`, { jobId: S(OFF_JOB), workerId: S(aWorker.uid), locationId: S(A_LOC), productId: S(A_ITEM), productName: S('Υγρό Α'), packageSizeSnapshot: I(1000), remainingFraction: D(0), consumedAmount: D(1000) });
+await ownerPut(`${orgFs(A)}/jobs/${OFF_JOB}`, { locationId: S(A_LOC), locationName: S('Έργο Α'), workerId: S(aWorker.uid), workerName: S('Μαρία'), status: S('submitted'), checkoutAt: { timestampValue: OFFLINE } });
+check('Εκτός δικτύου: η υποβολή παίρνει jobCosts', await waitFor(async () => Boolean(await ownerGet(`${orgFs(A)}/jobCosts/${OFF_JOB}`))));
+const offCost = await ownerGet(`${orgFs(A)}/jobCosts/${OFF_JOB}`);
+check('…με την ώρα της συσκευής (2 ώρες πίσω)', offCost?.checkoutAt?.timestampValue && Math.abs(Date.parse(offCost.checkoutAt.timestampValue) - Date.parse(OFFLINE)) < 1000, offCost?.checkoutAt?.timestampValue);
+check('…και σύνολα στην εργασία', await waitFor(async () => Boolean((await ownerGet(`${orgFs(A)}/jobs/${OFF_JOB}`))?.totals)));
 
 const bottle = `${A_JOB}-1`;
 check('Ο Εργάτης ξεκινά εργασία με μπουκάλι', (await commit(aWorker, [
@@ -224,11 +239,10 @@ check('…«Άδειο»', (await patch(aWorker, `${orgDocs(A)}/jobConsumables/$
 check('…και υποβάλλει', (await patch(aWorker, `${orgDocs(A)}/jobs/${A_JOB}`, { status: S('submitted'), workerNote: S('') }, [{ fieldPath: 'checkoutAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }])) === 200);
 check('Το κόστος γράφτηκε στον Α', await waitFor(async () => Boolean(await ownerGet(`${orgFs(A)}/jobCosts/${A_JOB}`))));
 const stats = await ownerGet(`${orgFs(A)}/locationStats/${A_LOC}`);
-check('Το locationStats γράφτηκε στον Α, με 750 ml', JSON.stringify(stats?.products?.mapValue?.fields?.[A_ITEM]) === JSON.stringify({ arrayValue: { values: [{ integerValue: '750' }] } }) || stats?.products?.mapValue?.fields?.[A_ITEM]?.arrayValue?.values?.[0]?.doubleValue === 750, JSON.stringify(stats?.products));
+const amounts = (stats?.products?.mapValue?.fields?.[A_ITEM]?.arrayValue?.values ?? []).map((v) => Number(v.integerValue ?? v.doubleValue)).sort((a, b) => a - b);
+check('Το locationStats γράφτηκε στον Α: 750 ml και 1000 ml (και η υποβολή εκτός δικτύου)', JSON.stringify(amounts) === '[750,1000]', JSON.stringify(amounts));
 check('…και τα σύνολα στην εργασία', Boolean((await ownerGet(`${orgFs(A)}/jobs/${A_JOB}`))?.totals));
-await sleep(2000);
-check('Η παλιά εργασία αγνοήθηκε (χωρίς κόστος, χωρίς σύνολα)', !(await ownerGet(`${orgFs(A)}/jobCosts/${OLD_JOB}`)) && !(await ownerGet(`${orgFs(A)}/jobs/${OLD_JOB}`))?.totals);
-check('…και δεν μέτρησε στον μέσο όρο', !(stats?.jobIds?.arrayValue?.values ?? []).some((v) => v.stringValue === OLD_JOB));
+check('…και η υποβολή εκτός δικτύου μέτρησε στον μέσο όρο του έργου', (stats?.jobIds?.arrayValue?.values ?? []).some((v) => v.stringValue === OFF_JOB));
 check('Τίποτα στον Β', (await ownerList(`${orgFs(B)}/jobCosts`)).length === 0 && (await ownerList(`${orgFs(B)}/locationStats`)).length === 0);
 check('Τίποτα στο root', (await ownerList(`${DB}/jobCosts`)).length === 0 && (await ownerList(`${DB}/locationStats`)).length === 0);
 

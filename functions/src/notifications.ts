@@ -6,7 +6,8 @@
  * - Άμεσα: όταν γράφεται στο Ιστορικό αναφορά «Τελείωσε» (trigger στο movements). Επειδή
  *   ακούμε το Ιστορικό, ειδοποιούμε μόνο για αναφορές που πέρασαν (οι διπλές απορρίπτονται
  *   από τα rules και δεν γράφονται ποτέ). Τα «Λίγο έμεινε» εμφανίζονται μόνο στη σύνοψη.
- *   Κινήσεις παλαιότερες από λίγα λεπτά αγνοούνται (`isFreshEvent`): η μεταφορά δεδομένων δεν ειδοποιεί.
+ *   Γεγονότα που φτάνουν στη function πάνω από 5' μετά την εγγραφή τους αγνοούνται (`isFreshEvent`, με το
+ *   `event.time`· όχι με το `timestamp` της κίνησης, ώστε ένα «Τελείωσε» χωρίς δίκτυο να ειδοποιεί όταν συγχρονιστεί).
  * - Μία φορά την ημέρα: σύνοψη ανοιχτών ελλείψεων, στην ώρα που διάλεξε ο καθένας
  *   (έλεγχος ανά 15 λεπτά, ώρα Ελλάδας), σε βρόχο στους ενεργούς οργανισμούς. Ένα σφάλμα σε έναν
  *   οργανισμό καταγράφεται και δεν σταματά τους υπόλοιπους (`runEach`).
@@ -22,7 +23,7 @@
  * κλειδί, τα email καταγράφονται ως «skipped-no-key» και δεν στέλνονται.
  */
 import { FieldValue } from 'firebase-admin/firestore';
-import type { DocumentData, Timestamp } from 'firebase-admin/firestore';
+import type { DocumentData } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { defineSecret } from 'firebase-functions/params';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
@@ -191,12 +192,9 @@ const openShortages = async (store: Store): Promise<ShortageItem[]> => {
 
 // ── Άμεσο «Τελείωσε» ──────────────────────────────────────────────────────────
 
-const millis = (value: unknown): number | null =>
-  value && typeof (value as Timestamp).toMillis === 'function' ? (value as Timestamp).toMillis() : null;
-
 const handleOutReport = async (store: Store, data: DocumentData | undefined, eventTime: string) => {
   if (!data || data.type !== 'αναφορά' || data.status !== 'out') return;
-  if (!isFreshEvent(millis(data.timestamp), Date.parse(eventTime))) return;
+  if (!isFreshEvent(Date.parse(eventTime), Date.now())) return;
 
   const message = buildInstantOut(String(data.itemName ?? 'Είδος'), String(data.userDisplayName ?? 'Χρήστης'));
   const recipients = (await adminRecipients(store)).filter(

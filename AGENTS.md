@@ -114,7 +114,9 @@ root) αποτυγχάνουν αλλιώς. Storage: μόνο `organizations/{o
 **Functions ανά οργανισμό:** κάθε callable παίρνει `{ snap, orgId, store }` από το `requireMember`/`requireAdmin` και
 διαβάζει/γράφει **μόνο** μέσω του `store` (`orgStore` στο `shared.ts`)· ποτέ `orgId` ή διαδρομή από το αίτημα, και ένα id
 του αιτήματος ψάχνεται μόνο μέσα στο `store`. Το «τουλάχιστον ένας Διαχειριστής» μετρά μέσα στον οργανισμό. Τα triggers
-ακούν `organizations/{orgId}/…` (`orgTriggerPath`) και αγνοούν γεγονότα παλαιότερα από 5' (`isFreshEvent`). Η σύνοψη
+ακούν `organizations/{orgId}/…` (`orgTriggerPath`) και αγνοούν γεγονότα που φτάνουν στη function πάνω από 5' μετά την
+εγγραφή τους (`isFreshEvent`, **μόνο** με το `event.time`· ποτέ με πεδίο του εγγράφου όπως `timestamp`/`checkoutAt`, που
+μπορεί να είναι ώρες πίσω σε συσκευή χωρίς δίκτυο — το ελέγχει το `org-functions`). Η σύνοψη
 τρέχει σε βρόχο στους ενεργούς οργανισμούς με `runEach`. Ο server δεν διαβάζει ούτε γράφει δεδομένα στο root
 εκτός από τα global `organizations`, `orgCodes`, `loginAttempts`, χωρίς καμία άλλη εξαίρεση (λίστα `SERVER_ROOT_ALLOWED`
 άδεια). Τα παλιά triggers του root έφυγαν· το `tests/paths.test.ts` αποτυγχάνει για κάθε άλλη αναφορά στο `functions/src`
