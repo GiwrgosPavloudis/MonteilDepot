@@ -1,6 +1,6 @@
 [
   {
-    "origin": ["https://monteil-depot.web.app", "https://monteil-depot.firebaseapp.com"],
+    "origin": ["https://monteil-depot.web.app", "https://monteil-depot.firebaseapp.com", "https://monteildepot.com"],
     "method": ["GET"],
     "maxAgeSeconds": 3600
   }
