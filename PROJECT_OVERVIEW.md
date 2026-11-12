@@ -71,13 +71,15 @@ StockTracer/
 │     └─ pushNotifications.ts    # εγγραφή συσκευής για Web Push
 ├─ sw/sw.ts                      # service worker: precache, εμφάνιση push, πάτημα ειδοποίησης
 ├─ functions/
-│  ├─ src/index.ts               # σύνδεση, εγγραφή, διαχείριση κωδικών, rate limit
+│  ├─ src/index.ts               # σύνδεση, διαχείριση κωδικών, rate limit
+│  ├─ src/create-org.ts          # δημιουργία οργανισμού (script create-organization και e2e)
+│  ├─ src/codes.ts               # ονόματα, 4ψήφια, scrypt hash
 │  ├─ src/notifications.ts       # trigger, προγραμματισμένη εργασία, αποστολή push/email
 │  ├─ src/notify-logic.ts        # καθαρή λογική ειδοποιήσεων και κείμενα/templates
 │  ├─ src/jobs.ts, jobs-logic.ts # trigger υποβολής εργασίας, ανωμαλία
 │  ├─ src/shared.ts              # init admin, ρόλοι, requireMember/requireAdmin
 │  ├─ src/paths.ts               # όλες οι διαδρομές Firestore του server και των scripts
-│  └─ scripts/                   # create-organization, set-role, seed-products, set-measure-modes, fix-name-fragments (.mjs, χειροκίνητα)
+│  └─ scripts/                   # create-organization, set-role, seed-products, target.mjs (.mjs, χειροκίνητα)
 ├─ scripts/start-local.mjs       # τοπική εκκίνηση με ένα πάτημα
 ├─ tests/consumption.test.ts     # unit tests κατανάλωσης και ανωμαλίας
 ├─ tests/pdf-import.test.ts      # εισαγωγή PDF/CSV/JSON/Word, με το tests/fixtures/katalogos-dokimi.pdf
@@ -95,12 +97,17 @@ StockTracer/
 ## 4. Μοντέλο δεδομένων
 
 Η Firestore δεν έχει schema ή migrations. Οι τύποι ορίζονται στο `src/types/index.ts`, η μετατροπή
-εγγράφων στα contexts, και οι περιορισμοί στο `firestore.rules`. Παλιά δεδομένα διορθώνονται στον
-κώδικα κατά την ανάγνωση ή σύνδεση (`migrateStatus`, `parseKind`, `migrateLegacyCodes`).
+εγγράφων στα contexts, και οι περιορισμοί στο `firestore.rules`. Κάθε εγκατάσταση ξεκινά από άδεια βάση.
+
+**Διαδρομές.** Όλες οι συλλογές της ενότητας είναι μέσα σε έναν οργανισμό: `organizations/{orgId}/items/{id}`,
+`organizations/{orgId}/movements/{id}` κ.ο.κ. Στο root υπάρχουν μόνο `organizations/{orgId}`, `orgCodes/{κωδικός}` και
+`loginAttempts/{key}`· κάθε άλλη διαδρομή του root απορρίπτεται από τα rules. Οι διαδρομές φτιάχνονται μόνο στο
+`src/lib/firestorePaths.ts` (client) και στο `functions/src/paths.ts` (server, scripts), και πετούν σφάλμα χωρίς έγκυρο
+οργανισμό (το ελέγχει το `tests/paths.test.ts`). Ο οργανισμός έρχεται πάντα από το claim του token, ποτέ από το αίτημα.
 
 ### `accessCodes/{id}` — χρήστες (γράφει μόνο ο server)
 `id` = uid του Firebase Auth. Πεδία: `label: string`, `role: 'admin' | 'worker'` (κενό/άγνωστο =
-worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχουν `code`, που σβήνεται αυτόματα.
+worker), `createdAt: number`, `orgId: string`.
 
 ### `nameIndex/{sha256(κανονικοποιημένο όνομα)}` — μόνο server, καμία πρόσβαση client
 `codeId: string` → `accessCodes`, `salt: string`, `hash: string` (scrypt). Εξασφαλίζει μοναδικά ονόματα.
@@ -110,14 +117,14 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 |---|---|---|
 | `name`, `category`, `unit`, `location` | string | Το `location` είναι θέση στην αποθήκη, όχι έργο |
 | `description`, `supplier` | string, προαιρετικά | |
-| `kind` | `'consumable' \| 'machine'` | Αν λείπει, προκύπτει από την κατηγορία «Μηχανήματα» |
+| `kind` | `'consumable' \| 'machine'` | Το γράφουν πάντα η φόρμα και η εισαγωγή (η κατηγορία «Μηχανήματα» προτείνει μηχάνημα). Χωρίς αυτό: αναλώσιμο |
 | `quantity`, `minQuantity` | number | Πληροφοριακά· δεν καθορίζουν την κατάσταση |
 | `status` | `'none' \| 'low' \| 'out'` | Τη δηλώνει ο χρήστης |
 | `statusBy`, `statusAt`, `statusReportId` | string, Timestamp, string | Τρέχουσα αναφορά· `statusReportId` → `movements` |
 | `orderedBy`, `orderedAt` | string, Timestamp | Εκκρεμής παραγγελία |
 | `faultDescription`, `faultBy`, `faultAt`, `faultReportId` | string, string, Timestamp, string | Ανοιχτή βλάβη μηχανήματος |
 | `packageSizeMl`, `usageActive` | number, boolean | Προαιρετικά. Με συσκευασία: ένα πάτημα στην καταχώρηση. Ενεργό: φαίνεται χωρίς αναζήτηση |
-| `measureMode` | `'liquid' \| 'piece' \| 'equipment'` | Προαιρετικό. Χωρίς αυτό: Υγρό. Τη γράφουν η φόρμα, η εισαγωγή και το `set-measure-modes` |
+| `measureMode` | `'liquid' \| 'piece' \| 'equipment'` | Προαιρετικό. Χωρίς αυτό: Υγρό. Τη γράφουν η φόρμα και η εισαγωγή |
 | `updatedAt`, `updatedBy` | Timestamp, string | |
 
 Το `pending` του τύπου `StockItem` υπάρχει μόνο στο UI (Firestore `hasPendingWrites`).
@@ -136,7 +143,7 @@ worker), `createdAt: number`. Παλιά έγγραφα μπορεί να έχο
 ### `jobs/{id}` — εργασίες
 `locationId` → `locations`, `locationName`, `locationAddress` (αντίγραφα), `workerId` →
 `accessCodes`, `workerName`, `status: 'assigned' | 'in_progress' | 'submitted'`, `createdAt`,
-`checkinAt?`, `checkoutAt?`, `checkoutPhotoUrl?`, `photoPending?`, `workerNote?`, `updatedAt?`.
+`checkinAt?`, `checkoutAt?`, `checkoutPhotoPath?` (διαδρομή στο Storage, ποτέ URL), `photoPending?`, `workerNote?`, `updatedAt?`.
 Γράφονται μόνο από τον server: `totals`, `anomaly`, `anomalies[]`
 (`productId`, `productName`, `consumed`, `average`), `incompleteBottles`, `missingPhoto` (`true` μόνο
 με `requireCheckoutPhoto: true`· τώρα είναι `false` και ο client δεν το διαβάζει).
@@ -162,7 +169,8 @@ Snapshot της υποβολής: `workerId`, `workerName`, `locationId`, `locat
 τελείωσαν): ολόκληρη η τιμή για όσα τελείωσαν, 0 αν κανένα, `null` αν τελείωσε και δεν έχει τιμή.
 
 ### `organizations/{id}` και `orgCodes/{κωδικός}` — μόνο server
-`organizations`: `name`, `code`, `active`. `orgCodes`: `orgId`, με id τον κωδικό χωρίς τόνους, σε πεζά. Το `orgId` μπαίνει στο custom
+`organizations`: `name`, `code`, `active`, `createdAt`. `orgCodes`: `orgId`, με id τον κωδικό χωρίς τόνους, σε πεζά. Τα φτιάχνει μόνο
+το script `create-organization`, μαζί με τον πρώτο Διαχειριστή. Το `orgId` μπαίνει στο custom
 token και στον λογαριασμό Auth, και κάθε `accessCodes/{id}` έχει `orgId`.
 
 ### `userPrefs/{uid}`
@@ -180,7 +188,10 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 - `loginAttempts`: `failures`, `windowStart`, `lockedUntil`. Κλειδιά `ip_<hash>`, `org_<hash του κωδικού οργανισμού>`.
 
 ### Firebase Storage
-`jobPhotos/{uid}/{jobId}/checkout.jpg`. Το download URL αποθηκεύεται στο `jobs.checkoutPhotoUrl`.
+`organizations/{orgId}/jobPhotos/{uid}/{jobId}/checkout.jpg`. Η εργασία κρατά τη **διαδρομή** (`jobs.checkoutPhotoPath`), ποτέ
+download URL, και η εικόνα κατεβαίνει με `getBlob`, ώστε κάθε λήψη να περνά από τα `storage.rules`: γράφει μόνο ο ίδιος
+(εικόνες έως 10 MB), διαβάζουν ο ίδιος και οι Διαχειριστές του οργανισμού (ρόλος από τη Firestore), κανείς δεν σβήνει.
+Κάθε άλλη διαδρομή απορρίπτεται. Στην παραγωγή το `getBlob` θέλει CORS στον κάδο (README, «Deploy»).
 
 ### Στη συσκευή
 - **Κοινά:** `stocktracer_last_name`, `stocktracer_last_org`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
@@ -202,8 +213,7 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 **Κωδικοί:** αποθηκεύονται μόνο ως hash και δεν ανακτώνται. Για ξεχασμένο κωδικό, ο Διαχειριστής
 ορίζει νέο (`resetAccessCode`). Rate limit στο `index.ts`:
 - σύνδεση ανά IP: 5 λάθη σε 15 λεπτά → κλείδωμα 5 λεπτών
-- σύνδεση ανά οργανισμό: 60 λάθη την ώρα → κλείδωμα 15 λεπτών
-- εγγραφές ανά IP: 10 την ώρα
+- σύνδεση ανά οργανισμό (hash του κωδικού που γράφτηκε): 60 λάθη την ώρα → κλείδωμα 15 λεπτών
 
 **Ρόλοι:**
 | Ενέργεια | Εργάτης (`worker`) | Διαχειριστής (`admin`) |
@@ -259,7 +269,7 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 ### Callable functions
 | Function | Αρχείο | Δικαίωμα | Τι κάνει | Τι αλλάζει |
 |---|---|---|---|---|
-| `loginWithCode` | `functions/src/index.ts` | Δημόσιο, με rate limit | Έλεγχος κωδικού, επιστρέφει custom token, μετατρέπει παλιούς κωδικούς σε hash | `loginAttempts`· `nameIndex`, `accessCodes` σε παλιά έγγραφα |
+| `loginWithCode` | `functions/src/index.ts` | Δημόσιο, με rate limit | Έλεγχος οργανισμού και κωδικού, επιστρέφει custom token με `orgId` | `loginAttempts`, claim `orgId` στον λογαριασμό Auth |
 | `createAccessCode` | `index.ts` | Admin | Νέος χρήστης με ρόλο | `accessCodes`, `nameIndex` |
 | `setAccessCodeRole` | `index.ts` | Admin | Αλλαγή ρόλου | `accessCodes` |
 | `resetAccessCode` | `index.ts` | Admin | Νέος κωδικός χρήστη | `nameIndex` |
@@ -275,16 +285,17 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 | `onJobSubmitted` (`jobs.ts`) | Ενημέρωση `jobs`, όταν γίνει `submitted` | Σύνολα, ανωμαλία και ιστορικό έργου (μόνο υγρά), snapshot κόστους (υγρά και τεμάχια) | `jobs`, `locationStats`, `jobCosts` |
 
 ### Απευθείας εγγραφές του client στη Firestore (ελέγχονται από τα rules)
-- **`StockContext`:** `addItem`, `importItems`, `updateItem`, `deleteItem(s)`, `reportStatus`, `undoReport`, `markOrdered`, `markReceived`, `reportFault`, `markRepaired`, `cancelReport`, `removeFromOrder`, `undoRemoveFromOrder`, `toggleFavorite`, και το migration κατάστασης (μόνο Διαχειριστής).
+- **`StockContext`:** `addItem`, `importItems`, `updateItem`, `deleteItem(s)`, `reportStatus`, `undoReport`, `markOrdered`, `markReceived`, `reportFault`, `markRepaired`, `cancelReport`, `removeFromOrder`, `undoRemoveFromOrder`, `toggleFavorite`.
 - **`JobsContext`:** `addLocation`, `setLocationActive`, `addJob`, `deleteJob`, `createProject`, `startJob`, `addBottle`, `removeBottle`, `setRemaining`, `saveCheckoutPhoto` (και ανέβασμα στο Storage), `submitJob`.
 - **`NotificationSettingsView`, `pushNotifications.ts`:** `notificationSettings`.
 
 ### Scripts διαχείρισης (Admin SDK, χειροκίνητα)
 - `functions/scripts/create-organization.mjs`: νέος οργανισμός με τον πρώτο Διαχειριστή, με `--dry-run`.
 - `functions/scripts/set-role.mjs`: αλλαγή ρόλου μέσα σε έναν οργανισμό (`--org`).
-- `functions/scripts/seed-products.mjs`: 4 αρχικά προϊόντα, χωρίς διπλές εγγραφές.
-- `functions/scripts/set-measure-modes.mjs`: εφάπαξ «Τρόπος μέτρησης» σε αναλώσιμα που δεν έχουν, με `--dry-run`. Δεν αλλάζει όσα έχουν τιμή.
-- `functions/scripts/fix-name-fragments.mjs`: εφάπαξ ένωση των «(όξινο)» και «(flat mop)» με τα είδη τους, με `--dry-run`. Οι αναφορές τους σβήνονται μόνο με `--delete-reports`, και είναι η μόνη εξαίρεση στον κανόνα ότι οι κινήσεις δεν διαγράφονται.
+- `functions/scripts/seed-products.mjs`: 4 αρχικά προϊόντα σε έναν οργανισμό (`--org`), χωρίς διπλές εγγραφές.
+- `functions/scripts/target.mjs`: πού γράφει ένα script (emulator μόνο με τις δύο μεταβλητές, παραγωγή μόνο με ρητό
+  `GCLOUD_PROJECT`), και το `--org`. Όσα scripts γράφουν σε υπάρχοντα οργανισμό δεν τρέχουν χωρίς `--org` (το ελέγχει το
+  `tests/paths.test.ts`).
 
 ## 8. Ειδοποιήσεις και email
 
@@ -391,7 +402,7 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 **Scripts:**
 | Μεταβλητή | Αφορά |
 |---|---|
-| `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`, `GCLOUD_PROJECT`, `GOOGLE_APPLICATION_CREDENTIALS` | `create-organization.mjs`, `set-role.mjs` (μέσω `target.mjs`), `seed-products.mjs`, `set-measure-modes.mjs`, `fix-name-fragments.mjs` |
+| `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`, `GCLOUD_PROJECT`, `GOOGLE_APPLICATION_CREDENTIALS` | `create-organization.mjs`, `set-role.mjs`, `seed-products.mjs` (μέσω `target.mjs`) |
 | `CHROME_PATH` | Σενάρια browser, αν το Chrome δεν είναι στην προεπιλεγμένη θέση των Windows |
 | `LOCALAPPDATA`, `STOCKTRACER_AUTOSAVE_MS` | `start-local.mjs`: φάκελος δεδομένων και συχνότητα αποθήκευσης |
 
@@ -407,15 +418,13 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 | Διπλό κλικ στο `Εκκίνηση StockTracer.cmd` | `scripts/start-local.mjs`: emulators, εφαρμογή, browser. Δεδομένα και logs στο `%LOCALAPPDATA%\StockTracer` |
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | `oxlint` |
-| `npm test` | `node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts tests/org.test.ts` |
+| `npm test` | `node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts tests/org.test.ts tests/create-org.test.ts` |
 | `npm run test:e2e` | Σενάρια browser, μόνο στο δεύτερο σετ emulators. Περιμένει έως 2 λεπτά να ετοιμαστούν emulators, functions και εφαρμογές (`npm install --prefix tests/e2e` την πρώτη φορά, οδηγίες στο README) |
 | `npm run preview` | Προεπισκόπηση του build |
 | `npm run build --prefix functions` | Build των functions |
 | `npm run create-organization --prefix functions -- "<οργανισμός>" "<Διαχειριστής>"` | Νέος οργανισμός (με `--dry-run` χωρίς εγγραφή) |
 | `npm run set-role --prefix functions -- --org "<κωδικός>" "<όνομα>" admin` | Αλλαγή ρόλου |
-| `npm run seed-products --prefix functions` | Αρχικά προϊόντα |
-| `npm run set-measure-modes --prefix functions -- --dry-run` | Τρόπος μέτρησης στα υπάρχοντα είδη. Χωρίς `--dry-run` γράφει |
-| `npm run fix-name-fragments --prefix functions -- --dry-run` | Ένωση κομμένων ονομάτων. Χωρίς `--dry-run` γράφει, και `--delete-reports` σβήνει τις αναφορές τους |
+| `npm run seed-products --prefix functions -- --org "<κωδικός>"` | Αρχικά προϊόντα σε έναν οργανισμό |
 | `firebase deploy` | Deploy hosting, rules, storage και functions (εντολή στο README, προαπαιτεί build) |
 
 **Migrations:** δεν υπάρχουν.
@@ -462,10 +471,14 @@ token και στον λογαριασμό Auth, και κάθε `accessCodes/{i
 - Το αρχείο της φωτογραφίας μπορεί να αντικατασταθεί από τον εργάτη και μετά την υποβολή, με απευθείας κλήση, γιατί τα `storage.rules` δεν βλέπουν την κατάσταση της εργασίας.
 - Υποβολή χωρίς τιμές περνά με απευθείας κλήση. Δεν απορρίπτεται, αλλά ο server τη σημειώνει (`incompleteBottles`). Μπουκάλι χωρίς τιμή μετρά ως 0 στο ιστορικό του έργου και χαμηλώνει τον μέσο όρο.
 - Ο «Νέος κωδικός» δεν αποσυνδέει τις ήδη ανοιχτές συνεδρίες.
-- Το όριο «Μηχανήματα» στα rules καλύπτει ρητή λίστα γραφών της κατηγορίας, για είδη χωρίς `kind`.
 - Όρια φόρτωσης: Ιστορικό 150 κινήσεις, Διαχειριστής 500 εργασίες και 3000 μπουκάλια. Παλαιότερα δεν μετρούν στην αναφορά κατανάλωσης.
 - Δεν υπάρχει error boundary.
-- Unit tests μόνο για κατανάλωση, ανωμαλία, κόστος, τρόπο μέτρησης και εισαγωγή αρχείων. Τα σενάρια browser (`tests/e2e/`) δεν καλύπτουν Κωδικούς, Βλάβες και το UI των ειδοποιήσεων: τα παλιότερα σενάρια τους είναι στο `tests/e2e/unverified/` και δεν έχουν ξανατρέξει.
+- Unit tests για κατανάλωση, ανωμαλία, κόστος, τρόπο μέτρησης, εισαγωγή αρχείων, διαδρομές, οργανισμούς, κωδικό οργανισμού και δημιουργία οργανισμού. Όχι για τη λογική ειδοποιήσεων (`notify-logic.ts`). Τα σενάρια browser δεν καλύπτουν το UI των Κωδικών, των Βλαβών και των ειδοποιήσεων, ούτε την «Αφαίρεση» από την παραγγελία: λίστα στο `docs/ORGANIZATIONS_PLAN.md`, «Κενά κάλυψης».
+- **Ανενεργός οργανισμός:** η νέα σύνδεση απορρίπτεται, αλλά οι ήδη ανοιχτές συνεδρίες του συνεχίζουν (rules, callables και ανανέωση token δεν κοιτούν το `active`). Η λύση είναι στο «Σε αναμονή» του `docs/ORGANIZATIONS_PLAN.md`.
+- Αν το `create-organization` κοπεί ανάμεσα στη δημιουργία του χρήστη Auth και στο transaction της Firestore, μένει ένας χρήστης Auth χωρίς έγγραφο κωδικού. Δεν μπορεί να συνδεθεί ούτε να διαβάσει τίποτα.
+- Ο κωδικός οργανισμού είναι λατινικά και ψηφία: σε ελληνικό πληκτρολόγιο χρειάζεται εναλλαγή, μία φορά ανά συσκευή (μετά τον θυμάται η συσκευή).
+- Το `isFreshEvent` (triggers αγνοούν γεγονότα παλαιότερα από 5') φτιάχτηκε για τη μεταφορά δεδομένων, που ακυρώθηκε. Μένει ως προστασία.
+- Ο κώδικας για συνεδρίες χωρίς claim `orgId` («Συνδέσου ξανά») μένει, για token που για οποιονδήποτε λόγο δεν έχει οργανισμό.
 
 **Μικρές ασυνέπειες σε σχόλια:**
 - `firestore.rules` γραμμή 11: περιέχει κυριολεκτικό `\n` μέσα στο σχόλιο.

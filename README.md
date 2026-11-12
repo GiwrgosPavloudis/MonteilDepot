@@ -327,17 +327,33 @@ npm run lint
 ### Αρχιτεκτονική σύνδεσης
 
 ```
-Κινητό ─όνομα+κωδικός─▶ Cloud Function loginWithCode ──▶ nameIndex/{hash(όνομα)}
-   ◀──custom token──┘
-   └─ signInWithCustomToken ─▶ Firebase Auth (uid = id κωδικού)
-                                   └─▶ Firestore rules: accessCodes/{uid} υπάρχει;
+Κινητό ─κωδικός οργανισμού + όνομα + 4ψήφιο─▶ Cloud Function loginWithCode
+   │                                            ├─▶ orgCodes/{κωδικός} → orgId
+   │                                            ├─▶ organizations/{orgId}: υπάρχει, ενεργός;
+   │                                            └─▶ organizations/{orgId}/nameIndex/{hash(όνομα)}: scrypt
+   ◀── custom token (uid = id κωδικού, claim orgId — και στον λογαριασμό Auth) ──┘
+   └─ signInWithCustomToken ─▶ Firebase Auth
+        └─▶ rules: claim orgId == οργανισμός της διαδρομής
+                   και organizations/{orgId}/accessCodes/{uid} υπάρχει (ρόλος από το έγγραφο)
 ```
+
+Όλα τα δεδομένα είναι στο `organizations/{orgId}/…`. Στο root υπάρχουν μόνο ο οργανισμός, το `orgCodes`
+(κωδικός → οργανισμός) και το `loginAttempts`, που τα αγγίζει μόνο ο server· κάθε άλλη διαδρομή του root
+απορρίπτεται από τα rules.
 
 Functions στο [`functions/src/index.ts`](./functions/src/index.ts), region `europe-west1`:
 `loginWithCode`, `createAccessCode`, `deleteAccessCode`, `setAccessCodeRole`,
 `resetAccessCode` (+ ειδοποιήσεις). Ο κωδικός αποθηκεύεται μόνο ως scrypt hash με salt στο
-`nameIndex`, που δεν διαβάζει κανένας client. Κωδικοί παλαιότερης έκδοσης (σε καθαρό κείμενο)
-μετατρέπονται αυτόματα στην πρώτη σύνδεση οποιουδήποτε χρήστη μετά το deploy.
+`nameIndex` του οργανισμού, που δεν διαβάζει κανένας client.
+
+**Όριο προσπαθειών** (`functions/src/index.ts`): κάθε αποτυχημένη σύνδεση μετρά σε δύο μετρητές στο
+`loginAttempts`:
+- **ανά IP** (hash της IP): 5 λάθη μέσα σε 15 λεπτά κλειδώνουν για 5 λεπτά·
+- **ανά οργανισμό** (hash του κωδικού οργανισμού που γράφτηκε, ώστε άγνωστος και υπαρκτός να περνούν από τον ίδιο
+  δρόμο): 60 λάθη μέσα σε μία ώρα κλειδώνουν για 15 λεπτά. Ένας οργανισμός δεν κλειδώνει τους άλλους.
+
+Λάθος κωδικός οργανισμού, λάθος όνομα, λάθος 4ψήφιο και ανενεργός οργανισμός δίνουν το ίδιο «Λάθος στοιχεία.
+Δοκιμάστε ξανά.» στον ίδιο χρόνο: όλα τα βήματα, και το scrypt, γίνονται πάντα.
 
 ### Πρώτη εγκατάσταση (μία φορά)
 
@@ -345,9 +361,10 @@ Functions στο [`functions/src/index.ts`](./functions/src/index.ts), region `e
 2. **Πλάνο Blaze** (Usage and billing). Απαραίτητο για Cloud Functions· σε αυτόν τον όγκο
    το κόστος είναι πρακτικά μηδέν. Ορίστε budget alert (π.χ. 5€).
 3. **Firestore Database** → Create database → region `eur3` ή `europe-west1`, production mode.
-4. **Authentication** → Get started. Δεν χρειάζεται να ενεργοποιηθεί κάποιος provider
+4. **Storage** → Get started (για τις φωτογραφίες εργασιών), στην ίδια περιοχή.
+5. **Authentication** → Get started. Δεν χρειάζεται να ενεργοποιηθεί κάποιος provider
    (τα custom tokens δουλεύουν χωρίς).
-5. Project settings → Your apps → Web app → αντιγράψτε το config στο `.env`:
+6. Project settings → Your apps → Web app → αντιγράψτε το config στο `.env`:
 
 ```env
 VITE_FIREBASE_API_KEY=AIzaSy...
@@ -358,13 +375,16 @@ VITE_FIREBASE_MESSAGING_SENDER_ID=123456789012
 VITE_FIREBASE_APP_ID=1:123456789012:web:...
 ```
 
-6. **Δικαίωμα για custom tokens.** Οι functions υπογράφουν tokens με το default service
+7. **Δικαίωμα για custom tokens.** Οι functions υπογράφουν tokens με το default service
    account, που χρειάζεται τον ρόλο *Service Account Token Creator*. Στο Google Cloud
    Console → IAM, στο `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com` προσθέστε
    ρόλο **Service Account Token Creator**. Αλλιώς το login αποτυγχάνει με
    `iam.serviceAccounts.signBlob` στα logs.
+8. Deploy και **πρώτος οργανισμός** με `create-organization`: ενότητα «Deploy». Η βάση ξεκινά άδεια· δεν υπάρχει
+   δημόσια εγγραφή, και κάθε εταιρεία μπαίνει με το script. Οι χρήστες συνδέονται με κωδικό οργανισμού, όνομα και
+   4ψήφιο.
 
-Οι κανόνες ασφαλείας είναι στο [`firestore.rules`](./firestore.rules).
+Οι κανόνες ασφαλείας είναι στο [`firestore.rules`](./firestore.rules) και στο [`storage.rules`](./storage.rules).
 
 ### Τοπική δοκιμή με emulators (χωρίς Blaze)
 
@@ -449,8 +469,6 @@ npm install --prefix functions
 
 **2. Deploy, με αυτή τη σειρά**
 
-Αν η Firestore έχει ήδη δεδομένα, κάντε πρώτα Export από την Console.
-
 ```powershell
 npm run build
 firebase deploy --only firestore:rules,storage
@@ -458,11 +476,32 @@ firebase deploy --only functions
 firebase deploy --only hosting
 ```
 
-**Τα rules ανεβαίνουν πρώτα.** Ένας νέος client με παλιά rules βλέπει τις εγγραφές του να απορρίπτονται
-(π.χ. μπουκάλι είδους χωρίς συσκευασία ή τεμάχιο), ενώ ο παλιός client δουλεύει κανονικά με τα νέα rules.
-Οι functions ανεβαίνουν πριν από το hosting, ώστε οι πρώτες υποβολές με τεμάχια να υπολογιστούν σωστά.
+Τα rules ανεβαίνουν πρώτα, οι functions πριν από το hosting. Στο πρώτο deploy των `storage.rules` η Console ζητά
+δικαίωμα για cross-service rules (τα Storage rules διαβάζουν τον ρόλο από τη Firestore): εγκρίνετέ το.
 
-**3. Οργανισμός και πρώτος Διαχειριστής**
+**3. CORS του κάδου Storage**
+
+Οι φωτογραφίες εργασιών κατεβαίνουν με `getBlob`, που στον browser θέλει CORS στον κάδο. Φτιάξτε `cors.json`:
+
+```json
+[
+  {
+    "origin": ["https://<project>.web.app", "https://<project>.firebaseapp.com"],
+    "method": ["GET"],
+    "maxAgeSeconds": 3600
+  }
+]
+```
+
+και εφαρμόστε το (ο κάδος είναι το `VITE_FIREBASE_STORAGE_BUCKET`):
+
+```powershell
+gcloud storage buckets update gs://<bucket> --cors-file=cors.json
+```
+
+Χωρίς αυτό, οι φωτογραφίες δείχνουν «δεν φορτώνει» στις Λεπτομέρειες εργασίας. Στους emulators δεν χρειάζεται.
+
+**4. Οργανισμός και πρώτος Διαχειριστής**
 
 Η εφαρμογή δεν έχει δημόσια εγγραφή: κάθε οργανισμός (εταιρεία) γίνεται με το script `create-organization`, που φτιάχνει
 μαζί τον οργανισμό, τον κωδικό του και τον πρώτο Διαχειριστή. Σε νέο τερματικό, **χωρίς** `FIRESTORE_EMULATOR_HOST` και
@@ -485,7 +524,7 @@ npm run create-organization --prefix functions -- "Καθαρότητα ΑΕ" "�
 τους Κωδικούς. Για τοπική δοκιμή, το ίδιο στους emulators: `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` και
 `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099` (χωρίς `GCLOUD_PROJECT`: `demo-stocktracer`).
 
-**4. Τι ελέγχετε μετά**
+**5. Τι ελέγχετε μετά**
 
 - Ο Διαχειριστής μπαίνει με κωδικό οργανισμού, όνομα και 4ψήφιο, και η οθόνη σύνδεσης δεν προσφέρει εγγραφή.
 - Ο Εργάτης δεν βλέπει Παραγγελία, τιμές ή κόστος.
@@ -494,6 +533,7 @@ npm run create-organization --prefix functions -- "Καθαρότητα ΑΕ" "�
   γράφει «τεμ.», η κάρτα «Τελευταία υποβολή» ανοιγοκλείνει.
 - Ως Διαχειριστής: σωστό κόστος στις Λεπτομέρειες και στην Κατανάλωση.
 - `firebase functions:log --only onJobSubmitted` χωρίς σφάλματα.
+- Εργασία με φωτογραφία: η φωτογραφία φορτώνει στις Λεπτομέρειες, και στον Διαχειριστή (CORS).
 - «Δοκιμαστική ειδοποίηση», αν έχουν ρυθμιστεί οι ειδοποιήσεις.
 
 Αν κάτι πάει στραβά: επαναφορά της προηγούμενης έκδοσης από Hosting και Firestore Rules στην Console.

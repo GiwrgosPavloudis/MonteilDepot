@@ -73,9 +73,7 @@ functions/scripts/create-organization.mjs # νέος οργανισμός + πρ
 functions/scripts/target.mjs  # πού γράφει ένα script (emulator ή παραγωγή), αλλιώς αρνείται
 functions/scripts/set-role.mjs # αλλαγή ρόλου κωδικού (--org, emulator ή παραγωγή)
 tests/e2e/orgs.mjs           # οι οργανισμοί των σεναρίων, με τη λογική του create-org.ts
-functions/scripts/seed-products.mjs # αρχικά προϊόντα εργασιών (μόνο χειροκίνητα)
-functions/scripts/set-measure-modes.mjs # εφάπαξ «Τρόπος μέτρησης» σε υπάρχοντα είδη (--dry-run)
-functions/scripts/fix-name-fragments.mjs # εφάπαξ ένωση κομμένων ονομάτων του PDF (--dry-run, --delete-reports)
+functions/scripts/seed-products.mjs # αρχικά προϊόντα εργασιών σε έναν οργανισμό (--org, μόνο χειροκίνητα)
 firestore.rules              # security rules (ρόλοι, εργασίες)
 storage.rules                # φωτογραφίες εργασιών
 tests/                       # unit tests (npm test)
@@ -93,7 +91,7 @@ client**. Το `AuthContext` καλεί την callable `loginWithCode`, παί�
 σε client και server). Οι κωδικοί μπορούν να επαναλαμβάνονται μεταξύ ατόμων.
 **Οργανισμοί: πλήρες πλάνο, αποφάσεις και κατάσταση στο [`docs/ORGANIZATIONS_PLAN.md`](docs/ORGANIZATIONS_PLAN.md).**
 Μετά από κάθε βήμα: έλεγχοι, commit, push στο `organizations`, στάση και αναμονή για ΟΚ. Ποτέ merge χωρίς έγκριση.
-**Οργανισμοί (σε εξέλιξη, branch `organizations`):** `organizations/{id}` `{ name, code, active }` και
+**Οργανισμοί (branch `organizations`, χωρίς merge στο `main`):** `organizations/{id}` `{ name, code, active }` και
 `orgCodes/{κωδικός}` `{ orgId }`, μόνο server. Το `orgId` μπαίνει στο custom token **και** στον λογαριασμό Auth
 (`ensureOrgClaim`), ώστε να μένει σε κάθε ανανέωση. Ο οργανισμός έρχεται **μόνο από το token**, ποτέ από το αίτημα
 (`requireMember`). Ο κωδικός δεν κάνει διάκριση πεζών/κεφαλαίων/τόνων (`normalizeOrgCode`). Κάθε αποτυχία σύνδεσης
@@ -106,11 +104,13 @@ client**. Το `AuthContext` καλεί την callable `loginWithCode`, παί�
 τίποτα στο root: η ρητή λίστα `ROOT_ALLOWED` του `tests/paths.test.ts` είναι άδεια· το test αποτυγχάνει για κάθε
 `doc(db…)`, `collection(db…)`, `collectionGroup` ή αναφορά Storage έξω από το `firestorePaths.ts`, και το `run-all` των
 e2e για κάθε νέα συλλογή στο root εκτός από `loginAttempts`, `orgCodes`, `organizations`.
-**Rules ανά οργανισμό:** κάθε συλλογή έχει `match` μέσα στο `organizations/{orgId}` **και** (μέχρι το βήμα 9) στο root,
-που καλούν τις ίδιες συναρτήσεις με παράμετρο `org` (`''` = root): `inOrg` (claim = οργανισμός της διαδρομής και έγγραφο
-`accessCodes/{uid}` με το ίδιο `orgId`), `isOrgAdmin` (ρόλος από το έγγραφο). Νέα συλλογή μπαίνει και στα δύο· το
-`tests/paths.test.ts` και το σενάριο `org-isolation` (διαβάζει τη λίστα από τα rules) αποτυγχάνουν αλλιώς. Storage:
-`organizations/{orgId}/jobPhotos/{uid}/…`, με ανάγνωση του ρόλου από τη Firestore (cross-service).
+**Rules ανά οργανισμό:** κάθε συλλογή έχει `match` **μόνο** μέσα στο `organizations/{orgId}`, με συναρτήσεις που παίρνουν
+τον οργανισμό της διαδρομής (`org`): `inOrg` (claim = οργανισμός της διαδρομής και έγγραφο `accessCodes/{uid}` με το ίδιο
+`orgId`), `isOrgAdmin` (ρόλος από το έγγραφο). Στο root το μόνο `match` είναι ο ίδιος ο οργανισμός· όλα τα άλλα (και
+`orgCodes`, `loginAttempts`) απορρίπτονται (deny by default). Νέα συλλογή μπαίνει μέσα στον οργανισμό· το
+`tests/paths.test.ts` και το σενάριο `org-isolation` (διαβάζει τη λίστα από τα rules, και ελέγχει 403 σε κάθε συλλογή του
+root) αποτυγχάνουν αλλιώς. Storage: μόνο `organizations/{orgId}/jobPhotos/{uid}/…`, με ανάγνωση του ρόλου από τη Firestore
+(cross-service).
 **Functions ανά οργανισμό:** κάθε callable παίρνει `{ snap, orgId, store }` από το `requireMember`/`requireAdmin` και
 διαβάζει/γράφει **μόνο** μέσω του `store` (`orgStore` στο `shared.ts`)· ποτέ `orgId` ή διαδρομή από το αίτημα, και ένα id
 του αιτήματος ψάχνεται μόνο μέσα στο `store`. Το «τουλάχιστον ένας Διαχειριστής» μετρά μέσα στον οργανισμό. Τα triggers
@@ -123,9 +123,8 @@ e2e για κάθε νέα συλλογή στο root εκτός από `loginAt
 κρατά μόνο scrypt hash με τυχαίο salt ανά χρήστη στο `nameIndex/{sha256(όνομα)}` `{ codeId, salt,
 hash }` (σύγκριση με `timingSafeEqual`)· το `accessCodes/{id}` έχει μόνο `{ label, role,
 createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδικός → «Νέος κωδικός» από τον Διαχειριστή
-(`resetAccessCode`, `requireAdmin`). Παλιά έγγραφα με πεδίο `code` γίνονται hash αυτόματα σε
-κάθε επιτυχή σύνδεση (`migrateLegacyCodes` — όλα μαζί, όχι μόνο του χρήστη που συνδέθηκε). Μην
-ξαναβάλεις τον κωδικό σε έγγραφο που διαβάζει client ή σε απάντηση callable.
+(`resetAccessCode`, `requireAdmin`). Μην ξαναβάλεις τον κωδικό σε έγγραφο που διαβάζει client ή σε
+απάντηση callable.
 Τα `accessCodes`, `nameIndex`, `loginAttempts`, `notificationLog` και `jobCosts` τα γράφει **μόνο** ο server.
 Μην προσθέσεις client writes σε αυτά. Εξαίρεση από τον κανόνα «μόνο server» είναι το
 `userPrefs/{uid}` (`{ favorites: string[] }`): κάθε χρήστης διαβάζει/γράφει **μόνο το δικό του**
@@ -179,8 +178,7 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
     το είδος παίρνει ακριβώς τα `previous*` της. Όριο: 5" στο UI, **10" στον server** (περιθώριο
     δικτύου, `withinUndoWindow`).
   Ο client γράφει πάντα έτσι (`reportStatus`, `undoReport`, `reportFault`)· μην προσθέσεις
-  αλλαγή κατάστασης από Εργάτη που δεν περνά από αυτά. Η μεταφορά παλιών ειδών σε `status`
-  (migration) τρέχει μόνο για Διαχειριστή.
+  αλλαγή κατάστασης από Εργάτη που δεν περνά από αυτά.
 - **Διαγραφή χρήστη:** `deleteAccessCode` σβήνει έγγραφο, `nameIndex`, «Συχνά», ρυθμίσεις
   ειδοποιήσεων **και** τον χρήστη Auth (ακυρώνει τα refresh tokens). Κάθε αίτημα του
   διαγραμμένου απορρίπτεται αμέσως (`isMember`), και κάθε ανοιχτή συσκευή του αποσυνδέεται
@@ -294,11 +292,11 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
      και αναίρεση. **Όχι** για «Αναμένεται παραλαβή». Server: ο Εργάτης δεν μπορεί να βάλει
      «καμία» χωρίς δική του αναίρεση (`isOwnUndo`), ούτε να γράψει κίνηση `αφαίρεση`.
 0β. **Μηχανήματα και βλάβες.** Κάθε είδος έχει `kind: 'consumable' | 'machine'` (Αναλώσιμο,
-   προεπιλογή / Μηχάνημα). Χωρίς ρητή τιμή, η κατηγορία «Μηχανήματα» σημαίνει μηχάνημα
-   (`parseKind`/`inferKind` στο `lib/stockStatus.ts`· ίδια λογική στα rules — `isMachine`, με
-   ρητή λίστα παραλλαγών γιατί το `lower()` των rules δεν αλλάζει ελληνικά — και στο
-   `isMachineItem` των functions). Η φόρμα είδους έχει πεδίο «Τύπος»· η κατηγορία «Μηχανήματα»
-   το κάνει πάντα «Μηχάνημα». Η εισαγωγή αρχείου βάζει `kind` από την κατηγορία.
+   προεπιλογή / Μηχάνημα). Το `kind` γράφεται **πάντα**: η φόρμα είδους έχει πεδίο «Τύπος» και η
+   κατηγορία «Μηχανήματα» το κάνει «Μηχάνημα» (`inferKind` στο `lib/stockStatus.ts`), και η εισαγωγή
+   αρχείου βάζει `kind` από την κατηγορία. Στην ανάγνωση μετρά μόνο το ρητό `kind` — χωρίς αυτό το είδος
+   είναι αναλώσιμο — ίδια σε client (`parseKind`), rules (`isMachine`) και functions (`isMachineItem`).
+   Μην ξαναβάλεις εναλλακτική «από την κατηγορία» στην ανάγνωση.
    - Τα μηχανήματα **δεν έχουν έλλειψη**: `isShortage`/`isLowStock`/`isOutOfStock`/`isOrdered`/
      `statusRank` τα αγνοούν (ακόμη κι αν έχουν παλιό `status`), οπότε δεν μπαίνουν στα φίλτρα,
      στα counts, στη λίστα παραγγελίας ούτε στη σύνοψη ειδοποιήσεων.
@@ -340,8 +338,6 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
    μένουν **μόνο προτιμήσεις και πρόχειρα**: `stocktracer_last_name`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
    `stocktracer_job_draft_v2_*`, `stocktracer_job_project_v1_*`, `stocktracer_job_checkin_v2_*`, `stocktracer_job_sizes_v1` και το
    IndexedDB `stocktracer_job_photos`. Νέο κλειδί μπαίνει ρητά στη λίστα του `tests/paths.test.ts`, ποτέ για δεδομένα.
-   **Migration κατάστασης:** όσα είδη δεν έχουν έγκυρο `status` παίρνουν `none` με batch update από το snapshot (μόνο το
-   πεδίο, χωρίς `updatedAt`).
 6α. **Αναζήτηση και «Συχνά»** (`lib/search.ts`): η αναζήτηση («Αναζήτηση είδους») ψάχνει
    **μόνο στο όνομα** — όχι στην τοποθεσία (απόφαση του χρήστη, 4/11/2026) — και αγνοεί
    τόνους, πεζά/κεφαλαία και ς/σ (`normalizeSearch`, `matchesSearch`)· μη γράψεις ξανά
@@ -439,7 +435,7 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
      δέχονται μόνο τη δική της), **ποτέ download URL**, και η εικόνα κατεβαίνει με `getBlob` (`JobPhoto`, `jobPhotoRef`), ώστε
      κάθε λήψη να περνά από τα rules. Στην παραγωγή το `getBlob` θέλει CORS στον κάδο (βήματα deploy). Emulator: θύρα 9190.
    - **Tests:** `npm test` (`tests/consumption.test.ts`, `node --test` χωρίς dependencies).
-   - **Αρχικά προϊόντα:** `npm run seed-products --prefix functions`, μόνο χειροκίνητα (βλ.
+   - **Αρχικά προϊόντα:** `npm run seed-products --prefix functions -- --org "<κωδικός>"`, μόνο χειροκίνητα (βλ.
      «Καμία demo/seed»)· δεν γράφει διπλά. Η κατανάλωση **δεν** μειώνει το απόθεμα (απόφαση
      του χρήστη, 7/11/2026): το απόθεμα μετρά κλειστές συσκευασίες, εδώ μετράμε ανοιχτά μπουκάλια.
 6δ. **Κόστος υλικών (απόφαση του χρήστη, 9/11/2026).** Τιμές **μόνο για Διαχειριστή, πάντα χωρίς ΦΠΑ**.
@@ -456,8 +452,8 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
      «Μεγέθη από εργάτες»).
 6ε. **Τρόπος μέτρησης (απόφαση του χρήστη, 9/11/2026).** `items.measureMode`: `liquid` (Υγρό), `piece` (Τεμάχιο),
    `equipment` (Εξοπλισμός). Χωρίς πεδίο = Υγρό, σε client και rules (`parseMeasureMode`, `lib/measure.ts`).
-   - **Αρχική τιμή:** `inferMeasureMode` (όνομα, κατηγορία, μέγεθος), ίδια σε φόρμα, εισαγωγή και
-     `set-measure-modes` (εφάπαξ, με `--dry-run`). Δεν αντικαθιστά τιμή που υπάρχει.
+   - **Αρχική τιμή:** `inferMeasureMode` (όνομα, κατηγορία, μέγεθος), ίδια σε φόρμα και εισαγωγή. Δεν
+     αντικαθιστά τιμή που υπάρχει.
    - **Τεμάχιο:** έγγραφο `jobConsumables` με `measureMode: 'piece'`, `packageSizeSnapshot: 0`,
      `remainingFraction` 1 (επέστρεψε) ή 0 (τελείωσε), `consumedAmount` = 1 − remainingFraction. Τα rules το
      επιβάλλουν. Στις οθόνες «τεμ.» και «τελείωσε / επέστρεψε», ποτέ «μπουκάλι» ή ml. Το «Επιστρέφουν» μετρά
@@ -567,6 +563,9 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
 - Οι 4ψήφιοι κωδικοί έχουν μόνο 10.000 συνδυασμούς: το hash εμποδίζει να τους **βλέπει** κανείς
   (Διαχειριστής, κονσόλα, backups), αλλά δεν αντέχει σε όποιον κλέψει ολόκληρη τη βάση. Γι' αυτό
   το `nameIndex` μένει μόνο στον server και το login έχει rate limit.
-- Οι 4ψήφιοι κωδικοί είναι αδύναμοι από τη φύση τους· το όνομα και το rate limit (ανά IP
-  + συνολικό) περιορίζουν αλλά δεν εξαλείφουν το brute force. Επόμενο βήμα: Firebase App Check.
-- Τα unit tests καλύπτουν μόνο την κατανάλωση και την εισαγωγή αρχείων (`npm test`)· δεν υπάρχει πλήρες test suite.
+- Οι 4ψήφιοι κωδικοί είναι αδύναμοι από τη φύση τους· ο κωδικός οργανισμού, το όνομα και το rate limit (ανά IP
+  και ανά οργανισμό) περιορίζουν αλλά δεν εξαλείφουν το brute force. Επόμενο βήμα: Firebase App Check.
+- Ανενεργός οργανισμός: η νέα σύνδεση απορρίπτεται, αλλά οι ανοιχτές συνεδρίες συνεχίζουν. Η λύση (έλεγχος στο
+  `requireMember` και script απενεργοποίησης με ακύρωση των refresh tokens) είναι στο «Σε αναμονή» του πλάνου.
+- Τα unit tests (`npm test`) καλύπτουν κατανάλωση, εισαγωγή αρχείων, διαδρομές και οργανισμούς· δεν υπάρχει πλήρες test
+  suite. Τα κενά των σεναρίων browser είναι στο «Κενά κάλυψης» του `docs/ORGANIZATIONS_PLAN.md`.
