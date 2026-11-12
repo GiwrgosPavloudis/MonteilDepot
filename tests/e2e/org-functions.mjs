@@ -246,6 +246,40 @@ check('…και η υποβολή εκτός δικτύου μέτρησε στ
 check('Τίποτα στον Β', (await ownerList(`${orgFs(B)}/jobCosts`)).length === 0 && (await ownerList(`${orgFs(B)}/locationStats`)).length === 0);
 check('Τίποτα στο root', (await ownerList(`${DB}/jobCosts`)).length === 0 && (await ownerList(`${DB}/locationStats`)).length === 0);
 
+section('Triggers: καθυστερημένη και δεύτερη εκτέλεση της υποβολής');
+const ownerDoc = async (url) => (await fetch(url, { headers: OWNER })).json();
+const LATE_JOB = `a-late-${rand()}`;
+const TEN_MIN_AGO = new Date(Date.now() - 10 * 60_000).toISOString();
+await ownerPut(`${orgFs(A)}/itemPrices/${A_ITEM}`, { price: D(10) });
+// Επίσημο μέγεθος συσκευασίας: χωρίς αυτό το κόστος είναι «—» (null).
+await fetch(`${orgFs(A)}/items/${A_ITEM}?updateMask.fieldPaths=packageSizeMl`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { packageSizeMl: I(1000) } }) });
+await ownerPut(`${orgFs(A)}/jobConsumables/${LATE_JOB}-1`, { jobId: S(LATE_JOB), workerId: S(aWorker.uid), locationId: S(A_LOC), productId: S(A_ITEM), productName: S('Υγρό Α'), packageSizeSnapshot: I(500), remainingFraction: D(0), consumedAmount: D(500) });
+// Η εργασία γράφεται κατευθείαν ως υποβληθείσα (δημιουργία, όχι αλλαγή): το onDocumentUpdated δεν τρέχει, σαν το
+// trigger να μην έχει έρθει ακόμη. Η υποβολή έγινε πριν από 10 λεπτά.
+await ownerPut(`${orgFs(A)}/jobs/${LATE_JOB}`, { locationId: S(A_LOC), locationName: S('Έργο Α'), workerId: S(aWorker.uid), workerName: S('Μαρία'), status: S('submitted'), checkoutAt: { timestampValue: TEN_MIN_AGO } });
+await sleep(1500);
+check('Πριν τρέξει ο handler: χωρίς σύνολα και χωρίς jobCosts', !(await ownerGet(`${orgFs(A)}/jobs/${LATE_JOB}`))?.totals && !(await ownerGet(`${orgFs(A)}/jobCosts/${LATE_JOB}`)));
+const late = await call('e2eRunJobSubmitted', { orgId: A, jobId: LATE_JOB });
+const lateCost = await ownerGet(`${orgFs(A)}/jobCosts/${LATE_JOB}`);
+check('Καθυστερημένη εκτέλεση (10\' μετά την υποβολή): σύνολα στην εργασία', late.result?.ok === true && Boolean((await ownerGet(`${orgFs(A)}/jobs/${LATE_JOB}`))?.totals), JSON.stringify(late.error ?? ''));
+check('…και jobCosts με την τιμή της στιγμής (500 ml από 1000 ml × 10 € = 5 €)', Number(lateCost?.costTotal?.doubleValue ?? lateCost?.costTotal?.integerValue) === 5, JSON.stringify(lateCost?.costTotal));
+const statsLate = await ownerGet(`${orgFs(A)}/locationStats/${A_LOC}`);
+check('…και μέτρησε στον μέσο όρο του έργου', (statsLate?.jobIds?.arrayValue?.values ?? []).some((v) => v.stringValue === LATE_JOB));
+
+// Δεύτερη εκτέλεση, αφού η εργασία έχει φύγει από το jobIds (σαν να ακολούθησαν 100 υποβολές στο ίδιο έργο) και η
+// τιμή έχει αλλάξει: τίποτα δεν πρέπει να αλλάξει.
+const keptIds = (statsLate?.jobIds?.arrayValue?.values ?? []).filter((v) => v.stringValue !== LATE_JOB);
+await fetch(`${orgFs(A)}/locationStats/${A_LOC}?updateMask.fieldPaths=jobIds`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { jobIds: { arrayValue: { values: keptIds } } } }) });
+await ownerPut(`${orgFs(A)}/itemPrices/${A_ITEM}`, { price: D(99) });
+const snapshot = async () => JSON.stringify(await Promise.all([`jobCosts/${LATE_JOB}`, `jobs/${LATE_JOB}`, `locationStats/${A_LOC}`].map(async (p) => {
+  const doc = await ownerDoc(`${orgFs(A)}/${p}`);
+  return [doc.updateTime, doc.fields];
+})));
+const beforeRetry = await snapshot();
+const retry = await call('e2eRunJobSubmitted', { orgId: A, jobId: LATE_JOB });
+check('Δεύτερη εκτέλεση (εκτός jobIds, νέα τιμή): ο handler τελειώνει κανονικά', retry.result?.ok === true, JSON.stringify(retry.error ?? ''));
+check('…και jobCosts, σύνολα, locationStats και μέσος όρος μένουν ίδια, έγγραφο προς έγγραφο', (await snapshot()) === beforeRetry);
+
 // ── 4. Ημερήσια σύνοψη ──
 section('Ημερήσια σύνοψη');
 const clock = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((p) => [p.type, p.value]));

@@ -9,6 +9,18 @@ export const JOB_CONFIG = {
   anomalyMinJobs: 3,
 };
 
+/**
+ * Λείπει φωτογραφία που ζητά η ρύθμιση; Η εργασία κρατά τη διαδρομή της στο Storage του οργανισμού
+ * (`checkoutPhotoPath`)· με `photoPending` η φωτογραφία τραβήχτηκε και περιμένει να ανέβει, άρα δεν λείπει.
+ */
+export const isMissingPhoto = (
+  job: { checkoutPhotoPath?: unknown; photoPending?: unknown },
+  config: Pick<typeof JOB_CONFIG, 'requireCheckoutPhoto'> = JOB_CONFIG
+): boolean =>
+  config.requireCheckoutPhoto
+  && !(typeof job.checkoutPhotoPath === 'string' && job.checkoutPhotoPath !== '')
+  && job.photoPending !== true;
+
 export interface BottleRow {
   productId: string;
   productName: string;
