@@ -198,6 +198,23 @@ const directBody = await direct.text();
 check('4. Απευθείας registerCode: σφάλμα, χωρίς token', direct.status >= 400 && !directBody.includes('"result"') && !directBody.includes('token'), `${direct.status} ${directBody.slice(0, 80)}`);
 const built = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../functions/lib/index.js'), 'utf8');
 check('…και δεν υπάρχει στις functions που ανεβαίνουν (functions/lib/index.js)', built.includes('export const loginWithCode') && !built.includes('registerCode'));
+// Οι functions που βλέπει το deploy: ό,τι εξάγει το functions/lib/index.js με τιμή, χωρίς FUNCTIONS_EMULATOR (όπως στην
+// παραγωγή). Τα callables μόνο για τους emulators είναι εκεί `undefined`, άρα ο loader του Firebase δεν τα ανεβάζει.
+const exportedFunctions = (emulator) => {
+  const env = { ...process.env, GCLOUD_PROJECT: 'demo-stocktracer', FUNCTIONS_EMULATOR: emulator ? 'true' : '' };
+  delete env.FIRESTORE_EMULATOR_HOST;
+  delete env.FIREBASE_AUTH_EMULATOR_HOST;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', "const m = await import('./lib/index.js'); console.log(JSON.stringify(Object.entries(m).filter(([, v]) => v !== undefined).map(([k]) => k)));"], {
+    cwd: path.join(path.dirname(fileURLToPath(import.meta.url)), '../../functions'),
+    env,
+    encoding: 'utf8',
+  });
+  return JSON.parse(run.stdout.trim().split('\n').pop() || '[]');
+};
+const production = exportedFunctions(false);
+const emulatorOnly = ['e2eRunDailySummaries', 'e2eRunJobSubmitted'];
+check('Build παραγωγής: χωρίς registerCode και χωρίς τα callables των emulators', production.includes('loginWithCode') && production.includes('onJobSubmitted') && ![...emulatorOnly, 'registerCode'].some((name) => production.includes(name)), production.join(', '));
+check('…που υπάρχουν μόνο με FUNCTIONS_EMULATOR=true (η προστασία δουλεύει)', emulatorOnly.every((name) => exportedFunctions(true).includes(name)));
 check('…και δεν γράφτηκε χρήστης', (await list(`${orgFs(first.orgId)}/accessCodes`)).length === 2);
 
 // ── 5. Δύο εκτελέσεις με το ίδιο όνομα Διαχειριστή ──

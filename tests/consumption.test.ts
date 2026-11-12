@@ -49,6 +49,7 @@ import {
   bottleCost as serverBottleCost,
   costOfProducts as serverCostOfProducts,
   productCost as serverProductCost,
+  isMissingPhoto,
   JOB_CONFIG as SERVER_CONFIG,
   totalsByProduct,
 } from '../functions/src/jobs-logic.ts';
@@ -292,6 +293,21 @@ for (const [name, check] of [
 
 describe('ίδιες ρυθμίσεις σε client και server', () => {
   it('JOB_CONFIG', () => assert.deepEqual(SERVER_CONFIG, JOB_CONFIG));
+
+  it('missingPhoto: κοιτά τη διαδρομή της φωτογραφίας στο Storage του οργανισμού', () => {
+    const required = { requireCheckoutPhoto: true };
+    const path = 'organizations/org-a/jobPhotos/u1/j1/checkout.jpg';
+    assert.equal(isMissingPhoto({ checkoutPhotoPath: path }, required), false);
+    assert.equal(isMissingPhoto({}, required), true);
+    assert.equal(isMissingPhoto({ checkoutPhotoPath: '' }, required), true);
+    // Τραβήχτηκε και περιμένει να ανέβει: δεν λείπει.
+    assert.equal(isMissingPhoto({ photoPending: true }, required), false);
+    // Ένα παλιό download URL δεν μετρά ως φωτογραφία.
+    assert.equal(isMissingPhoto({ checkoutPhotoUrl: 'https://example.com/x.jpg' } as never, required), true);
+    // Με τη σημερινή ρύθμιση (false) δεν σημειώνεται ποτέ.
+    assert.equal(SERVER_CONFIG.requireCheckoutPhoto, false);
+    assert.equal(isMissingPhoto({}), false);
+  });
 });
 
 describe('ιστορικό τοποθεσίας', () => {

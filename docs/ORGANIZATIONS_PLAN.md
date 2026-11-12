@@ -60,12 +60,15 @@ tag `pre-organizations` (`7d2b1ef`, το τελευταίο `main` πριν το
   μόνο μέσα στο `store`: χρήστης άλλου οργανισμού δίνει «δεν υπάρχει» (ρόλος, νέος κωδικός) ή ό,τι και ένα άγνωστο id
   (διαγραφή), και ο λογαριασμός Auth σβήνεται μόνο αν το έγγραφο υπήρχε στον οργανισμό.
 - **Triggers ανά οργανισμό** στο `organizations/{orgId}/movements|jobs`, με δεδομένα μόνο από τον οργανισμό της διαδρομής.
-  Αγνοούν γεγονότα που φτάνουν στη function πάνω από 5 λεπτά μετά την εγγραφή τους (`isFreshEvent`, `MAX_EVENT_AGE_MS`), με
-  **μόνο** το `event.time` (12/11/2026· πριν συγκρινόταν το `timestamp`/`checkoutAt` του εγγράφου, και ένα «Τελείωσε» που
-  συγχρονιζόταν αργά από συσκευή χωρίς δίκτυο θα αγνοούνταν).
+  Το `notifyOnOutReport` αγνοεί γεγονότα που φτάνουν στη function πάνω από 5 λεπτά μετά την εγγραφή τους (`isFreshEvent`,
+  `MAX_EVENT_AGE_MS`), με **μόνο** το `event.time` (12/11/2026· πριν συγκρινόταν το `timestamp` του εγγράφου, και ένα
+  «Τελείωσε» που συγχρονιζόταν αργά από συσκευή χωρίς δίκτυο θα αγνοούνταν). Το `onJobSubmitted` δεν έχει όριο (12/11/2026):
+  είναι idempotent, με όλες τις εγγραφές σε ένα transaction και σημάδι το `jobCosts/{jobId}`. Στους emulators ελέγχεται με το
+  `e2eRunJobSubmitted` (καθυστερημένη εκτέλεση, και επανάληψη αφού η εργασία έφυγε από το `jobIds`).
 - **Σύνοψη:** βρόχος στους ενεργούς οργανισμούς (`runAllDailySummaries`, `runEach`), ένας-ένας, με σφάλμα ανά οργανισμό
   που καταγράφεται χωρίς να σταματά τους υπόλοιπους. Στους emulators ελέγχεται με το `e2eRunDailySummaries`, που εξάγεται
-  μόνο όταν `FUNCTIONS_EMULATOR=true` (επαληθευμένο με τον loader του `firebase-functions`: δεν ανεβαίνει).
+  μόνο όταν `FUNCTIONS_EMULATOR=true`. Το σενάριο `create-org` φορτώνει το `functions/lib/index.js` χωρίς τη σημαία, όπως
+  το deploy, και ελέγχει ότι τα `e2eRunDailySummaries`, `e2eRunJobSubmitted` και `registerCode` δεν εξάγονται.
 - **Ο client μόνο μέσα στον οργανισμό** (βήμα 6): όλες οι διαδρομές Firestore και Storage του client φτιάχνονται στο
   `src/lib/firestorePaths.ts` ως `organizations/{orgId}/…`, και χωρίς έγκυρο `orgId` πετούν σφάλμα αντί να γράψουν στο root.
   Το `tests/paths.test.ts` αποτυγχάνει για κάθε αναφορά Firestore/Storage έξω από αυτό (η ρητή λίστα εξαιρέσεων `ROOT_ALLOWED`
