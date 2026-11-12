@@ -1,4 +1,4 @@
-# Checklist: πρώτο deploy στο `stocktracer-cleaning` (δοκιμαστικό)
+# Checklist: πρώτο deploy στο `monteil-depot` (δοκιμαστικό)
 
 Ένα βήμα ανά γραμμή, με τη σειρά που γίνονται. **Console** = κάνεις κλικ στον browser. **Εντολή** = τρέχεις στο
 PowerShell, στον φάκελο του έργου, εκτός αν λέει αλλιώς. Μην προχωράς στο επόμενο βήμα αν ο έλεγχος δεν βγαίνει.
@@ -6,8 +6,8 @@ PowerShell, στον φάκελο του έργου, εκτός αν λέει α
 Λεπτομέρειες που υπάρχουν ήδη στο README δεν επαναλαμβάνονται εδώ: παραπομπές σε [README → Firebase](../README.md#firebase)
 και [README → Deploy](../README.md#deploy).
 
-Firebase Console: <https://console.firebase.google.com/project/stocktracer-cleaning>.
-Google Cloud Console: <https://console.cloud.google.com/?project=stocktracer-cleaning>.
+Firebase Console: <https://console.firebase.google.com/project/monteil-depot>.
+Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 
 ## Α. Πριν από οτιδήποτε
 
@@ -17,23 +17,23 @@ Google Cloud Console: <https://console.cloud.google.com/?project=stocktracer-cle
 | 2 | Εντολή | `npm install` και `npm install --prefix functions` | Τελειώνουν χωρίς `ERR!` |
 | 3 | Εντολή | `npm run build`, `npm run lint`, `npm test`, `npm run build --prefix functions` | Όλα χωρίς σφάλμα· το `npm test` γράφει `fail 0` |
 | 4 | Εντολή | `npm run test:e2e` στο δοκιμαστικό σετ ([README → Δοκιμές στον browser](../README.md#δοκιμές-στον-browser)) | «Όλα εντάξει (17 σενάρια).» |
-| 5 | Εντολή | `firebase login` (με τον λογαριασμό Google που έχει το project) | `firebase projects:list` δείχνει το `stocktracer-cleaning` |
-| 6 | Εντολή | `firebase use stocktracer-cleaning` | `firebase use` τυπώνει `stocktracer-cleaning` |
+| 5 | Εντολή | `firebase login` (με τον λογαριασμό Google που έχει το project) | `firebase projects:list` δείχνει το `monteil-depot` |
+| 6 | Εντολή | `firebase use monteil-depot` | `firebase use` τυπώνει `monteil-depot` |
 
 ## Β. Firebase / Google Cloud Console (μία φορά)
 
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
 | 7 | Console | ⚙ → **Usage and billing** → Details & settings → **Modify plan** → **Blaze**, με λογαριασμό χρέωσης | Η ίδια σελίδα γράφει «Blaze» |
-| 8 | Console | Google Cloud → **Billing** → **Budgets & alerts** → Create budget: project `stocktracer-cleaning`, ποσό π.χ. 5 €, ειδοποιήσεις 50/90/100%, email στον εαυτό σου | Το budget φαίνεται στη λίστα. Είναι **μόνο ειδοποίηση**, δεν σταματά τη χρέωση |
+| 8 | Console | Google Cloud → **Billing** → **Budgets & alerts** → Create budget: project `monteil-depot`, ποσό π.χ. 5 €, ειδοποιήσεις 50/90/100%, email στον εαυτό σου | Το budget φαίνεται στη λίστα. Είναι **μόνο ειδοποίηση**, δεν σταματά τη χρέωση |
 | 9 | Console | **Firestore Database** → Create database → Standard edition → **Location: `europe-west1` (Belgium)** → **production mode** | Η καρτέλα Data ανοίγει άδεια. Η περιοχή **δεν αλλάζει ποτέ**: διάλεξε `europe-west1`, ίδια με τις functions, όχι `eur3` (για τα triggers σε `eur3` τα έγγραφα της Google δεν συμφωνούν μεταξύ `europe-west1` και `europe-west4`) |
 | 10 | Console | **Authentication** → Get started. Κανένας provider (τα custom tokens δεν χρειάζονται) | Η καρτέλα Users ανοίγει άδεια |
-| 11 | Console | **Storage** → Get started → production mode → ίδια περιοχή (`europe-west1`) | Η καρτέλα Files δείχνει τον κάδο. **Γράψε το όνομά του** (`gs://stocktracer-cleaning.firebasestorage.app` ή `…appspot.com`): χρειάζεται στα βήματα 14 και 30 |
-| 12 | Console | **Hosting** → Get started (απλώς Next μέχρι το τέλος· το deploy γίνεται με εντολή) | Η σελίδα Hosting δείχνει το site `stocktracer-cleaning` |
-| 13 | Console | ⚙ → Project settings → **Your apps** → Web app (`</>`), όνομα π.χ. «StockTracer», χωρίς Hosting | Φαίνεται το `firebaseConfig` με `apiKey`, `projectId: "stocktracer-cleaning"` κ.λπ. |
+| 11 | Console | **Storage** → Get started → production mode → ίδια περιοχή (`europe-west1`) | Η καρτέλα Files δείχνει τον κάδο. **Γράψε το όνομά του** (`gs://monteil-depot.firebasestorage.app` ή `…appspot.com`): χρειάζεται στα βήματα 14 και 30 |
+| 12 | Console | **Hosting** → Get started (απλώς Next μέχρι το τέλος· το deploy γίνεται με εντολή) | Η σελίδα Hosting δείχνει το site `monteil-depot` |
+| 13 | Console | ⚙ → Project settings → **Your apps** → Web app (`</>`), όνομα π.χ. «StockTracer», χωρίς Hosting | Φαίνεται το `firebaseConfig` με `apiKey`, `projectId: "monteil-depot"` κ.λπ. |
 | 14 | Console | Project settings → **Cloud Messaging** → Web Push certificates → **Generate key pair** | Φαίνεται ένα «Key pair» (το VAPID key) |
 | 15 | Console | Google Cloud → **IAM** → στη γραμμή `<αριθμός>-compute@developer.gserviceaccount.com` → ✏ → Add role → **Service Account Token Creator** → Save ([README → Πρώτη εγκατάσταση, βήμα 7](../README.md#πρώτη-εγκατάσταση-μία-φορά)) | Η γραμμή δείχνει και τον ρόλο «Service Account Token Creator». Αν δεν υπάρχει ακόμη ο λογαριασμός `-compute@`, κάν' το μετά το βήμα 25 και πριν το 34 |
-| 16 | Console | Project settings → **Service accounts** → Generate new private key | Κατεβαίνει ένα `.json`. Μετακίνησέ το **εκτός** του έργου και **εκτός OneDrive** (π.χ. `C:\keys\stocktracer-cleaning.json`). Ποτέ σε commit, email ή chat |
+| 16 | Console | Project settings → **Service accounts** → Generate new private key | Κατεβαίνει ένα `.json`. Μετακίνησέ το **εκτός** του έργου και **εκτός OneDrive** (π.χ. `C:\keys\monteil-depot.json`). Ποτέ σε commit, email ή chat |
 
 ## Γ. Τοπικές ρυθμίσεις και μυστικά
 
@@ -58,7 +58,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=stocktracer-cle
 |---|---|---|---|
 | 24 | Εντολή | `firebase deploy --only firestore:rules,storage`. Στο πρώτο deploy των `storage.rules` ζητά δικαίωμα για cross-service rules (τα Storage rules διαβάζουν τον ρόλο από τη Firestore): **ναι** | «Deploy complete!». Console → Firestore → Rules και Storage → Rules: ημερομηνία σήμερα |
 | 25 | Εντολή | `firebase deploy --only functions`. Την πρώτη φορά ενεργοποιεί APIs (Cloud Functions, Cloud Build, Artifact Registry, Eventarc, Run, Scheduler) και κρατά λίγα λεπτά. Αν ρωτήσει για cleanup policy εικόνων: ναι, 1 ημέρα. Αν τα triggers αποτύχουν με μήνυμα για δικαιώματα/«first time using 2nd gen»: περίμενε 5 λεπτά και ξανά την ίδια εντολή | «Deploy complete!». `firebase functions:list`: 10 functions (`createAccessCode`, `dailySummary`, `deleteAccessCode`, `loginWithCode`, `notifyOnOutReport`, `onJobSubmitted`, `resetAccessCode`, `sendSummaryNow`, `sendTestNotification`, `setAccessCodeRole`), όλες `europe-west1`, **καμία** `e2e…` |
-| 26 | Εντολή | `firebase deploy --only hosting` | «Hosting URL: https://stocktracer-cleaning.web.app». Η σελίδα ανοίγει στην οθόνη σύνδεσης (όχι «Λείπουν ρυθμίσεις», όχι 404). Cache (τοπικά δεν ελέγχεται: ο emulator στα Windows αγνοεί τα headers): `curl.exe -sI https://stocktracer-cleaning.web.app/sw.js` → `cache-control: no-cache`· το ίδιο για `/` και `/manifest.webmanifest`· ένα αρχείο του `assets/` (όνομα από το `dist/assets`) → `cache-control: public, max-age=31536000, immutable` |
+| 26 | Εντολή | `firebase deploy --only hosting` | «Hosting URL: https://monteil-depot.web.app». Η σελίδα ανοίγει στην οθόνη σύνδεσης (όχι «Λείπουν ρυθμίσεις», όχι 404). Cache (τοπικά δεν ελέγχεται: ο emulator στα Windows αγνοεί τα headers): `curl.exe -sI https://monteil-depot.web.app/sw.js` → `cache-control: no-cache`· το ίδιο για `/` και `/manifest.webmanifest`· ένα αρχείο του `assets/` (όνομα από το `dist/assets`) → `cache-control: public, max-age=31536000, immutable` |
 
 ## ΣΤ. CORS του κάδου (για τις φωτογραφίες)
 
@@ -68,9 +68,9 @@ Google Cloud Console: <https://console.cloud.google.com/?project=stocktracer-cle
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
 | 27 | Console | Google Cloud Console → εικονίδιο **Activate Cloud Shell** (`>_`) πάνω δεξιά → ⋮ → **Upload** → το [`cors.json`](../cors.json) του έργου | `cat cors.json` στο Cloud Shell δείχνει τα δύο origins και μόνο `GET` |
-| 28 | Εντολή (Cloud Shell) | `gcloud config set project stocktracer-cleaning` | Τυπώνει «Updated property [core/project]» |
+| 28 | Εντολή (Cloud Shell) | `gcloud config set project monteil-depot` | Τυπώνει «Updated property [core/project]» |
 | 29 | Εντολή (Cloud Shell) | `gcloud storage buckets update gs://<κάδος του βήματος 11> --cors-file=cors.json` | Χωρίς σφάλμα |
-| 30 | Εντολή (Cloud Shell) | `gcloud storage buckets describe gs://<κάδος> --format="default(cors_config)"` | Δείχνει `origin` τα `https://stocktracer-cleaning.web.app` και `https://stocktracer-cleaning.firebaseapp.com`, `method: GET`, `maxAgeSeconds: 3600` |
+| 30 | Εντολή (Cloud Shell) | `gcloud storage buckets describe gs://<κάδος> --format="default(cors_config)"` | Δείχνει `origin` τα `https://monteil-depot.web.app` και `https://monteil-depot.firebaseapp.com`, `method: GET`, `maxAgeSeconds: 3600` |
 
 ## Ζ. Δοκιμαστικός οργανισμός
 
@@ -78,8 +78,8 @@ Google Cloud Console: <https://console.cloud.google.com/?project=stocktracer-cle
 
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
-| 31 | Εντολή | `$env:GOOGLE_APPLICATION_CREDENTIALS='C:\keys\stocktracer-cleaning.json'` και `$env:GCLOUD_PROJECT='stocktracer-cleaning'` | `echo $env:GCLOUD_PROJECT` → `stocktracer-cleaning` |
-| 32 | Εντολή | `npm run create-organization --prefix functions -- "ΔΟΚΙΜΗ – να σβηστεί" "Δοκιμή Διαχειριστής" --dry-run` | Πρώτη γραμμή «Προορισμός: ΠΑΡΑΓΩΓΗ, project stocktracer-cleaning», και «--dry-run: δεν γράφεται τίποτα» |
+| 31 | Εντολή | `$env:GOOGLE_APPLICATION_CREDENTIALS='C:\keys\monteil-depot.json'` και `$env:GCLOUD_PROJECT='monteil-depot'` | `echo $env:GCLOUD_PROJECT` → `monteil-depot` |
+| 32 | Εντολή | `npm run create-organization --prefix functions -- "ΔΟΚΙΜΗ – να σβηστεί" "Δοκιμή Διαχειριστής" --dry-run` | Πρώτη γραμμή «Προορισμός: ΠΑΡΑΓΩΓΗ, project monteil-depot», και «--dry-run: δεν γράφεται τίποτα» |
 | 33 | Εντολή | Η ίδια εντολή **χωρίς** `--dry-run` | Τυπώνει μία φορά κωδικό οργανισμού και 4ψήφιο. Βάλ' τα **μόνο** σε password manager (όχι σε αρχείο του έργου). Console → Firestore: `organizations/{id}` και `orgCodes/{κωδικός}` υπάρχουν· Authentication: ένας χρήστης |
 
 ## Η. Έλεγχοι μετά το deploy
@@ -88,7 +88,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=stocktracer-cle
 
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
-| 34 | Κινητό | Άνοιγμα `https://stocktracer-cleaning.web.app`, σύνδεση με κωδικό οργανισμού, «Δοκιμή Διαχειριστής» και 4ψήφιο | Μπαίνει· το Απόθεμα είναι άδειο. Η οθόνη σύνδεσης δεν προσφέρει εγγραφή |
+| 34 | Κινητό | Άνοιγμα `https://monteil-depot.web.app`, σύνδεση με κωδικό οργανισμού, «Δοκιμή Διαχειριστής» και 4ψήφιο | Μπαίνει· το Απόθεμα είναι άδειο. Η οθόνη σύνδεσης δεν προσφέρει εγγραφή |
 | 35 | Κινητό | Αποσύνδεση και σύνδεση με λάθος 4ψήφιο, και μετά με λάθος κωδικό οργανισμού | Και τα δύο: «Λάθος στοιχεία. Δοκιμάστε ξανά.» |
 | 36 | Εντολή | `firebase functions:log --only loginWithCode` | Κανένα `iam.serviceAccounts.signBlob` ή `PERMISSION_DENIED` (αλλιώς: βήμα 15) |
 | 37 | Κινητό | Από τους Κωδικούς: ένας Εργάτης. Σύνδεση ως Εργάτης σε δεύτερη συσκευή | Ο Εργάτης βλέπει μόνο Απόθεμα και Εργασίες, χωρίς τιμές ή κόστος |
@@ -101,11 +101,11 @@ Google Cloud Console: <https://console.cloud.google.com/?project=stocktracer-cle
 
 Σβήνει **όλα** τα δεδομένα του οργανισμού, τον κωδικό του, τους χρήστες Auth του και τις φωτογραφίες του. **Δεν
 αναιρείται.** Τρέχει στο ίδιο τερματικό με το βήμα 31 (ίδιες μεταβλητές, χωρίς emulators). Αν ο κάδος δεν είναι
-`stocktracer-cleaning.firebasestorage.app` (βήμα 11), πρόσθεσε `$env:FIREBASE_STORAGE_BUCKET='<κάδος>'`.
+`monteil-depot.firebasestorage.app` (βήμα 11), πρόσθεσε `$env:FIREBASE_STORAGE_BUCKET='<κάδος>'`.
 
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
-| 42 | Εντολή | `npm run delete-organization --prefix functions -- --org "<κωδικός οργανισμού>" --dry-run` | «Προορισμός: ΠΑΡΑΓΩΓΗ, project stocktracer-cleaning, κάδος …», το όνομα «ΔΟΚΙΜΗ – να σβηστεί», πλήθη εγγράφων/χρηστών/αρχείων, και «--dry-run: δεν σβήστηκε τίποτα». Αν βγει σφάλμα 403 στο Storage: στο IAM, ρόλος **Storage Object Admin** στον λογαριασμό του κλειδιού (βήμα 16) |
+| 42 | Εντολή | `npm run delete-organization --prefix functions -- --org "<κωδικός οργανισμού>" --dry-run` | «Προορισμός: ΠΑΡΑΓΩΓΗ, project monteil-depot, κάδος …», το όνομα «ΔΟΚΙΜΗ – να σβηστεί», πλήθη εγγράφων/χρηστών/αρχείων, και «--dry-run: δεν σβήστηκε τίποτα». Αν βγει σφάλμα 403 στο Storage: στο IAM, ρόλος **Storage Object Admin** στον λογαριασμό του κλειδιού (βήμα 16) |
 | 43 | Εντολή | Η ίδια εντολή **χωρίς** `--dry-run`· όταν ρωτήσει, πληκτρολόγησε ακριβώς `ΔΟΚΙΜΗ – να σβηστεί` | «Σβήστηκε ο οργανισμός …» με τα ίδια πλήθη. Αν κοπεί στη μέση: ξανά η ίδια εντολή, συνεχίζει |
 | 44 | Κινητό | Σύνδεση με τον παλιό κωδικό οργανισμού και τα σωστά στοιχεία | «Λάθος στοιχεία. Δοκιμάστε ξανά.». Μια συσκευή που ήταν ανοιχτή αποσυνδέεται μόνη της |
 | 45 | Console | Firestore → Data, Authentication → Users, Storage → Files | Κανένα `organizations/{id}` και `orgCodes/{κωδικός}` του, κανένας χρήστης του, κανένας φάκελος `organizations/{id}/` |

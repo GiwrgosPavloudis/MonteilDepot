@@ -32,7 +32,7 @@
 | Client Firebase | `firebase ^13.1.0` |
 | Linting / tests | `oxlint ^1.89.0`· `node --test` για unit tests· `playwright-core` με Chrome για σενάρια browser (ξεχωριστό package στο `tests/e2e/`) |
 | Αποθετήριο | Git, branch `main`, private repo στο GitHub (`origin`) |
-| Hosting / deploy | Firebase Hosting με SPA rewrite (`firebase.json`, `public: dist`). Project στο `.firebaserc`: `stocktracer-cleaning`. Στις 9/11/2026 το `stocktracer-cleaning.web.app` απαντά 404, άρα δεν φαίνεται deploy του Hosting. Τα δεδομένα της Firestore δεν ελέγχθηκαν |
+| Hosting / deploy | Firebase Hosting με SPA rewrite (`firebase.json`, `public: dist`). Project στο `.firebaserc`: `monteil-depot`. Στις 9/11/2026 το `monteil-depot.web.app` απαντά 404, άρα δεν φαίνεται deploy του Hosting. Τα δεδομένα της Firestore δεν ελέγχθηκαν |
 
 ## 3. Δομή φακέλων
 

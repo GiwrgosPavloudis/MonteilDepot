@@ -1,6 +1,6 @@
 [
   {
-    "origin": ["https://stocktracer-cleaning.web.app", "https://stocktracer-cleaning.firebaseapp.com"],
+    "origin": ["https://monteil-depot.web.app", "https://monteil-depot.firebaseapp.com"],
     "method": ["GET"],
     "maxAgeSeconds": 3600
   }

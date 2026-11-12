@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const EXPECTED_PROJECT = 'stocktracer-cleaning';
+export const EXPECTED_PROJECT = 'monteil-depot';
 
 export const REQUIRED_ENV = [
   'VITE_FIREBASE_API_KEY',

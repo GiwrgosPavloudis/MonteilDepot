@@ -357,7 +357,7 @@ Functions στο [`functions/src/index.ts`](./functions/src/index.ts), region `e
 
 ### Πρώτη εγκατάσταση (μία φορά)
 
-1. Firebase Console → νέο project (ή το `stocktracer-cleaning` του `.firebaserc`).
+1. Firebase Console → νέο project (ή το `monteil-depot` του `.firebaserc`).
 2. **Πλάνο Blaze** (Usage and billing). Απαραίτητο για Cloud Functions· σε αυτόν τον όγκο
    το κόστος είναι πρακτικά μηδέν. Ορίστε budget alert (π.χ. 5€).
 3. **Firestore Database** → Create database → region **`europe-west1`**, production mode. Η περιοχή δεν αλλάζει μετά·
@@ -481,7 +481,7 @@ npm run test:e2e -- job-costs    # όσα περιέχουν το κείμενο
 
 ```powershell
 firebase login
-firebase use stocktracer-cleaning
+firebase use monteil-depot
 firebase functions:secrets:set RESEND_API_KEY
 npm install --prefix functions
 ```
@@ -503,7 +503,7 @@ firebase deploy --only hosting
 **3. CORS του κάδου Storage**
 
 Οι φωτογραφίες εργασιών κατεβαίνουν με `getBlob`, που στον browser θέλει CORS στον κάδο. Το [`cors.json`](./cors.json)
-του έργου έχει τα origins του `stocktracer-cleaning` (`web.app`, `firebaseapp.com`) και μόνο `GET`· για άλλο project
+του έργου έχει τα origins του `monteil-depot` (`web.app`, `firebaseapp.com`) και μόνο `GET`· για άλλο project
 αλλάξτε τα origins. Εφαρμόστε το (ο κάδος είναι το `VITE_FIREBASE_STORAGE_BUCKET`· χωρίς τοπικό `gcloud`, από το Cloud
 Shell, βλ. checklist):
 
@@ -521,7 +521,7 @@ gcloud storage buckets update gs://<bucket> --cors-file=cors.json
 
 ```powershell
 $env:GOOGLE_APPLICATION_CREDENTIALS='<διαδρομή του service-account.json>'
-$env:GCLOUD_PROJECT='stocktracer-cleaning'
+$env:GCLOUD_PROJECT='monteil-depot'
 npm run create-organization --prefix functions -- "Καθαρότητα ΑΕ" "Μαρία" --dry-run   # μόνο τι θα γραφτεί
 npm run create-organization --prefix functions -- "Καθαρότητα ΑΕ" "Μαρία"
 ```
@@ -569,7 +569,7 @@ functions/src/create-org.ts  δημιουργία οργανισμού (script c
 functions/src/delete-org.ts  διαγραφή οργανισμού (script delete-organization και e2e)
 scripts/preflight.mjs        έλεγχος πριν το deploy, μόνο ανάγνωση (npm run preflight)
 docs/DEPLOY_CHECKLIST.md     τα βήματα του deploy, με έλεγχο σε κάθε βήμα
-cors.json                    CORS του κάδου Storage (stocktracer-cleaning, μόνο GET)
+cors.json                    CORS του κάδου Storage (monteil-depot, μόνο GET)
 firestore.rules
 ```
 

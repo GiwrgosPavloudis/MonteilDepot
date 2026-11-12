@@ -39,23 +39,23 @@ describe('προορισμός με Storage', () => {
   it('μόνο ο emulator του Storage, ή μαζί με την παραγωγή: άρνηση', () => {
     assert.throws(() => resolveTarget({ FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9290' }, { storage: true }), /και τα δύο/);
     assert.throws(
-      () => resolveTarget({ FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9290', GCLOUD_PROJECT: 'stocktracer-cleaning' }, { storage: true }),
+      () => resolveTarget({ FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9290', GCLOUD_PROJECT: 'monteil-depot' }, { storage: true }),
       /και τα δύο/
     );
   });
 
   it('παραγωγή: ο προεπιλεγμένος κάδος, ή ρητός', () => {
-    const target = resolveTarget({ GCLOUD_PROJECT: 'stocktracer-cleaning' }, { storage: true });
+    const target = resolveTarget({ GCLOUD_PROJECT: 'monteil-depot' }, { storage: true });
     assert.equal(target.emulator, false);
-    assert.equal(target.bucket, 'stocktracer-cleaning.firebasestorage.app');
-    assert.match(target.description, /^ΠΑΡΑΓΩΓΗ, project stocktracer-cleaning, κάδος stocktracer-cleaning\.firebasestorage\.app$/);
-    assert.equal(resolveTarget({ GCLOUD_PROJECT: 'stocktracer-cleaning', FIREBASE_STORAGE_BUCKET: 'other' }, { storage: true }).bucket, 'other');
+    assert.equal(target.bucket, 'monteil-depot.firebasestorage.app');
+    assert.match(target.description, /^ΠΑΡΑΓΩΓΗ, project monteil-depot, κάδος monteil-depot\.firebasestorage\.app$/);
+    assert.equal(resolveTarget({ GCLOUD_PROJECT: 'monteil-depot', FIREBASE_STORAGE_BUCKET: 'other' }, { storage: true }).bucket, 'other');
     assert.throws(() => resolveTarget({ GCLOUD_PROJECT: 'demo-x' }, { storage: true }), /δοκιμαστικό/);
   });
 
   it('χωρίς storage τα υπόλοιπα scripts δεν αλλάζουν', () => {
-    assert.equal(resolveTarget({ GCLOUD_PROJECT: 'stocktracer-cleaning', FIREBASE_STORAGE_EMULATOR_HOST: 'x' }).bucket, undefined);
-    assert.equal(resolveTarget({ GCLOUD_PROJECT: 'stocktracer-cleaning' }).description, 'ΠΑΡΑΓΩΓΗ, project stocktracer-cleaning');
+    assert.equal(resolveTarget({ GCLOUD_PROJECT: 'monteil-depot', FIREBASE_STORAGE_EMULATOR_HOST: 'x' }).bucket, undefined);
+    assert.equal(resolveTarget({ GCLOUD_PROJECT: 'monteil-depot' }).description, 'ΠΑΡΑΓΩΓΗ, project monteil-depot');
   });
 });
 

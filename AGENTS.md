@@ -78,8 +78,8 @@ functions/scripts/seed-products.mjs # αρχικά προϊόντα εργασι
 functions/src/delete-org.ts  # διαγραφή οργανισμού (η μόνη): δέντρο εγγράφων, orgCodes, loginAttempts, Auth, Storage
 functions/scripts/delete-organization.mjs # διαγραφή οργανισμού (--org, --dry-run· στην παραγωγή επιβεβαίωση με το όνομα)
 scripts/preflight.mjs        # έλεγχος πριν το deploy, ΜΟΝΟ ανάγνωση: branch, firebase use, .env, dist/, functions/lib
-docs/DEPLOY_CHECKLIST.md     # βήματα του πρώτου deploy (stocktracer-cleaning), με έλεγχο ανά βήμα
-cors.json                    # CORS του κάδου Storage: origins του stocktracer-cleaning, μόνο GET
+docs/DEPLOY_CHECKLIST.md     # βήματα του πρώτου deploy (monteil-depot), με έλεγχο ανά βήμα
+cors.json                    # CORS του κάδου Storage: origins του monteil-depot, μόνο GET
 firestore.rules              # security rules (ρόλοι, εργασίες)
 storage.rules                # φωτογραφίες εργασιών
 tests/                       # unit tests (npm test)

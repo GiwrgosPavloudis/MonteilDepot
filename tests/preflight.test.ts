@@ -56,11 +56,11 @@ describe('preflight: .env παραγωγής', () => {
     };
     const bad = failed(checkEnv(emulator, { hasEnvFile: true }));
     for (const key of REQUIRED_ENV) assert.ok(bad.some((label) => label.startsWith(key)), key);
-    assert.ok(bad.some((label) => label.includes('δεν είναι stocktracer-cleaning')));
+    assert.ok(bad.some((label) => label.includes('δεν είναι monteil-depot')));
     assert.ok(bad.some((label) => label.includes('VITE_FIREBASE_EMULATORS')));
 
     const other = failed(checkEnv({ ...GOOD, VITE_FIREBASE_PROJECT_ID: 'other-project' }, { hasEnvFile: true }));
-    assert.deepEqual(other, ['VITE_FIREBASE_PROJECT_ID δεν είναι stocktracer-cleaning']);
+    assert.deepEqual(other, ['VITE_FIREBASE_PROJECT_ID δεν είναι monteil-depot']);
   });
 
   it('ξεχασμένες θύρες emulator από το τερματικό', () => {
