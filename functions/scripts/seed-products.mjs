@@ -22,7 +22,7 @@ const PRODUCTS = [
 
 const org = await takeOrgArg(process.argv.slice(2));
 if (!org || org.rest.length > 0) {
-  console.error('Χρήση: seed-products.mjs --org <κωδικός οργανισμού>');
+  console.error('Χρήση: seed-products.mjs --org <id ή κωδικός οργανισμού>');
   process.exit(1);
 }
 
@@ -38,7 +38,7 @@ const { db } = await connect(target);
 
 let orgId;
 try {
-  orgId = await findOrg(db, org.orgCode);
+  orgId = await findOrg(db, org.key);
 } catch (err) {
   console.error(err.message);
   process.exit(1);

@@ -2,6 +2,7 @@
 // Οι οργανισμοί και οι πρώτοι Διαχειριστές τους: με τη λογική του script create-organization (orgs.mjs).
 import { writeFile } from 'node:fs/promises';
 import { newOrganization } from './orgs.mjs';
+import { passwordFor, signInWithPassword } from './helpers/auth.mjs';
 import { COMMIT, DB, ROOT_COLLECTIONS, orgDocs, orgFs } from './paths.mjs';
 
 const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
@@ -10,8 +11,8 @@ const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json
 const A = 'org-fn-a';
 const B = 'org-fn-b';
 const C = 'org-fn-c';
-// Ήδη κανονικοποιημένοι (normalizeOrgCode): είναι το id του εγγράφου στο orgCodes.
-const CODES = { [A]: 'λειτουργια-α', [B]: 'λειτουργια-β', [C]: 'λειτουργια-γ' };
+// Τα email των χρηστών: το ίδιο όνομα («Μαρία») σε δύο οργανισμούς είναι δύο διαφορετικοί λογαριασμοί.
+const emailOf = (org, label) => `${org}-${Buffer.from(label, 'utf8').toString('hex')}@e2e.test`;
 const COLLECTIONS = ['accessCodes', 'nameIndex', 'items', 'movements', 'locations', 'locationStats', 'jobs', 'jobConsumables', 'itemPrices', 'jobCosts', 'userPrefs', 'notificationSettings', 'notificationLog'];
 
 const results = [];
@@ -45,10 +46,9 @@ const exchange = async (customToken) => {
   return body.idToken;
 };
 const login = async (org, label, code) => {
-  const r = await call('loginWithCode', { orgCode: CODES[org], label, code });
-  if (r.error) throw new Error(`login ${label}: ${r.error.message}`);
-  const token = await exchange(r.result.token);
-  return { token, uid: decode(token).user_id, label, org };
+  const r = await signInWithPassword(emailOf(org, label), passwordFor(code));
+  if (!r.idToken) throw new Error(`login ${label}: ${r.error?.message ?? JSON.stringify(r)}`);
+  return { token: r.idToken, uid: decode(r.idToken).user_id, label, org };
 };
 const authUser = async (uid) => (await (await fetch(`${AUTH}/projects/demo-stocktracer/accounts:lookup`, { method: 'POST', headers: OWNER, body: JSON.stringify({ localId: [uid] }) })).json()).users?.[0];
 
@@ -77,7 +77,7 @@ const snapshotOrg = async (org) => {
 // ── Setup ──
 const founded = {};
 for (const [org, label, pin] of [[A, 'Άλφα Διαχειριστής', '1000'], [B, 'Βήτα Διαχειριστής', '2000'], [C, 'Γάμμα Διαχειριστής', '3000']]) {
-  founded[org] = await newOrganization(org, label, { orgId: org, orgCode: CODES[org], pin });
+  founded[org] = await newOrganization(org, label, { orgId: org, adminEmail: emailOf(org, label), adminPassword: passwordFor(pin) });
 }
 // Ο Γ απενεργοποιείται: η σύνδεση κλείνει, η σύνοψη τον παραλείπει.
 await fetch(`${DB}/organizations/${C}?updateMask.fieldPaths=active`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { active: { booleanValue: false } } }) });
@@ -87,7 +87,7 @@ const aAdmin = await login(A, 'Άλφα Διαχειριστής', '1000');
 const bAdmin = await login(B, 'Βήτα Διαχειριστής', '2000');
 const created = {};
 for (const [admin, label, code, role] of [[aAdmin, 'Μαρία', '1111', 'worker'], [bAdmin, 'Μαρία', '2111', 'worker'], [bAdmin, 'Βήτα Δεύτερος', '2222', 'admin']]) {
-  const r = await call('createAccessCode', { label, code, role }, admin.token);
+  const r = await call('createAccessCode', { label, email: emailOf(admin.org, label), password: passwordFor(code), role }, admin.token);
   if (r.error) throw new Error(`createAccessCode ${label}: ${r.error.message}`);
   created[`${admin.org}:${label}`] = r.result.id;
 }
@@ -98,7 +98,7 @@ const bAdmin2 = await login(B, 'Βήτα Δεύτερος', '2222');
 check('Setup: κάθε «Μαρία» μπαίνει στον δικό της οργανισμό', decode(aWorker.token).orgId === A && decode(bWorker.token).orgId === B && aWorker.uid !== bWorker.uid);
 check('Ο νέος κωδικός γράφτηκε στον οργανισμό του Διαχειριστή', Boolean(await ownerGet(`${orgFs(A)}/accessCodes/${aWorker.uid}`)) && !(await ownerGet(`${orgFs(B)}/accessCodes/${aWorker.uid}`)));
 check('…και κανένα αντίγραφο στο root', !(await ownerGet(`${DB}/accessCodes/${aWorker.uid}`)));
-check('Σωστά στοιχεία της Μαρίας του Β με κωδικό του Α → λάθος', outcome(await call('loginWithCode', { orgCode: CODES[A], label: 'Μαρία', code: '2111' })) === 'PERMISSION_DENIED');
+check('Το email της Μαρίας του Β με τον κωδικό της Μαρίας του Α → λάθος', !(await signInWithPassword(emailOf(B, 'Μαρία'), passwordFor('1111'))).idToken);
 
 // Στοιχεία για τη σύνοψη: ένα είδος σε έλλειψη σε κάθε οργανισμό.
 await ownerPut(`${orgFs(B)}/items/b-item`, { name: S('Υγρό Β'), category: S('Υγρά'), status: S('low'), kind: S('consumable') });
@@ -108,12 +108,12 @@ await ownerPut(`${orgFs(C)}/items/c-item`, { name: S('Υγρό Γ'), category: S
 section('Ο Διαχειριστής του Α με id/orgId του Β στο αίτημα');
 const before = await snapshotOrg(B);
 const bWorkerAuth = await authUser(bWorker.uid);
-const injected = await call('createAccessCode', { label: 'Εισβολέας', code: '9999', role: 'admin', orgId: B, orgCode: CODES[B] }, aAdmin.token);
+const injected = await call('createAccessCode', { label: 'Εισβολέας', email: emailOf(A, 'Εισβολέας'), password: passwordFor('9999'), role: 'admin', orgId: B }, aAdmin.token);
 check('createAccessCode με orgId του Β → γράφεται στον Α', Boolean(injected.result?.id) && Boolean(await ownerGet(`${orgFs(A)}/accessCodes/${injected.result?.id}`)) && !(await ownerGet(`${orgFs(B)}/accessCodes/${injected.result?.id}`)), JSON.stringify(injected));
 const attacks = {
   'setAccessCodeRole (Εργάτης Β → admin)': await call('setAccessCodeRole', { id: bWorker.uid, role: 'admin', orgId: B }, aAdmin.token),
   'setAccessCodeRole (Διαχειριστής Β → worker)': await call('setAccessCodeRole', { id: bAdmin.uid, role: 'worker', orgId: B }, aAdmin.token),
-  resetAccessCode: await call('resetAccessCode', { id: bWorker.uid, code: '0000', orgId: B }, aAdmin.token),
+  resetAccessCode: await call('resetAccessCode', { uid: bWorker.uid, password: passwordFor('0000'), orgId: B }, aAdmin.token),
   deleteAccessCode: await call('deleteAccessCode', { id: bWorker.uid, orgId: B }, aAdmin.token),
   'deleteAccessCode (Διαχειριστής Β)': await call('deleteAccessCode', { id: bAdmin.uid, orgId: B }, aAdmin.token),
   sendSummaryNow: await call('sendSummaryNow', { orgId: B }, aAdmin.token),
@@ -133,7 +133,7 @@ const forge = async (uid, claims) => {
 const forged = await forge(aAdmin.uid, { orgId: B, role: 'admin' });
 check('Πλαστό token: claim του Β, χρήστης του Α', decode(forged).orgId === B);
 const forgedCalls = {
-  createAccessCode: await call('createAccessCode', { label: 'Πλαστός', code: '8888', role: 'admin' }, forged),
+  createAccessCode: await call('createAccessCode', { label: 'Πλαστός', email: emailOf(B, 'Πλαστός'), password: passwordFor('8888'), role: 'admin' }, forged),
   setAccessCodeRole: await call('setAccessCodeRole', { id: bWorker.uid, role: 'admin' }, forged),
   deleteAccessCode: await call('deleteAccessCode', { id: bWorker.uid }, forged),
   sendSummaryNow: await call('sendSummaryNow', {}, forged),
@@ -145,7 +145,7 @@ const after = await snapshotOrg(B);
 check('Ο Β έμεινε ανέπαφος (όλα τα έγγραφα και οι ώρες αλλαγής τους)', before === after, before === after ? '' : 'διαφορά στο στιγμιότυπο');
 const bWorkerAuthAfter = await authUser(bWorker.uid);
 check('…και ο λογαριασμός Auth της Μαρίας του Β', Boolean(bWorkerAuthAfter) && JSON.stringify(bWorkerAuthAfter.customAttributes) === JSON.stringify(bWorkerAuth.customAttributes));
-check('…και συνδέεται ακόμη με τον παλιό κωδικό', outcome(await call('loginWithCode', { orgCode: CODES[B], label: 'Μαρία', code: '2111' })) === 'OK');
+check('…και συνδέεται ακόμη με τον παλιό κωδικό', Boolean((await signInWithPassword(emailOf(B, 'Μαρία'), passwordFor('2111'))).idToken));
 const aLog = await ownerList(`${orgFs(A)}/notificationLog`);
 check('Οι ειδοποιήσεις «τώρα» του Α γράφτηκαν στον Α', aLog.length > 0 && aLog.every((d) => d.fields.uid.stringValue === aAdmin.uid), `${aLog.length} εγγραφές`);
 check('Το root δεν πήρε τίποτα από τα παραπάνω', (await ownerList(`${DB}/notificationLog`)).length === 0);

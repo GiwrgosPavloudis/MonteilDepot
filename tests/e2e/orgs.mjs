@@ -13,10 +13,13 @@ const { createOrganization } = await import('../../functions/src/create-org.ts')
 let target = null;
 
 /**
- * Νέος οργανισμός με τον πρώτο Διαχειριστή. Χωρίς `fixed`: όλα τυχαία, όπως στο script. Με `fixed` (orgId,
- * orgCode, pin): γνωστές τιμές για σενάρια που τις χρειάζονται. Επιστρέφει το σχέδιο (orgId, orgCode, adminUid, pin).
+ * Νέος οργανισμός με τον πρώτο Διαχειριστή, με email + κωδικό. Χωρίς `extra`: τυχαίο id και email από το όνομα
+ * (`<όνομα>@e2e.test`), κωδικός «e2e-test-password». Επιστρέφει το σχέδιο (orgId, adminUid, adminEmail) και τον κωδικό.
  */
-export const newOrganization = async (name, adminLabel, fixed = {}) => {
+export const E2E_PASSWORD = 'e2e-test-password';
+export const newOrganization = async (name, adminLabel, extra = {}) => {
   target ??= await connect();
-  return createOrganization(target, { name, adminLabel }, fixed);
+  const { orgId, adminEmail = `${encodeURIComponent(adminLabel).replace(/%/g, '').toLowerCase()}-${Date.now()}@e2e.test`, adminPassword = E2E_PASSWORD } = extra;
+  const created = await createOrganization(target, { name, adminLabel, adminEmail, adminPassword }, orgId ? { orgId } : {});
+  return { ...created, adminPassword };
 };

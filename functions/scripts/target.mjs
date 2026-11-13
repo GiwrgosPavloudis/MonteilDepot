@@ -52,24 +52,46 @@ export const resolveTarget = (env = process.env, { storage = false } = {}) => {
 };
 
 /**
- * Το υποχρεωτικό `--org <κωδικός οργανισμού>` των scripts που γράφουν σε έναν οργανισμό. Επιστρέφει τον κωδικό
- * κανονικοποιημένο (όπως στη σύνδεση) και τα υπόλοιπα ορίσματα, ή null αν λείπει ή είναι άκυρος.
+ * Το υποχρεωτικό `--org <οργανισμός>` των scripts που γράφουν σε έναν οργανισμό: το id του οργανισμού (νέοι
+ * οργανισμοί) ή ο παλιός κωδικός οργανισμού (όσοι έχουν ακόμη `orgCodes`). Επιστρέφει `key` (όπως δόθηκε, χωρίς
+ * κενά στις άκρες· τα id έχουν κεφαλαία), `orgCode` (ο κανονικοποιημένος παλιός κωδικός, ή '' αν δεν μοιάζει με
+ * κωδικό) και τα υπόλοιπα ορίσματα. null αν λείπει.
  */
 export const takeOrgArg = async (args) => {
-  const { isValidOrgCode, normalizeOrgCode } = await import('../src/org-logic.ts');
+  const { isValidOrgCode, isValidOrgId, normalizeOrgCode } = await import('../src/org-logic.ts');
   const at = args.indexOf('--org');
   if (at < 0) return null;
-  const orgCode = normalizeOrgCode(args[at + 1]);
-  if (!orgCode || !isValidOrgCode(orgCode)) return null;
-  return { orgCode, rest: args.filter((_, i) => i !== at && i !== at + 1) };
+  const key = String(args[at + 1] ?? '').trim();
+  const orgCode = normalizeOrgCode(key);
+  if (!key || !(isValidOrgId(key) || (orgCode && isValidOrgCode(orgCode)))) return null;
+  return { key, orgCode: orgCode && isValidOrgCode(orgCode) ? orgCode : '', rest: args.filter((_, i) => i !== at && i !== at + 1) };
 };
 
-/** Το id του οργανισμού με αυτόν τον κωδικό, αλλιώς σφάλμα. */
-export const findOrg = async (db, orgCode) => {
+/**
+ * Το id του οργανισμού: πρώτα ως παλιός κωδικός (`orgCodes`, που μπορεί να μην υπάρχει), μετά ως id του
+ * `organizations/{id}`. Αλλιώς σφάλμα.
+ */
+export const findOrg = async (db, key) => {
+  const { globalDocPath } = await import('../src/paths.ts');
+  const { isValidOrgCode, isValidOrgId, normalizeOrgCode } = await import('../src/org-logic.ts');
+  const code = normalizeOrgCode(key);
+  if (code && isValidOrgCode(code)) {
+    const snap = await db.doc(globalDocPath('orgCodes', code)).get();
+    if (snap.exists && snap.get('orgId')) return String(snap.get('orgId'));
+  }
+  if (isValidOrgId(key) && (await db.doc(globalDocPath('organizations', key)).get()).exists) return key;
+  throw new Error(`Δεν βρέθηκε οργανισμός «${key}» (ούτε ως κωδικός ούτε ως id).`);
+};
+
+/**
+ * Ο παλιός κωδικός οργανισμού, μόνο αν υπάρχει πράγματι στο `orgCodes` και δείχνει σε αυτόν τον οργανισμό. Αλλιώς '':
+ * οι νέοι οργανισμοί δεν έχουν κωδικό, και ένα id που μοιάζει με κωδικό δεν είναι κωδικός.
+ */
+export const existingOrgCode = async (db, orgCode, orgId) => {
+  if (!orgCode) return '';
   const { globalDocPath } = await import('../src/paths.ts');
   const snap = await db.doc(globalDocPath('orgCodes', orgCode)).get();
-  if (!snap.exists) throw new Error(`Δεν βρέθηκε οργανισμός με κωδικό «${orgCode}».`);
-  return String(snap.get('orgId'));
+  return snap.exists && snap.get('orgId') === orgId ? orgCode : '';
 };
 
 /** Συνδέεται στο σημείο που αποφάσισε το `resolveTarget`. */

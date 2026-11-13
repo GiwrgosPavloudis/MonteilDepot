@@ -1,10 +1,12 @@
-// Απομόνωση οργανισμών στα rules (Firestore και Storage), με απευθείας κλήσεις API, χωρίς UI και χωρίς functions.
-// Δύο οργανισμοί Α και Β, με Διαχειριστή και Εργάτη ο καθένας. Τα έγγραφα των χρηστών τα γράφει εδώ ο owner,
-// γιατί ο server γράφει στον οργανισμό από το βήμα 5.
+// Απομόνωση οργανισμών στα rules (Firestore και Storage), με απευθείας κλήσεις API, χωρίς UI.
+// Δύο οργανισμοί Α και Β, με Διαχειριστή και Εργάτη ο καθένας. Ο Διαχειριστής φτιάχνεται όπως από το script, ο
+// Εργάτης από τη callable createAccessCode, και όλοι συνδέονται με email + κωδικό (helpers/auth.mjs). Τα πλαστά
+// token (tokenFor) μένουν μόνο για τις επιθέσεις με πλαστά claims.
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { newOrganization } from './orgs.mjs';
 import { COMMIT, DB, STORAGE, jobPhotoPath, orgDocs, orgFs } from './paths.mjs';
+import { call, passwordFor, signInWithPassword } from './helpers/auth.mjs';
 
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const AUTH = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key';
@@ -47,11 +49,16 @@ const ownerPut = async (url, fields) => {
   if (!res.ok) throw new Error(`owner ${url}: ${res.status} ${await res.text()}`);
 };
 
-/** Χρήστης με έγγραφο στον οργανισμό του και token με το claim του. */
+const PASSWORD = passwordFor('iso');
+const founders = {};
+
+/** Χρήστης του οργανισμού: τον φτιάχνει ο Διαχειριστής του (createAccessCode) και συνδέεται με email + κωδικό. */
 const member = async (org, role, label) => {
-  const uid = `${org}-${role}-${rand()}`;
-  await ownerPut(`${orgFs(org)}/accessCodes/${uid}`, { label: S(label), role: S(role), orgId: S(org), createdAt: NOW });
-  return { uid, label, org, role, token: await tokenFor(uid, { orgId: org, label, role }) };
+  const email = `${org}-${role}-${rand()}@e2e.test`;
+  const created = await call('createAccessCode', { label, email, password: PASSWORD, role }, founders[org].token);
+  if (created.error) throw new Error(`createAccessCode ${label}: ${created.error.message}`);
+  const session = await signInWithPassword(email, PASSWORD);
+  return { uid: session.localId, label, org, role, token: session.idToken };
 };
 
 const headers = (user) => ({ Authorization: `Bearer ${user.token}`, 'Content-Type': 'application/json' });
@@ -82,10 +89,13 @@ const setMetadata = async (user, p) =>
 const deletePhoto = async (user, p) => (await fetch(photoUrl(p), { method: 'DELETE', headers: storageAuth(user) })).status;
 
 // ── Setup ──
-// Οι οργανισμοί και οι πρώτοι Διαχειριστές τους: με τη λογική του script (orgs.mjs). Οι Εργάτες: έγγραφα κωδικών.
+// Οι οργανισμοί και οι πρώτοι Διαχειριστές τους: με τη λογική του script (orgs.mjs).
 const founder = async (org, name, label) => {
-  const plan = await newOrganization(name, label, { orgId: org, orgCode: `${org}-code` });
-  return { uid: plan.adminUid, label, org, role: 'admin', token: await tokenFor(plan.adminUid, { orgId: org, label, role: 'admin' }) };
+  const email = `${org}-admin@e2e.test`;
+  const plan = await newOrganization(name, label, { orgId: org, adminEmail: email, adminPassword: PASSWORD });
+  const session = await signInWithPassword(email, PASSWORD);
+  founders[org] = { uid: plan.adminUid, label, org, role: 'admin', token: session.idToken };
+  return founders[org];
 };
 const aAdmin = await founder(A, 'Α', 'Άλφα Διαχειριστής');
 const aWorker = await member(A, 'worker', 'Άλφα Εργάτης');

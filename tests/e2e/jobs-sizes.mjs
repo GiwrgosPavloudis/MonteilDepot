@@ -1,11 +1,11 @@
 // Check-in με όλα τα αναλώσιμα, μέγεθος από εργάτη, απορρίψεις rules (360px, δοκιμαστικοί emulators).
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { provision } from './provision.mjs';
+import { provision, fillLogin, signIn } from './helpers/auth.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { COMMIT, DOCS, FS, ROOT, fillOrg } from './paths.mjs';
+import { COMMIT, DOCS, FS, ROOT } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -24,12 +24,9 @@ process.on('uncaughtException', die);
 process.on('unhandledRejection', die);
 
 await fetch(ROOT, { method: 'DELETE' });
-const signIn = async (t) => (await (await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t, returnSecureToken: true }) })).json()).idToken;
 const user = async (label, code) => {
-  const r = await provision(label, code);
-  if (r.error) throw new Error(`register ${label}: ${r.error.message}`);
-  const token = await signIn(r.result.token);
-  return { token, uid: JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).user_id, label };
+  const s = await provision(label, code);
+  return { token: s.token, uid: s.uid, label };
 };
 const list = async (name) => (await (await fetch(`${FS}/${name}?pageSize=800`, { headers: OWNER })).json()).documents || [];
 const getDoc = async (p) => (await (await fetch(`${FS}/${p}`, { headers: OWNER })).json()).fields || {};
@@ -60,10 +57,7 @@ const phone = async () => {
 };
 const login = async (page, name, code) => {
   await page.goto(APP);
-  await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
-  await fillOrg(page);
-  await page.locator('#login-name').fill(name);
-  for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
+  await fillLogin(page, name, code);
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(1500);
 };

@@ -1,11 +1,11 @@
 // Απόθεμα χωρίς τοποθεσία (360px) — δοκιμαστικοί emulators (8180/9199/5101/5273).
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { provision } from './provision.mjs';
+import { provision, fillLogin, signIn } from './helpers/auth.mjs';
 import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
-import { FS, ORG_CODE, fillOrg } from './paths.mjs';
+import { FS } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -24,7 +24,7 @@ process.on('unhandledRejection', async (e) => { results.push(`✗ ΔΙΑΚΟΠΗ
 
 const call = async (name, data) => (await fetch(`${FN}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) })).json();
 for (const [label, code] of [['Διαχειριστής', '9999'], ['Μαρία', '1111']]) {
-  if ((await call('loginWithCode', { orgCode: ORG_CODE, label, code })).error) await provision(label, code);
+  await provision(label, code);
 }
 const listItems = async () => (await (await fetch(`${FS}/items?pageSize=300`, { headers: OWNER })).json()).documents || [];
 const setLocation = (id, location) => fetch(`${FS}/items/${id}?updateMask.fieldPaths=location`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { location: { stringValue: location } } }) });
@@ -41,10 +41,7 @@ const phone = async () => {
 };
 const login = async (page, name, code) => {
   await page.goto(APP);
-  await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
-  await fillOrg(page);
-  await page.locator('#login-name').fill(name);
-  for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
+  await fillLogin(page, name, code);
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(1500);
 };

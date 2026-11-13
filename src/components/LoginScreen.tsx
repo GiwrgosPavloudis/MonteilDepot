@@ -1,76 +1,78 @@
 import { useState } from 'react';
-import { Delete, Package } from 'lucide-react';
+import { Eye, EyeOff, Package } from 'lucide-react';
 
-import { CODE_LENGTH, useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 
-// Η συσκευή θυμάται ποιος συνδέθηκε τελευταίος, ώστε να μένει μόνο ο κωδικός.
-const LAST_NAME_KEY = 'stocktracer_last_name';
-const LAST_ORG_KEY = 'stocktracer_last_org';
+// Η συσκευή θυμάται το email του τελευταίου που συνδέθηκε, ώστε να μένει μόνο ο κωδικός. Το κλειδί είναι το
+// παλιό (πριν γραφόταν το όνομα)· μόνο ό,τι μοιάζει με email χρησιμοποιείται.
+const LAST_EMAIL_KEY = 'stocktracer_last_name';
 
-const readStored = (key: string) => {
+const readStoredEmail = () => {
   try {
-    return localStorage.getItem(key) || '';
+    const value = localStorage.getItem(LAST_EMAIL_KEY) || '';
+    return value.includes('@') ? value : '';
   } catch {
     return '';
   }
 };
 
+// Πάντα το ίδιο μήνυμα, ώστε να μη φαίνεται ποιος έχει λογαριασμό.
+const RESET_NOTICE = 'Αν υπάρχει λογαριασμός με αυτό το email, στάλθηκε σύνδεσμος επαναφοράς.';
+
 export const LoginScreen: React.FC = () => {
-  const { loginWithCode, sessionNotice } = useAuth();
-  const [savedOrg, setSavedOrg] = useState<string>(() => readStored(LAST_ORG_KEY));
-  const [orgCode, setOrgCode] = useState<string>(savedOrg);
-  const [name, setName] = useState<string>(() => readStored(LAST_NAME_KEY));
-  const [pin, setPin] = useState<string>('');
-  const [error, setError] = useState<string>('');
-  const [isChecking, setIsChecking] = useState<boolean>(false);
+  const { login, resetPassword, sessionNotice } = useAuth();
+  const [mode, setMode] = useState<'login' | 'reset'>('login');
+  const [email, setEmail] = useState<string>(readStoredEmail);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [isChecking, setIsChecking] = useState(false);
 
-  const handleDigit = async (digit: string) => {
-    if (isChecking || pin.length >= CODE_LENGTH) return;
-
-    const newPin = pin + digit;
-    setPin(newPin);
+  const handleLogin = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isChecking) return;
     setError('');
+    setInfo('');
 
-    if (newPin.length === CODE_LENGTH) {
-      if (!orgCode.trim()) {
-        setError('Εισάγετε πρώτα τον κωδικό οργανισμού.');
-        setPin('');
-        return;
+    setIsChecking(true);
+    const res = await login(email, password);
+    setIsChecking(false);
+    if (res.success) {
+      try {
+        localStorage.setItem(LAST_EMAIL_KEY, email.trim().toLowerCase());
+      } catch {
+        // storage unavailable — απλώς δεν θυμόμαστε το email
       }
-      if (!name.trim()) {
-        setError('Εισάγετε πρώτα το όνομά σας.');
-        setPin('');
-        return;
-      }
-
-      setIsChecking(true);
-      const res = await loginWithCode(orgCode, name, newPin);
-      setIsChecking(false);
-      // Πάντα άδειο μετά την απάντηση: μια συνεδρία που απορρίφθηκε (π.χ. «Συνδέσου ξανά») γυρίζει
-      // σε αυτή την ίδια οθόνη, και με γεμάτο κωδικό το πληκτρολόγιο δεν θα δεχόταν ψηφία.
-      setPin('');
-      if (res.success) {
-        try {
-          localStorage.setItem(LAST_NAME_KEY, name.trim());
-          localStorage.setItem(LAST_ORG_KEY, orgCode.trim());
-        } catch {
-          // storage unavailable — απλώς δεν θυμόμαστε το όνομα
-        }
-      } else {
-        setError(res.message || 'Λάθος στοιχεία.');
-      }
+    } else {
+      // Ο κωδικός δεν μένει στη φόρμα μετά από αποτυχία.
+      setPassword('');
+      setError(res.message || 'Λάθος στοιχεία.');
     }
   };
 
-  const handleBackspace = () => {
-    setPin((prev) => prev.slice(0, -1));
+  const handleReset = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isChecking) return;
     setError('');
+    setInfo('');
+
+    setIsChecking(true);
+    const res = await resetPassword(email);
+    setIsChecking(false);
+    if (res.success) setInfo(RESET_NOTICE);
+    else setError(res.message || 'Η αποστολή απέτυχε. Δοκιμάστε ξανά.');
   };
 
-  const handleClear = () => {
-    setPin('');
+  const switchMode = (next: 'login' | 'reset') => {
+    setMode(next);
     setError('');
+    setInfo('');
+    setPassword('');
+    setShowPassword(false);
   };
+
+  const status = error || info || (isChecking ? (mode === 'login' ? 'Έλεγχος…' : 'Αποστολή…') : '');
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
@@ -90,122 +92,83 @@ export const LoginScreen: React.FC = () => {
           </p>
         )}
 
-        <div className="panel p-5">
-          {savedOrg ? (
-            <div data-org-remembered className="mb-3 flex items-center justify-between gap-2">
-              <span className="min-w-0 text-[12px] text-fg-2">
-                Οργανισμός: <span className="break-words font-medium text-fg">{savedOrg}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSavedOrg('');
-                  setOrgCode('');
-                  setError('');
-                }}
-                className="btn btn-ghost h-11 shrink-0 px-2 text-[12px]"
-              >
-                Άλλαξε οργανισμό
-              </button>
-            </div>
-          ) : (
-            <div className="mb-3">
-              <label className="label" htmlFor="login-org">
-                Κωδικός οργανισμού
-              </label>
-              <input
-                id="login-org"
-                type="text"
-                autoComplete="organization"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="π.χ. k7m2 p9xa"
-                value={orgCode}
-                onChange={(e) => {
-                  setOrgCode(e.target.value);
-                  setError('');
-                }}
-                className="input h-11"
-              />
-            </div>
-          )}
-
-          <label className="label" htmlFor="login-name">
-            Όνομα
+        <form className="panel p-5" onSubmit={mode === 'login' ? handleLogin : handleReset} noValidate>
+          <label className="label" htmlFor="login-email">
+            Email
           </label>
           <input
-            id="login-name"
-            type="text"
+            id="login-email"
+            type="email"
+            inputMode="email"
             autoComplete="username"
-            autoCapitalize="words"
-            placeholder="π.χ. Νίκος"
-            value={name}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="π.χ. nikos@example.com"
+            value={email}
             onChange={(e) => {
-              setName(e.target.value);
+              setEmail(e.target.value);
               setError('');
+              setInfo('');
             }}
             className="input h-11"
           />
 
-          <p className="mt-4 text-center text-[11.5px] text-fg-3">Εισάγετε τον κωδικό σας</p>
-
-          {/* Code slots */}
-          <div data-pin-length={pin.length} className="my-5 flex items-center justify-center gap-2.5">
-            {Array.from({ length: CODE_LENGTH }).map((_, idx) => (
-              <div
-                key={idx}
-                className={`h-2.5 w-2.5 rounded-full transition-all duration-150 ${
-                  pin.length > idx ? 'bg-fg' : 'bg-surface-3 ring-1 ring-inset ring-line-2'
-                }`}
-              />
-            ))}
-          </div>
+          {mode === 'login' && (
+            <div className="mt-3">
+              <label className="label" htmlFor="login-password">
+                Κωδικός
+              </label>
+              <div className="relative">
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError('');
+                  }}
+                  className="input h-11 pr-11"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((shown) => !shown)}
+                  className="absolute right-0 top-0 grid h-11 w-11 place-items-center text-fg-3 transition-colors hover:text-fg"
+                  title={showPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
+                  aria-label={showPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+          )}
 
           <p
-            className={`mb-3 min-h-4 text-center text-[11px] font-medium ${
-              error ? 'text-danger animate-shake' : 'text-fg-3'
+            role={error ? 'alert' : 'status'}
+            className={`my-3 min-h-4 text-center text-[11px] font-medium ${
+              error ? 'text-danger animate-shake' : info ? 'text-fg-2' : 'text-fg-3'
             }`}
           >
-            {error || (isChecking ? 'Έλεγχος…' : '')}
+            {status}
           </p>
 
-          {/* Numpad */}
-          <div className="grid grid-cols-3 gap-1.5">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
-              <button
-                key={digit}
-                onClick={() => handleDigit(digit)}
-                className="h-12 rounded-md bg-surface-2 text-[16px] font-medium text-fg transition-colors hover:bg-surface-3 active:bg-surface-3"
-              >
-                {digit}
-              </button>
-            ))}
+          <button type="submit" disabled={isChecking} className="btn btn-primary h-12 w-full">
+            {mode === 'login' ? 'Σύνδεση' : 'Αποστολή συνδέσμου'}
+          </button>
 
-            <button
-              onClick={handleClear}
-              className="h-12 rounded-md text-[12px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg active:bg-surface-2"
-            >
-              C
-            </button>
-
-            <button
-              onClick={() => handleDigit('0')}
-              className="h-12 rounded-md bg-surface-2 text-[16px] font-medium text-fg transition-colors hover:bg-surface-3 active:bg-surface-3"
-            >
-              0
-            </button>
-
-            <button
-              onClick={handleBackspace}
-              className="grid h-12 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg active:bg-surface-2"
-              title="Διαγραφή"
-              aria-label="Διαγραφή"
-            >
-              <Delete className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+          <button
+            type="button"
+            onClick={() => switchMode(mode === 'login' ? 'reset' : 'login')}
+            className="btn btn-ghost mt-2 h-11 w-full text-[12px]"
+          >
+            {mode === 'login' ? 'Ξέχασα τον κωδικό μου' : 'Πίσω στη σύνδεση'}
+          </button>
+        </form>
 
         <p className="mt-3 text-center text-[12px] leading-5 text-fg-2">
           Δεν έχεις λογαριασμό; Ζήτησε από τον Διαχειριστή να σε προσθέσει.

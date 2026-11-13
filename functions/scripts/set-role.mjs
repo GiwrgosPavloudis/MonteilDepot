@@ -15,7 +15,7 @@ const { normalizeLabel } = await import('../src/codes.ts');
 const org = await takeOrgArg(process.argv.slice(2));
 const [label, role] = org?.rest ?? [];
 if (!org || !label || !['admin', 'worker'].includes(role)) {
-  console.error('Χρήση: set-role.mjs --org <κωδικός οργανισμού> "<όνομα>" <admin|worker>');
+  console.error('Χρήση: set-role.mjs --org <id ή κωδικός οργανισμού> "<όνομα>" <admin|worker>');
   process.exit(1);
 }
 
@@ -31,7 +31,7 @@ const { db } = await connect(target);
 
 let orgId;
 try {
-  orgId = await findOrg(db, org.orgCode);
+  orgId = await findOrg(db, org.key);
 } catch (err) {
   console.error(err.message);
   process.exit(1);

@@ -35,7 +35,7 @@ export interface Target {
 
 export interface DeletionPlan {
   orgId: string;
-  /** Ο κωδικός οργανισμού (κανονικοποιημένος, όπως το id στο `orgCodes`). */
+  /** Ο παλιός κωδικός οργανισμού (κανονικοποιημένος, όπως το id στο `orgCodes`)· '' για οργανισμούς χωρίς `orgCodes`. */
   orgCode: string;
   /** Το όνομα του οργανισμού, όπως το πληκτρολογεί ο χρήστης για επιβεβαίωση. */
   name: string;
@@ -156,27 +156,27 @@ export const deleteOrganization = async (
   }
   log(`Έγγραφα: ${documents}.`);
 
-  // 5. Ο οργανισμός, ο κωδικός του και ο μετρητής αποτυχιών, μαζί.
-  const codes = new Set([org.orgCode]);
+  // 5. Ο οργανισμός και, αν υπάρχουν (παλιοί οργανισμοί), ο κωδικός του και ο μετρητής αποτυχιών, μαζί.
+  const codes = new Set(org.orgCode ? [org.orgCode] : []);
   const ownCode = (await ref.get()).get('code');
   if (typeof ownCode === 'string' && ownCode) codes.add(ownCode);
   const batch = db.batch();
   for (const code of codes) {
     const codeRef = db.doc(globalDocPath('orgCodes', code));
-    // Μόνο αν ο κωδικός δείχνει πράγματι σε αυτόν τον οργανισμό.
+    // Μόνο αν ο κωδικός δείχνει πράγματι σε αυτόν τον οργανισμό· αν δεν υπάρχει, τίποτα.
     if ((await codeRef.get()).get('orgId') === org.orgId) batch.delete(codeRef);
     batch.delete(db.doc(globalDocPath('loginAttempts', orgAttemptKey(code))));
   }
   batch.delete(ref);
   await batch.commit();
-  log('Ο οργανισμός και ο κωδικός του σβήστηκαν.');
+  log('Ο οργανισμός και ο κωδικός του (αν υπήρχε) σβήστηκαν.');
 
   // 6. Τελικός έλεγχος.
   const left = await planOrgDeletion(target, org);
-  const leftCode = await db.doc(globalDocPath('orgCodes', org.orgCode)).get();
+  const leftCode = org.orgCode ? await db.doc(globalDocPath('orgCodes', org.orgCode)).get() : null;
   const remaining = [
     left.orgExists && 'ο οργανισμός',
-    leftCode.exists && leftCode.get('orgId') === org.orgId && 'ο κωδικός οργανισμού',
+    leftCode?.exists && leftCode.get('orgId') === org.orgId && 'ο κωδικός οργανισμού',
     left.documents > 0 && `${left.documents} έγγραφα`,
     left.users.length > 0 && `${left.users.length} χρήστες Auth`,
     left.files.length > 0 && `${left.files.length} αρχεία`,

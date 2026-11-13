@@ -232,6 +232,7 @@ export type Role = 'admin' | 'worker';
 export interface AccessCode {
   id: string;
   label: string; // ποιος χρησιμοποιεί τον κωδικό, π.χ. "Νίκος" ή "Αποθήκη"
+  email?: string;
   role: Role;
   createdAt: number;
 }

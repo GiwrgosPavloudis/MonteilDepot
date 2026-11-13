@@ -1,12 +1,19 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { FirebaseError } from 'firebase/app';
-import { onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
 import type { User } from 'firebase/auth';
 import { onSnapshot } from 'firebase/firestore';
 import { dataCollection, dataDoc, isValidOrgId } from '../lib/firestorePaths';
 import { httpsCallable } from 'firebase/functions';
 
 import { auth, db, functions } from '../lib/firebase';
+import { describeAuthError, INVALID_EMAIL_MESSAGE } from '../lib/authErrors';
 import { parseRole } from '../lib/roles';
 import type { AccessCode, Role, SessionUser } from '../types';
 
@@ -19,22 +26,28 @@ interface AuthContextType {
   /** Όλοι οι κωδικοί — μόνο για Διαχειριστή. Για Εργάτη είναι κενή λίστα. */
   codes: AccessCode[];
   loading: boolean;
+  /** Προσωρινό: αφαιρείται όταν περάσει όλη η σύνδεση σε email/κωδικό. */
   loginWithCode: (orgCode: string, label: string, code: string) => Promise<Result>;
+  login: (email: string, password: string) => Promise<Result>;
+  /** Στέλνει email επαναφοράς κωδικού (Firebase Auth). */
+  resetPassword: (email: string) => Promise<Result>;
   /** Γιατί γύρισε ο χρήστης στη σύνδεση (π.χ. παλιά συνεδρία). */
   sessionNotice: string;
   logout: () => void;
-  addCode: (label: string, code: string, role: Role) => Promise<Result & { entry?: AccessCode }>;
+  addCode: (label: string, email: string, password: string, role: Role) => Promise<Result & { entry?: AccessCode }>;
   removeCode: (id: string) => Promise<Result>;
   /** Αλλαγή ρόλου υπάρχοντος χρήστη (μόνο Διαχειριστής — ελέγχεται στον server). */
   changeRole: (id: string, role: Role) => Promise<Result>;
   /**
    * «Νέος κωδικός» για υπάρχοντα χρήστη (μόνο Διαχειριστής — ελέγχεται στον server). Ο παλιός
-   * δεν ανακτάται ποτέ: αποθηκεύεται μόνο ως hash.
+   * δεν ανακτάται ποτέ, και οι ανοιχτές συνεδρίες του χρήστη ακυρώνονται.
    */
-  resetCode: (id: string, code: string) => Promise<Result>;
+  resetCode: (id: string, password: string) => Promise<Result>;
+  /** Αλλαγή email υπάρχοντος χρήστη (μόνο Διαχειριστής — ελέγχεται στον server). */
+  setEmail: (id: string, email: string) => Promise<Result>;
 }
 
-export const CODE_LENGTH = 4;
+const OWN_CODE_WAIT_MS = 10_000;
 const SESSION_EXPIRED = 'Η συνεδρία σου δεν ισχύει πια. Συνδέσου ξανά.';
 
 // Οι κωδικοί ελέγχονται στον server (functions/src/index.ts) και η συνεδρία είναι Firebase Auth, που
@@ -44,10 +57,11 @@ const callable = <Request, Response>(name: string) => (data: Request) => httpsCa
 
 const callables = {
   login: callable<{ orgCode: string; label: string; code: string }, { token: string }>('loginWithCode'),
-  create: callable<{ label: string; code: string; role: Role }, AccessCode>('createAccessCode'),
+  create: callable<{ label: string; email: string; password: string; role: Role }, AccessCode>('createAccessCode'),
   remove: callable<{ id: string }, { ok: boolean }>('deleteAccessCode'),
   setRole: callable<{ id: string; role: Role }, { id: string; role: Role }>('setAccessCodeRole'),
-  reset: callable<{ id: string; code: string }, { ok: boolean }>('resetAccessCode'),
+  reset: callable<{ uid: string; password: string }, { ok: boolean }>('resetAccessCode'),
+  setEmail: callable<{ uid: string; email: string }, { id: string; email: string }>('setAccessCodeEmail'),
 };
 
 // Οι Cloud Functions στέλνουν ήδη ελληνικά μηνύματα για τα αναμενόμενα σφάλματα.
@@ -74,6 +88,7 @@ const describeError = (err: unknown) => {
 const toAccessCode = (id: string, data: Record<string, unknown>): AccessCode => ({
   id,
   label: String(data.label || 'Κωδικός'),
+  email: typeof data.email === 'string' && data.email ? data.email : undefined,
   role: parseRole(data.role),
   createdAt: Number(data.createdAt || 0),
 });
@@ -107,9 +122,17 @@ const normalizeLabel = (label: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const validateNewCode = (label: string, code: string, codes: AccessCode[]): string | null => {
+const MIN_PASSWORD_LENGTH = 8;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const cleanEmail = (email: string) => email.trim().toLowerCase();
+const passwordError = (password: string) =>
+  password.length < MIN_PASSWORD_LENGTH ? `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.` : null;
+
+const validateNewCode = (label: string, email: string, password: string, codes: AccessCode[]): string | null => {
   if (!label) return 'Εισάγετε όνομα.';
-  if (code.length !== CODE_LENGTH) return `Ο κωδικός πρέπει να έχει ${CODE_LENGTH} ψηφία.`;
+  if (!EMAIL_PATTERN.test(email)) return 'Εισάγετε έγκυρο email.';
+  const weak = passwordError(password);
+  if (weak) return weak;
   const name = normalizeLabel(label);
   if (codes.some((entry) => normalizeLabel(entry.label) === name)) {
     return 'Υπάρχει ήδη χρήστης με αυτό το όνομα.';
@@ -129,6 +152,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Μέχρι να απαντήσει το Firebase Auth δεν ξέρουμε αν είμαστε συνδεδεμένοι.
   const [authResolved, setAuthResolved] = useState(false);
   const [sessionNotice, setSessionNotice] = useState('');
+  // Online: ο χρήστης δεν θεωρείται συνδεδεμένος μέχρι το πρώτο snapshot του δικού του accessCodes/{uid}, ώστε να
+  // μη φανεί ποτέ προσωρινά «Χρήστης»/Εργάτης. Offline δεν περιμένουμε: μένουν τα στοιχεία του token της συσκευής.
+  const [ownCodePending, setOwnCodePending] = useState(false);
 
   // Όνομα και ρόλος από τον κωδικό (Firestore cache). Ο ρόλος στο token μένει μόνο ως αρχική
   // τιμή μέχρι να φορτώσει το έγγραφο.
@@ -138,7 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [sessionUser, ownCode]);
 
   const isAdmin = currentUser?.role === 'admin';
-  const loading = !authResolved;
+  const loading = !authResolved || ownCodePending;
 
   // Η συνεδρία είναι ο χρήστης του Firebase Auth. Όλα τα δεδομένα είναι μέσα στον οργανισμό του
   // token: χωρίς οργανισμό δεν υπάρχει συνεδρία.
@@ -181,6 +207,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      // Στην ίδια παρτίδα με το setSessionUser: κανένα render χωρίς αναμονή.
+      setOwnCodePending(navigator.onLine);
       setSessionUser({
         id: user.uid,
         label: typeof claims.label === 'string' ? claims.label : 'Χρήστης',
@@ -195,6 +223,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!user) {
         setSessionUser(null);
         setOwnCode(null);
+        setOwnCodePending(false);
         setAuthResolved(true);
         return;
       }
@@ -211,21 +240,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!sessionUser || !orgId) return;
 
-    return onSnapshot(
+    // Αν ο server δεν απαντήσει και δεν υπάρχει cache, η αναμονή δεν κρατά την οθόνη για πάντα.
+    const giveUp = setTimeout(() => setOwnCodePending(false), OWN_CODE_WAIT_MS);
+    const unsubscribe = onSnapshot(
       dataDoc(db, orgId, 'accessCodes', sessionUser.id),
       (snap) => {
         if (snap.exists()) {
           setOwnCode(toAccessCode(snap.id, snap.data()));
+          setOwnCodePending(false);
         } else if (!snap.metadata.fromCache) {
-          // Ο κωδικός μας διαγράφηκε από άλλη συσκευή.
+          // Ο κωδικός μας διαγράφηκε από άλλη συσκευή (ή δεν υπάρχει): αποσύνδεση.
           void signOut(auth);
         }
       },
       (err) => {
         console.warn('Own access code sync error:', err);
         if (err.code === 'permission-denied') void signOut(auth);
+        else setOwnCodePending(false);
       }
     );
+    return () => {
+      clearTimeout(giveUp);
+      unsubscribe();
+    };
   }, [sessionUser?.id, orgId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Λίστα όλων των κωδικών, μόνο για Διαχειριστή.
@@ -260,26 +297,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const login = async (email: string, password: string): Promise<Result> => {
+    const address = cleanEmail(email);
+    if (!address || !password) return { success: false, message: 'Εισάγετε email και κωδικό.' };
+    setSessionNotice('');
+
+    try {
+      await signInWithEmailAndPassword(auth, address, password);
+      return { success: true };
+    } catch (err) {
+      return { success: false, message: describeAuthError(err) };
+    }
+  };
+
+  const resetPassword = async (email: string): Promise<Result> => {
+    const address = cleanEmail(email);
+    if (!EMAIL_PATTERN.test(address)) return { success: false, message: INVALID_EMAIL_MESSAGE };
+
+    try {
+      await sendPasswordResetEmail(auth, address);
+    } catch (err) {
+      // Άγνωστο email: ίδια απάντηση με την επιτυχία, ώστε να μη φαίνεται ποιος έχει λογαριασμό.
+      if (!(err instanceof FirebaseError && err.code === 'auth/user-not-found')) {
+        return { success: false, message: describeAuthError(err) };
+      }
+    }
+    return { success: true };
+  };
+
   const logout = () => {
     void signOut(auth);
   };
 
   const addCode = async (
     label: string,
-    code: string,
+    email: string,
+    password: string,
     role: Role
   ): Promise<Result & { entry?: AccessCode }> => {
     if (!isAdmin) {
       return { success: false, message: 'Μόνο ο Διαχειριστής μπορεί να το κάνει αυτό.' };
     }
     const name = cleanLabel(label);
-    const cleanCode = code.replace(/\D/g, '');
+    const address = cleanEmail(email);
 
-    const invalid = validateNewCode(name, cleanCode, codes);
+    const invalid = validateNewCode(name, address, password, codes);
     if (invalid) return { success: false, message: invalid };
 
     try {
-      const { data } = await callables.create({ label: name, code: cleanCode, role });
+      const { data } = await callables.create({ label: name, email: address, password, role });
       return { success: true, entry: data };
     } catch (err) {
       return { success: false, message: describeError(err) };
@@ -313,17 +379,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const resetCode = async (id: string, code: string): Promise<Result> => {
+  const resetCode = async (id: string, password: string): Promise<Result> => {
     if (!isAdmin) {
       return { success: false, message: 'Μόνο ο Διαχειριστής μπορεί να το κάνει αυτό.' };
     }
-    const cleanCode = code.replace(/\D/g, '');
-    if (cleanCode.length !== CODE_LENGTH) {
-      return { success: false, message: `Ο κωδικός πρέπει να έχει ${CODE_LENGTH} ψηφία.` };
-    }
+    const weak = passwordError(password);
+    if (weak) return { success: false, message: weak };
 
     try {
-      await callables.reset({ id, code: cleanCode });
+      await callables.reset({ uid: id, password });
+      return { success: true };
+    } catch (err) {
+      return { success: false, message: describeError(err) };
+    }
+  };
+
+  const setEmail = async (id: string, email: string): Promise<Result> => {
+    if (!isAdmin) {
+      return { success: false, message: 'Μόνο ο Διαχειριστής μπορεί να το κάνει αυτό.' };
+    }
+    const address = cleanEmail(email);
+    if (!EMAIL_PATTERN.test(address)) return { success: false, message: 'Εισάγετε έγκυρο email.' };
+
+    try {
+      await callables.setEmail({ uid: id, email: address });
       return { success: true };
     } catch (err) {
       return { success: false, message: describeError(err) };
@@ -337,8 +416,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAdmin,
         codes,
         resetCode,
+        setEmail,
         loading,
         loginWithCode,
+        login,
+        resetPassword,
         sessionNotice,
         logout,
         addCode,

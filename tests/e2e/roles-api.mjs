@@ -1,9 +1,8 @@
 // Διαχωρισμός ρόλων — έλεγχος στον server με απευθείας κλήσεις API (χωρίς UI).
-import { provision } from './provision.mjs';
+import { call, emailFor, passwordFor, provision, signInWithPassword } from './helpers/auth.mjs';
 import { writeFile } from 'node:fs/promises';
-import { COMMIT, DOCS, FS, ORG_CODE } from './paths.mjs';
+import { COMMIT, DOCS, FS } from './paths.mjs';
 
-const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -18,26 +17,10 @@ const save = () => writeFile(new URL('./.output/roles-api.txt', import.meta.url)
 process.on('uncaughtException', async (e) => { results.push(`✗ ΔΙΑΚΟΠΗ: ${e?.stack || e}`); failures++; await save(); process.exit(1); });
 process.on('unhandledRejection', async (e) => { results.push(`✗ ΔΙΑΚΟΠΗ: ${e?.stack || e}`); failures++; await save(); process.exit(1); });
 
-const call = async (name, data, token) => {
-  const res = await fetch(`${FN}/${name}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ data }),
-  });
-  return res.json();
-};
 const outcome = (r) => (r.error ? r.error.status : 'OK');
-const signIn = async (customToken) =>
-  (await (await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: customToken, returnSecureToken: true }),
-  })).json()).idToken;
-const uidOf = (t) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).user_id;
 const login = async (label, code) => {
-  let r = await call('loginWithCode', { orgCode: ORG_CODE, label, code });
-  if (r.error) r = await provision(label, code);
-  if (r.error) throw new Error(`${label}: ${r.error.message}`);
-  const token = await signIn(r.result.token);
-  return { token, uid: uidOf(token), label };
+  const s = await provision(label, code);
+  return { token: s.token, uid: s.uid, label, code };
 };
 const S = (v) => ({ stringValue: v });
 const auth = (u) => ({ Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' });
@@ -106,7 +89,9 @@ check('Επεξεργασία είδους (ποσότητα)', (await patch(wor
 check('Διαγραφή είδους', (await fetch(`${FS}/items/${itemA}`, { method: 'DELETE', headers: auth(worker) })).status === 403);
 check('Νέο είδος', (await fetch(`${FS}/items`, { method: 'POST', headers: auth(worker), body: JSON.stringify({ fields: { name: S('x'), status: S('none') } }) })).status === 403);
 check('Αλλαγή ρόλου (setAccessCodeRole → admin στον εαυτό του)', outcome(await call('setAccessCodeRole', { id: worker.uid, role: 'admin' }, worker.token)) === 'PERMISSION_DENIED');
-check('Νέος κωδικός (createAccessCode)', outcome(await call('createAccessCode', { label: 'Χ', code: '5555', role: 'admin' }, worker.token)) === 'PERMISSION_DENIED');
+check('Νέος χρήστης (createAccessCode)', outcome(await call('createAccessCode', { label: 'Χ', email: 'x@e2e.test', password: 'e2e-5555-pw', role: 'admin' }, worker.token)) === 'PERMISSION_DENIED');
+check('Νέος κωδικός άλλου (resetAccessCode)', outcome(await call('resetAccessCode', { uid: other.uid, password: 'e2e-hacked-pw' }, worker.token)) === 'PERMISSION_DENIED');
+check('Αλλαγή email (setAccessCodeEmail)', outcome(await call('setAccessCodeEmail', { uid: other.uid, email: 'hacked@e2e.test' }, worker.token)) === 'PERMISSION_DENIED');
 check('Διαγραφή κωδικού (deleteAccessCode)', outcome(await call('deleteAccessCode', { id: other.uid }, worker.token)) === 'PERMISSION_DENIED');
 check('Αποστολή σύνοψης (sendSummaryNow)', outcome(await call('sendSummaryNow', {}, worker.token)) === 'PERMISSION_DENIED');
 check('Δοκιμαστική ειδοποίηση (sendTestNotification)', outcome(await call('sendTestNotification', {}, worker.token)) === 'PERMISSION_DENIED');
@@ -201,6 +186,45 @@ check('Άκυρος ρόλος', outcome(await call('setAccessCodeRole', { id: w
   ])) === 200);
 }
 
+section('Διαχειριστής: δημιουργία χρήστη, κωδικοί και email');
+{
+  const label = 'Δοκιμαστικός';
+  const email = emailFor(label);
+  const dup = await call('createAccessCode', { label: 'Αντίγραφο', email: emailFor('Μαρία'), password: 'e2e-dup-pass', role: 'worker' }, admin.token);
+  check('createAccessCode με email που υπάρχει → ALREADY_EXISTS', outcome(dup) === 'ALREADY_EXISTS', dup.error?.message);
+  check('createAccessCode με κωδικό < 8 χαρακτήρες → INVALID_ARGUMENT', outcome(await call('createAccessCode', { label, email, password: '1234567', role: 'worker' }, admin.token)) === 'INVALID_ARGUMENT');
+  check('createAccessCode με άκυρο email → INVALID_ARGUMENT', outcome(await call('createAccessCode', { label, email: 'xyz', password: 'e2e-valid-pw', role: 'worker' }, admin.token)) === 'INVALID_ARGUMENT');
+  check('createAccessCode με άκυρο ρόλο → INVALID_ARGUMENT', outcome(await call('createAccessCode', { label, email, password: 'e2e-valid-pw', role: 'root' }, admin.token)) === 'INVALID_ARGUMENT');
+  check('(Κανένας λογαριασμός δεν έμεινε από τις αποτυχημένες κλήσεις)', !(await signInWithPassword(email, 'e2e-valid-pw')).idToken);
+  const made = await call('createAccessCode', { label, email: ` ${email.toUpperCase()} `, password: 'e2e-first-pw', role: 'worker' }, admin.token);
+  check('createAccessCode: ο χρήστης φτιάχνεται (email σε πεζά)', outcome(made) === 'OK' && made.result?.email === email, JSON.stringify(made));
+  const doc = await getDoc(`accessCodes/${made.result?.id}`);
+  check('…έγγραφο με email, ρόλο και οργανισμό, χωρίς hash ή salt', doc.email?.stringValue === email && doc.role?.stringValue === 'worker' && doc.orgId?.stringValue && !doc.hash && !doc.salt, Object.keys(doc).join(','));
+  const first = await signInWithPassword(email, 'e2e-first-pw');
+  check('…και συνδέεται με τον αρχικό κωδικό', Boolean(first.idToken));
+  check('…το token έχει το orgId', JSON.parse(Buffer.from(first.idToken.split('.')[1], 'base64url').toString()).orgId === doc.orgId.stringValue);
+  const lookup = async () => (await (await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/projects/demo-stocktracer/accounts:lookup', { method: 'POST', headers: OWNER, body: JSON.stringify({ localId: [made.result.id] }) })).json()).users?.[0];
+  const validSinceBefore = Number((await lookup()).validSince ?? 0);
+  await sleep(1100);
+  const reset = await call('resetAccessCode', { uid: made.result.id, password: 'e2e-second-pw' }, admin.token);
+  check('resetAccessCode: νέος κωδικός', outcome(reset) === 'OK');
+  check('…ο παλιός κωδικός δεν ισχύει πια', !(await signInWithPassword(email, 'e2e-first-pw')).idToken);
+  check('…ο νέος ισχύει', Boolean((await signInWithPassword(email, 'e2e-second-pw')).idToken));
+  // Ο emulator δεν απορρίπτει το παλιό refresh token, αλλά καταγράφει την ακύρωση (validSince): στην παραγωγή το Auth το επιβάλλει.
+  const validSinceAfter = Number((await lookup()).validSince ?? 0);
+  check('…και τα παλιά refresh tokens ακυρώθηκαν (validSince μετακινήθηκε)', validSinceAfter > validSinceBefore, `${validSinceBefore} → ${validSinceAfter}`);
+  check('resetAccessCode: κωδικός < 8 χαρακτήρες → INVALID_ARGUMENT', outcome(await call('resetAccessCode', { uid: made.result.id, password: 'short' }, admin.token)) === 'INVALID_ARGUMENT');
+  check('resetAccessCode: άγνωστος χρήστης → NOT_FOUND', outcome(await call('resetAccessCode', { uid: 'nobody', password: 'e2e-second-pw' }, admin.token)) === 'NOT_FOUND');
+  const newEmail = emailFor('Δοκιμαστικός 2');
+  check('setAccessCodeEmail: αλλαγή email', outcome(await call('setAccessCodeEmail', { uid: made.result.id, email: newEmail }, admin.token)) === 'OK');
+  check('…έγγραφο και λογαριασμός Auth έχουν το νέο', (await getDoc(`accessCodes/${made.result.id}`)).email?.stringValue === newEmail && Boolean((await signInWithPassword(newEmail, 'e2e-second-pw')).idToken) && !(await signInWithPassword(email, 'e2e-second-pw')).idToken);
+  check('setAccessCodeEmail με email άλλου → ALREADY_EXISTS', outcome(await call('setAccessCodeEmail', { uid: made.result.id, email: emailFor('Μαρία') }, admin.token)) === 'ALREADY_EXISTS');
+  check('setAccessCodeEmail με άκυρο email → INVALID_ARGUMENT', outcome(await call('setAccessCodeEmail', { uid: made.result.id, email: 'xyz' }, admin.token)) === 'INVALID_ARGUMENT');
+  check('Ο Διαχειριστής δεν υποβιβάζει τον εαυτό του', outcome(await call('setAccessCodeRole', { id: admin.uid, role: 'worker' }, admin.token)) === 'FAILED_PRECONDITION');
+  check('Ο Διαχειριστής δεν διαγράφει τον εαυτό του', outcome(await call('deleteAccessCode', { id: admin.uid }, admin.token)) === 'FAILED_PRECONDITION');
+  check('Διαγραφή του χρήστη: ο λογαριασμός Auth φεύγει', outcome(await call('deleteAccessCode', { id: made.result.id }, admin.token)) === 'OK' && !(await signInWithPassword(newEmail, 'e2e-second-pw')).idToken);
+}
+
 section('Διαγραμμένος χρήστης');
 check('(Ο Νίκος διαβάζει είδη πριν τη διαγραφή)', (await fetch(`${FS}/items`, { headers: auth(other) })).status === 200);
 check('Διαγραφή του Νίκου από τον Διαχειριστή', outcome(await call('deleteAccessCode', { id: other.uid }, admin.token)) === 'OK');
@@ -209,7 +233,7 @@ check('Ο Νίκος: αναφορά → 403', (await commit(other, reportWrites
 const refresh = await fetch('http://127.0.0.1:9199/securetoken.googleapis.com/v1/token?key=demo-api-key', {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=invalid',
 });
-check('Ο Νίκος: δεν μπορεί να συνδεθεί ξανά με τον παλιό κωδικό', outcome(await call('loginWithCode', { orgCode: ORG_CODE, label: 'Νίκος', code: '2222' })) === 'PERMISSION_DENIED');
+check('Ο Νίκος: δεν μπορεί να συνδεθεί ξανά με τον παλιό κωδικό', !(await signInWithPassword(emailFor('Νίκος'), passwordFor('2222'))).idToken);
 void refresh;
 
 // Καθαρισμός ειδών δοκιμής

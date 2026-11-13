@@ -4,8 +4,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { provision } from './provision.mjs';
-import { FS, ROOT, fillOrg } from './paths.mjs';
+import { provision, fillLogin, signIn } from './helpers/auth.mjs';
+import { FS, ROOT } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -27,11 +27,9 @@ const S = (v) => ({ stringValue: v });
 const I = (v) => ({ integerValue: String(v) });
 const T = (ms) => ({ timestampValue: new Date(ms).toISOString() });
 const NULL = { nullValue: null };
-const signIn = async (t) => (await (await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t, returnSecureToken: true }) })).json()).idToken;
 const tokenFor = async (label, code) => {
-  const r = await provision(label, code);
-  const token = await signIn(r.result.token);
-  return { token, uid: JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).user_id };
+  const s = await provision(label, code);
+  return { token: s.token, uid: s.uid };
 };
 const put = (p, fields) => fetch(`${FS}/${p}`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields }) });
 const list = async (name) => (await (await fetch(`${FS}/${name}?pageSize=300`, { headers: OWNER })).json()).documents || [];
@@ -64,10 +62,7 @@ const phone = async () => {
 };
 const login = async (page, name, code) => {
   await page.goto(APP);
-  await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
-  await fillOrg(page);
-  await page.locator('#login-name').fill(name);
-  for (const d of code) await page.getByRole('button', { name: d, exact: true }).click();
+  await fillLogin(page, name, code);
   await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(1500);
 };

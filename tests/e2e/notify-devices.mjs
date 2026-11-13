@@ -5,8 +5,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { provision } from './provision.mjs';
-import { COMMIT, DB, DOCS, FS, ROOT, fillOrg } from './paths.mjs';
+import { provision, fillLogin, signIn } from './helpers/auth.mjs';
+import { COMMIT, DB, DOCS, FS, ROOT } from './paths.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -14,7 +14,6 @@ const OUT = path.join(HERE, 'shots');
 await mkdir(OUT, { recursive: true });
 const APP = 'http://localhost:5273/';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
-const AUTH = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key';
 
 const results = [];
 let failures = 0;
@@ -30,10 +29,10 @@ const ownerGet = async (url) => { const r = await fetch(url, { headers: OWNER })
 const ownerList = async (url) => (await (await fetch(`${url}?pageSize=300`, { headers: OWNER })).json()).documents || [];
 
 await fetch(ROOT, { method: 'DELETE' });
-const adminLogin = await provision('Διαχειριστής', '9999');
+const adminSession = await provision('Διαχειριστής', '9999');
 await provision('Μαρία', '1111');
-const idToken = (await (await fetch(AUTH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: adminLogin.result.token, returnSecureToken: true }) })).json()).idToken;
-const adminUid = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url').toString()).user_id;
+const idToken = adminSession.token;
+const adminUid = adminSession.uid;
 // Ένα είδος σε έλλειψη, ώστε η σύνοψη να μην είναι κενή.
 await fetch(`${FS}/items/bleach`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { name: S('Χλωρίνη'), category: S('Υγρά'), kind: S('consumable'), unit: S('τεμ.'), status: S('out') } }) });
 
@@ -44,10 +43,7 @@ const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
 
 await page.goto(APP);
-await page.getByText('Εισάγετε τον κωδικό σας').waitFor();
-await fillOrg(page);
-await page.locator('#login-name').fill('Διαχειριστής');
-for (const d of '9999') await page.getByRole('button', { name: d, exact: true }).click();
+await fillLogin(page, 'Διαχειριστής', '9999');
 await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });
 await page.goto(`${APP}?tab=settings`);
 await page.getByRole('heading', { name: 'Ειδοποιήσεις' }).waitFor({ timeout: 15000 });

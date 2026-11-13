@@ -36,6 +36,14 @@ export const formatOrgCode = (code: string): string =>
 
 export const MAX_ORG_NAME_LENGTH = 80;
 
+export const MIN_PASSWORD_LENGTH = 8;
+
+/** Email σε πεζά, χωρίς κενά στις άκρες· null αν δεν είναι έγκυρο. Ίδιος έλεγχος σε callables και script. */
+export const normalizeEmail = (value: unknown): string | null => {
+  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return email && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+};
+
 /** Id οργανισμού από το token: ένα τμήμα διαδρομής, ώστε να μη δείχνει ποτέ έξω από το `organizations/{id}`. */
 export const isValidOrgId = (id: string): boolean => /^[A-Za-z0-9_-]{1,64}$/.test(id) && !/^__.*__$/.test(id);
 

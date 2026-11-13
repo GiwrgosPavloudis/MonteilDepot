@@ -194,7 +194,7 @@ download URL, και η εικόνα κατεβαίνει με `getBlob`, ώστ
 Κάθε άλλη διαδρομή απορρίπτεται. Στην παραγωγή το `getBlob` θέλει CORS στον κάδο (README, «Deploy»).
 
 ### Στη συσκευή
-- **Κοινά:** `stocktracer_last_name`, `stocktracer_last_org`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
+- **Κοινά:** `stocktracer_last_name`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
   `stocktracer_job_draft_v2_<jobId>` (σχόλιο), `stocktracer_job_project_v1_<uid>` (ανοιχτό έργο),
   `stocktracer_job_checkin_v2_<uid>_<projectId>` (πρόχειρο check-in, μέχρι την «Έναρξη εργασίας»),
   `stocktracer_job_sizes_v1` (τελευταίο μέγεθος ανά είδος χωρίς συσκευασία).

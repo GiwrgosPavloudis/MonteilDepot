@@ -9,7 +9,7 @@
  * Ρόλοι: `admin` (Διαχειριστής) και `worker` (Εργάτης) — βλ. shared.ts.
  *
  * Συλλογές που γράφει μόνο ο server, μέσα στο organizations/{orgId}/:
- *   accessCodes/{id}      { label, role, createdAt, orgId } — ο καθένας το δικό του, ο admin όλα
+ *   accessCodes/{uid}     { label, email?, role, createdAt, orgId } — ο καθένας το δικό του, ο admin όλα
  *   nameIndex/{nameKey}   { codeId, salt, hash }      — μοναδικά ονόματα μέσα στον οργανισμό + έλεγχος στο login
  *
  * Ο οργανισμός μιας callable είναι πάντα αυτός του token (`requireMember`): ένα id από το αίτημα
@@ -27,12 +27,12 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { getAuth } from 'firebase-admin/auth';
-import type { DocumentReference, DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
+import type { DocumentReference, DocumentSnapshot } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
-import { CODE_LENGTH, cleanCode, cleanLabel, HASH_BYTES, hashCode, nameKey, orgAttemptKey, scryptAsync } from './codes.js';
-import { isValidOrgCode, normalizeOrgCode } from './org-logic.js';
+import { CODE_LENGTH, cleanCode, cleanLabel, HASH_BYTES, nameKey, orgAttemptKey, scryptAsync } from './codes.js';
+import { isValidOrgCode, MIN_PASSWORD_LENGTH, normalizeEmail, normalizeOrgCode } from './org-logic.js';
 import { db, globalCollection, globalDoc, orgStore, parseRole, requireAdmin } from './shared.js';
 import type { Role, Store } from './shared.js';
 
@@ -58,19 +58,6 @@ const WRONG_CREDENTIALS = 'Λάθος στοιχεία. Δοκιμάστε ξα�
 
 const nameDoc = (store: Store, label: string) => store.doc('nameIndex', nameKey(label));
 
-const validateCode = (code: string) => {
-  if (code.length !== CODE_LENGTH) {
-    throw new HttpsError('invalid-argument', `Ο κωδικός πρέπει να έχει ${CODE_LENGTH} ψηφία.`);
-  }
-};
-
-const validateNewCode = (label: string, code: string) => {
-  if (!label) {
-    throw new HttpsError('invalid-argument', 'Εισάγετε όνομα.');
-  }
-  validateCode(code);
-};
-
 // Salt για όνομα που δεν υπάρχει: το scrypt τρέχει πάντα, για ίδιο χρόνο σε κάθε αποτυχία.
 const DUMMY_SALT = Buffer.alloc(16);
 
@@ -86,31 +73,6 @@ const verifyCode = async (index: DocumentSnapshot, code: string) => {
   if (!hashed) return false;
   const expected = Buffer.from(hash, 'hex');
   return expected.length === actual.length && timingSafeEqual(expected, actual);
-};
-
-/**
- * Γράφει νέο κωδικό μέσα σε transaction. Τα reads του γίνονται εδώ, οπότε ο καλών
- * πρέπει να έχει κάνει τα δικά του reads πριν το καλέσει.
- */
-const writeNewCode = async (
-  tx: Transaction,
-  orgId: string,
-  label: string,
-  secret: { salt: string; hash: string },
-  role: Role
-) => {
-  const store = orgStore(orgId);
-  const nameRef = nameDoc(store, label);
-  const existing = await tx.get(nameRef);
-  if (existing.exists) {
-    throw new HttpsError('already-exists', 'Υπάρχει ήδη χρήστης με αυτό το όνομα.');
-  }
-  const codeRef = store.collection('accessCodes').doc();
-  const createdAt = Date.now();
-  const data = { label, role, createdAt, orgId };
-  tx.set(codeRef, data);
-  tx.set(nameRef, { codeId: codeRef.id, ...secret });
-  return { id: codeRef.id, label, role, createdAt };
 };
 
 /**
@@ -217,49 +179,88 @@ export const loginWithCode = onCall(async (request) => {
   };
 });
 
+const cleanEmail = (value: unknown) => {
+  const email = normalizeEmail(value);
+  if (!email) throw new HttpsError('invalid-argument', 'Εισάγετε έγκυρο email.');
+  return email;
+};
+
+const cleanPassword = (value: unknown) => {
+  if (typeof value !== 'string' || value.length < MIN_PASSWORD_LENGTH) {
+    throw new HttpsError('invalid-argument', `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`);
+  }
+  return value;
+};
+
+/** Το `auth/email-already-exists` γίνεται σαφές μήνυμα· κάθε άλλο σφάλμα περνά όπως είναι. */
+const rethrowAuthError = (err: unknown): never => {
+  if ((err as { code?: string } | null)?.code === 'auth/email-already-exists') {
+    throw new HttpsError('already-exists', 'Το email χρησιμοποιείται ήδη');
+  }
+  throw err;
+};
+
 export const createAccessCode = onCall(async (request) => {
   const admin = await requireAdmin(request);
 
   const label = cleanLabel(request.data?.label);
-  const code = cleanCode(request.data?.code);
-  const role = parseRole(request.data?.role);
-  validateNewCode(label, code);
+  if (!label) {
+    throw new HttpsError('invalid-argument', 'Εισάγετε όνομα.');
+  }
+  const email = cleanEmail(request.data?.email);
+  const password = cleanPassword(request.data?.password);
+  const rawRole = request.data?.role;
+  if (rawRole !== 'admin' && rawRole !== 'worker') {
+    throw new HttpsError('invalid-argument', 'Άκυρος ρόλος.');
+  }
+  const role: Role = rawRole;
 
-  const secret = await hashCode(code);
-  return db.runTransaction((tx) => writeNewCode(tx, admin.orgId, label, secret, role));
+  const auth = getAuth();
+  const user = await auth.createUser({ email, password, displayName: label }).catch(rethrowAuthError);
+  const createdAt = Date.now();
+  try {
+    // Ίδια μορφή claims με το create-org.ts: μόνο ο οργανισμός.
+    await auth.setCustomUserClaims(user.uid, { orgId: admin.orgId });
+    await admin.store.doc('accessCodes', user.uid).create({ label, email, role, createdAt, orgId: admin.orgId });
+  } catch (err) {
+    // Ο λογαριασμός Auth δεν πρέπει να μείνει χωρίς έγγραφο.
+    await auth.deleteUser(user.uid).catch(() => undefined);
+    throw err;
+  }
+
+  return { id: user.uid, label, email, role, createdAt };
 });
 
-/** Το `id` του αιτήματος: ψάχνεται μόνο μέσα στον οργανισμό του Διαχειριστή. */
-const requestedId = (data: unknown) => {
-  const id = (data as { id?: unknown } | undefined)?.id;
+/** Το id του χρήστη από το αίτημα (`key`): ψάχνεται μόνο μέσα στον οργανισμό του Διαχειριστή. */
+const requestedId = (data: unknown, key: 'id' | 'uid' = 'id') => {
+  const id = (data as Record<string, unknown> | undefined)?.[key];
   return typeof id === 'string' && id.length > 0 && id.length <= 128 && !id.includes('/') ? id : '';
 };
 
 const NOT_FOUND = 'Ο χρήστης δεν υπάρχει πλέον.';
 
 /**
- * «Νέος κωδικός» για υπάρχοντα χρήστη (μόνο Διαχειριστής) — η μόνη λύση για ξεχασμένο κωδικό,
- * αφού ο παλιός δεν μπορεί να ανακτηθεί. Ο Διαχειριστής τον ορίζει και τον δίνει στον χρήστη·
- * δεν εμφανίζεται ξανά πουθενά.
+ * «Νέος κωδικός» για υπάρχοντα χρήστη (μόνο Διαχειριστής). Ο παλιός δεν ανακτάται· ο Διαχειριστής
+ * ορίζει τον νέο και τον δίνει στον χρήστη. Οι ανοιχτές συνεδρίες του χρήστη ακυρώνονται.
  */
 export const resetAccessCode = onCall(async (request) => {
   const { store } = await requireAdmin(request);
 
-  const id = requestedId(request.data);
-  const code = cleanCode(request.data?.code);
-  if (!id) {
+  const uid = requestedId(request.data, 'uid');
+  if (!uid) {
     throw new HttpsError('invalid-argument', 'Λείπει ο χρήστης.');
   }
-  validateCode(code);
+  const password = cleanPassword(request.data?.password);
 
-  const secret = await hashCode(code);
-  await db.runTransaction(async (tx) => {
-    const target = await tx.get(store.doc('accessCodes', id));
-    if (!target.exists) {
-      throw new HttpsError('not-found', NOT_FOUND);
-    }
-    tx.set(nameDoc(store, String(target.get('label') ?? '')), { codeId: id, ...secret });
-  });
+  // Ο χρήστης πρέπει να ανήκει στον οργανισμό του Διαχειριστή (το store είναι μόνο αυτού).
+  const target = await store.doc('accessCodes', uid).get();
+  if (!target.exists) {
+    throw new HttpsError('not-found', NOT_FOUND);
+  }
+
+  const auth = getAuth();
+  await auth.updateUser(uid, { password });
+  await auth.revokeRefreshTokens(uid);
 
   return { ok: true };
 });
@@ -269,12 +270,15 @@ const adminsOf = (store: Store) => store.collection('accessCodes').where('role',
 
 /** Αλλαγή ρόλου υπάρχοντος κωδικού. Ισχύει αμέσως (τα rules διαβάζουν τον ρόλο από το έγγραφο). */
 export const setAccessCodeRole = onCall(async (request) => {
-  const { store } = await requireAdmin(request);
+  const { store, snap } = await requireAdmin(request);
 
   const id = requestedId(request.data);
   const role = request.data?.role === 'admin' || request.data?.role === 'worker' ? (request.data.role as Role) : null;
   if (!id || !role) {
     throw new HttpsError('invalid-argument', 'Λείπει ο χρήστης ή ο ρόλος.');
+  }
+  if (id === snap.id && role !== 'admin') {
+    throw new HttpsError('failed-precondition', 'Δεν μπορείτε να υποβαθμίσετε τον εαυτό σας.');
   }
 
   await db.runTransaction(async (tx) => {
@@ -291,12 +295,44 @@ export const setAccessCodeRole = onCall(async (request) => {
   return { id, role };
 });
 
-export const deleteAccessCode = onCall(async (request) => {
+export const setAccessCodeEmail = onCall(async (request) => {
   const { store } = await requireAdmin(request);
+
+  const uid = requestedId(request.data, 'uid');
+  if (!uid) {
+    throw new HttpsError('invalid-argument', 'Λείπει ο χρήστης.');
+  }
+  const email = cleanEmail(request.data?.email);
+
+  const ref = store.doc('accessCodes', uid);
+  const target = await ref.get();
+  if (!target.exists) {
+    throw new HttpsError('not-found', NOT_FOUND);
+  }
+
+  const auth = getAuth();
+  const previous = (await auth.getUser(uid)).email;
+  await auth.updateUser(uid, { email }).catch(rethrowAuthError);
+  try {
+    await ref.update({ email });
+  } catch (err) {
+    // Το Auth και το έγγραφο πρέπει να έχουν το ίδιο email.
+    if (previous) await auth.updateUser(uid, { email: previous }).catch(() => undefined);
+    throw err;
+  }
+
+  return { id: uid, email };
+});
+
+export const deleteAccessCode = onCall(async (request) => {
+  const { store, snap } = await requireAdmin(request);
 
   const id = requestedId(request.data);
   if (!id) {
     throw new HttpsError('invalid-argument', 'Λείπει ο κωδικός προς διαγραφή.');
+  }
+  if (id === snap.id) {
+    throw new HttpsError('failed-precondition', 'Δεν μπορείτε να διαγράψετε τον εαυτό σας.');
   }
 
   const deleted = await db.runTransaction(async (tx) => {
@@ -310,7 +346,10 @@ export const deleteAccessCode = onCall(async (request) => {
         'Δεν μπορείτε να διαγράψετε τον τελευταίο Διαχειριστή.'
       );
     }
-    tx.delete(nameDoc(store, String(target.get('label') ?? '')));
+    // Παλιός χρήστης με 4ψήφιο: το nameIndex φεύγει μόνο αν δείχνει σε αυτόν (οι νέοι δεν έχουν).
+    const nameRef = nameDoc(store, String(target.get('label') ?? ''));
+    const index = await tx.get(nameRef);
+    if (index.exists && index.get('codeId') === id) tx.delete(nameRef);
     tx.delete(target.ref);
     // Τα «Συχνά» και οι ρυθμίσεις ειδοποιήσεων φεύγουν μαζί με τον κωδικό.
     tx.delete(store.doc('userPrefs', id));
@@ -328,4 +367,3 @@ export const deleteAccessCode = onCall(async (request) => {
 
   return { ok: true };
 });
-

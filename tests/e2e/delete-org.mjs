@@ -7,6 +7,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newOrganization } from './orgs.mjs';
+import { call, passwordFor, signInWithPassword } from './helpers/auth.mjs';
 import { DB, STORAGE, jobPhotoPath, orgFs, photoExists } from './paths.mjs';
 
 const { connect } = await import('../../functions/scripts/target.mjs');
@@ -15,8 +16,6 @@ const { orgAttemptKey } = await import('../../functions/src/codes.ts');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 mkdirSync(path.join(HERE, '.output'), { recursive: true });
 const SCRIPT = path.join(HERE, '../../functions/scripts/delete-organization.mjs');
-const FN = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1';
-const SIGN_IN = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const FIRESTORE_V1 = 'http://127.0.0.1:8180/v1';
 // Το δοκιμαστικό σετ, ρητά: ποτέ το κανονικό (8080/9099/9190) ή η παραγωγή.
@@ -40,11 +39,10 @@ process.on('unhandledRejection', die);
 
 // ── Βοηθοί ──
 const S = (v) => ({ stringValue: v });
-const call = async (name, data, idToken) =>
-  (await fetch(`${FN}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) }, body: JSON.stringify({ data }) })).json();
-const login = (orgCode, label, code) => call('loginWithCode', { orgCode, label, code });
-const signIn = async (token) =>
-  (await (await fetch(SIGN_IN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, returnSecureToken: true }) })).json()).idToken;
+const emailOf = (orgId, who) => `${orgId}-${who}@e2e.test`;
+const ADMIN_PASSWORD = passwordFor('1234');
+const WORKER_PASSWORD = passwordFor('5678');
+const signIn = async (orgId, who, password) => signInWithPassword(emailOf(orgId, who), password);
 const ownerPut = async (url, fields) => {
   const res = await fetch(url, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields }) });
   if (!res.ok) throw new Error(`owner ${url}: ${res.status} ${await res.text()}`);
@@ -89,14 +87,16 @@ const runScript = (args, env = {}) => {
 };
 
 // ── Δύο οργανισμοί με δεδομένα ──
+// `orgCode`: ο Α είναι «παλιός» οργανισμός, με orgCodes, πεδίο code και μετρητή αποτυχιών (όπως πριν το email). Ο Β είναι
+// νέος: χωρίς κωδικό οργανισμού, και βρίσκεται μόνο με το id του.
 const setupOrg = async (orgId, orgCode, name) => {
-  const plan = await newOrganization(name, 'Διαχειριστής', { orgId, orgCode, pin: '1234' });
-  const adminToken = await signIn((await login(orgCode, 'Διαχειριστής', '1234')).result.token);
-  const created = await call('createAccessCode', { label: 'Εργάτης', code: '5678', role: 'worker' }, adminToken);
+  const plan = await newOrganization(name, 'Διαχειριστής', { orgId, adminEmail: emailOf(orgId, 'admin'), adminPassword: ADMIN_PASSWORD });
+  const adminToken = (await signIn(orgId, 'admin', ADMIN_PASSWORD)).idToken;
+  const created = await call('createAccessCode', { label: 'Εργάτης', email: emailOf(orgId, 'worker'), password: WORKER_PASSWORD, role: 'worker' }, adminToken);
   if (created.error) throw new Error(`createAccessCode ${orgId}: ${JSON.stringify(created.error)}`);
-  const workerSession = (await login(orgCode, 'Εργάτης', '5678')).result;
-  const workerToken = await signIn(workerSession.token);
-  const workerUid = JSON.parse(Buffer.from(workerSession.token.split('.')[1], 'base64url').toString()).uid;
+  const workerSession = await signIn(orgId, 'worker', WORKER_PASSWORD);
+  const workerToken = workerSession.idToken;
+  const workerUid = workerSession.localId;
 
   const fs = orgFs(orgId);
   await ownerPut(`${fs}/items/x`, { name: S('Χλωρίνη'), category: S('Υγρά'), unit: S('τεμ.'), status: S('none') });
@@ -112,8 +112,12 @@ const setupOrg = async (orgId, orgCode, name) => {
   const orphan = `${orgId}-orphan`;
   await auth.createUser({ uid: orphan });
   await auth.setCustomUserClaims(orphan, { orgId });
-  // Μία αποτυχημένη σύνδεση: μετρητής στο loginAttempts για τον κωδικό του.
-  await login(orgCode, 'Διαχειριστής', '0000');
+  if (orgCode) {
+    // Τα έγγραφα του παλιού μοντέλου: κωδικός οργανισμού και μετρητής αποτυχιών του.
+    await ownerPut(`${DB}/orgCodes/${orgCode}`, { orgId: S(orgId) });
+    await ownerPut(`${DB}/organizations/${orgId}?updateMask.fieldPaths=code`, { code: S(orgCode) });
+    await ownerPut(`${DB}/loginAttempts/${orgAttemptKey(orgCode)}`, { failures: { integerValue: '1' }, windowStart: { integerValue: String(Date.now()) }, lockedUntil: { integerValue: '0' } });
+  }
   return { orgId, orgCode, name, adminUid: plan.adminUid, adminToken, workerUid, workerToken, photos, orphan };
 };
 
@@ -126,7 +130,7 @@ for (const orgId of ['org-del-a', 'org-del-b']) {
 }
 
 const A = await setupOrg('org-del-a', 'del-a-code', 'ΔΟΚΙΜΗ Α – να σβηστεί');
-const B = await setupOrg('org-del-b', 'del-b-code', 'Οργανισμός Β');
+const B = await setupOrg('org-del-b', '', 'Οργανισμός Β');
 const attemptUrl = (org) => `${DB}/loginAttempts/${orgAttemptKey(org.orgCode)}`;
 
 const treeA0 = await tree(orgFs(A.orgId));
@@ -134,9 +138,9 @@ const treeB0 = await tree(orgFs(B.orgId));
 const usersA0 = await usersOf(A.orgId);
 const usersB0 = await usersOf(B.orgId);
 check(
-  'Setup: δεδομένα, χρήστες, αρχεία και μετρητής και στους δύο',
-  treeA0.length >= 10 && treeB0.length === treeA0.length && usersA0.length === 3 && usersB0.length === 3 &&
-    (await photoExists(A.photos[0])) && (await photoExists(B.photos[0])) && (await exists(attemptUrl(A))) && (await exists(attemptUrl(B))),
+  'Setup: δεδομένα, χρήστες, αρχεία και στους δύο· ο Α με κωδικό οργανισμού και μετρητή, ο Β χωρίς',
+  treeA0.length >= 8 && treeB0.length === treeA0.length && usersA0.length === 3 && usersB0.length === 3 &&
+    (await photoExists(A.photos[0])) && (await photoExists(B.photos[0])) && (await exists(attemptUrl(A))) && !(await exists(`${DB}/orgCodes/del-b-code`)),
   `Α: ${treeA0.length} έγγραφα, ${usersA0.length} χρήστες· Β: ${treeB0.length}, ${usersB0.length}`
 );
 
@@ -154,7 +158,7 @@ const unchanged = async (label) => {
   const run = runScript([]);
   check('1. Χωρίς --org: άρνηση', run.status === 1 && run.stderr.includes('Χρήση'), run.stderr.trim());
   const unknown = runScript(['--org', 'zzzz-zzzz']);
-  check('Άγνωστος κωδικός: άρνηση', unknown.status === 1 && unknown.stderr.includes('Δεν βρέθηκε οργανισμός'), unknown.stderr.trim());
+  check('Άγνωστος κωδικός ή id: άρνηση', unknown.status === 1 && unknown.stderr.includes('Δεν βρέθηκε οργανισμός'), unknown.stderr.trim());
   const half = runScript(['--org', A.orgCode], { FIREBASE_AUTH_EMULATOR_HOST: undefined });
   check('Μόνο ο emulator της Firestore: άρνηση', half.status === 1 && half.stderr.includes('και τα δύο'), half.stderr.trim());
   const noStorage = runScript(['--org', A.orgCode], { FIREBASE_STORAGE_EMULATOR_HOST: undefined });
@@ -189,18 +193,17 @@ const unchanged = async (label) => {
   check('…κανένα αρχείο του', !(await photoExists(A.photos[0])) && !(await photoExists(A.photos[1])));
   const read = await fetch(`${orgFs(A.orgId)}/items/x`, { headers: { Authorization: `Bearer ${A.workerToken}` } });
   check('…το παλιό token του Εργάτη δεν διαβάζει τίποτα', read.status === 403, String(read.status));
-  const relogin = await login(A.orgCode, 'Διαχειριστής', '1234');
-  check('…και η σύνδεση με τα σωστά στοιχεία δίνει «Λάθος στοιχεία»', relogin.error?.message === 'Λάθος στοιχεία. Δοκιμάστε ξανά.', JSON.stringify(relogin.error ?? relogin.result).slice(0, 80));
+  const relogin = await signIn(A.orgId, 'admin', ADMIN_PASSWORD);
+  check('…και ο Διαχειριστής του δεν μπορεί να συνδεθεί ξανά (ο λογαριασμός Auth έφυγε)', !relogin.idToken && Boolean(relogin.error), JSON.stringify(relogin.error ?? relogin).slice(0, 80));
 }
 
 // ── 4. Ο Β ανέγγιχτος ──
 {
   check('4. Β: ίδια έγγραφα, με την ίδια ώρα αλλαγής', JSON.stringify(await tree(orgFs(B.orgId))) === JSON.stringify(treeB0));
-  check('Β: ο οργανισμός, ο κωδικός και ο μετρητής του', (await exists(`${DB}/organizations/${B.orgId}`)) && (await exists(`${DB}/orgCodes/${B.orgCode}`)) && (await exists(attemptUrl(B))));
+  check('Β: ο οργανισμός του', await exists(`${DB}/organizations/${B.orgId}`));
   check('Β: ίδιοι χρήστες Auth', JSON.stringify(await usersOf(B.orgId)) === JSON.stringify(usersB0));
   check('Β: τα αρχεία του', (await photoExists(B.photos[0])) && (await photoExists(B.photos[1])));
-  const session = await login(B.orgCode, 'Διαχειριστής', '1234');
-  const token = session.result?.token ? await signIn(session.result.token) : null;
+  const token = (await signIn(B.orgId, 'admin', ADMIN_PASSWORD)).idToken ?? null;
   const read = token ? await fetch(`${orgFs(B.orgId)}/items/x`, { headers: { Authorization: `Bearer ${token}` } }) : null;
   check('Β: ο Διαχειριστής συνδέεται και διαβάζει τα είδη του', read?.status === 200, String(read?.status));
 }
@@ -211,6 +214,15 @@ const unchanged = async (label) => {
   const run = runScript(['--org', A.orgCode]);
   check('5. Ξανά για τον Α: «Δεν βρέθηκε οργανισμός», τίποτα δεν σβήνεται', run.status === 1 && run.stderr.includes('Δεν βρέθηκε οργανισμός'), run.stderr.trim());
   check('…και ο Β ακόμη ίδιος', JSON.stringify(await tree(orgFs(B.orgId))) === JSON.stringify(treeB1) && JSON.stringify(await usersOf(B.orgId)) === JSON.stringify(usersB0));
+}
+
+// ── 6. Οργανισμός χωρίς orgCodes: βρίσκεται και σβήνεται με το id του ──
+{
+  const dry = runScript(['--org', B.orgId, '--dry-run']);
+  check('6. Β με το id του, --dry-run: βρέθηκε, χωρίς κωδικό οργανισμού', dry.status === 0 && dry.stdout.includes(`«${B.name}» (${B.orgId})`) && !dry.stdout.includes('orgCodes/') && !dry.stdout.includes('κωδικός '), (dry.stderr || dry.stdout).trim().slice(-300));
+  const run = runScript(['--org', B.orgId]);
+  check('Β: η διαγραφή δεν αποτυγχάνει χωρίς orgCodes', run.status === 0 && run.stdout.includes(`Σβήστηκε ο οργανισμός «${B.name}»`), (run.stderr || run.stdout).trim().slice(-300));
+  check('…κανένα έγγραφο, κανένας χρήστης Auth, κανένα αρχείο', (await tree(orgFs(B.orgId))).length === 0 && !(await exists(`${DB}/organizations/${B.orgId}`)) && (await usersOf(B.orgId)).length === 0 && !(await photoExists(B.photos[0])));
 }
 
 await save();

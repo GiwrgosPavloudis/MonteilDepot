@@ -18,7 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { ROLE_LABEL } from '../lib/roles';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 
-// Η διαχείριση εργασιών, οι Κωδικοί και οι Ειδοποιήσεις ανοίγουν από το μενού χρήστη — δεν είναι καρτέλες.
+// Η διαχείριση εργασιών, οι Χρήστες και οι Ειδοποιήσεις ανοίγουν από το μενού χρήστη — δεν είναι καρτέλες.
 type Tab = 'stock' | 'jobs' | 'orders' | 'faults' | 'movements' | 'jobsAdmin' | 'projects' | 'usage' | 'codes' | 'settings';
 
 interface NavbarProps {
@@ -42,7 +42,7 @@ const ADMIN_MENU: Array<{ id: Tab; label: string; icon: React.ElementType }> = [
   { id: 'jobsAdmin', label: 'Εργασίες', icon: ClipboardList },
   { id: 'projects', label: 'Έργα', icon: Building2 },
   { id: 'usage', label: 'Κατανάλωση', icon: BarChart3 },
-  { id: 'codes', label: 'Διαχείριση κωδικών', icon: KeyRound },
+  { id: 'codes', label: 'Χρήστες', icon: KeyRound },
   { id: 'settings', label: 'Ειδοποιήσεις', icon: Bell },
 ];
 

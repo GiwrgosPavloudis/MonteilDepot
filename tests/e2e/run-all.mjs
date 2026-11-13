@@ -13,7 +13,7 @@ const OUT = path.join(HERE, '.output');
 mkdirSync(OUT, { recursive: true });
 
 const CLEAR_URL = ROOT;
-const LOGIN_FUNCTION = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1/loginWithCode';
+const READY_FUNCTION = 'http://127.0.0.1:5101/demo-stocktracer/europe-west1/createAccessCode';
 const APPS = ['http://localhost:5273/'];
 const READY_TIMEOUT_MS = 120_000;
 
@@ -43,7 +43,11 @@ const filters = process.argv.slice(2);
 const chosen = filters.length ? SUITES.filter((suite) => filters.some((text) => suite.name.includes(text))) : SUITES;
 
 const runScript = (file) => spawnSync(process.execPath, [file], { cwd: HERE, encoding: 'utf8' });
-const clear = () => fetch(CLEAR_URL, { method: 'DELETE' });
+// Και η Firestore και ο Auth: οι χρήστες των σεναρίων έχουν email, που δεν μπορεί να υπάρχει δύο φορές.
+const clear = async () => {
+  await fetch(CLEAR_URL, { method: 'DELETE' });
+  await fetch('http://127.0.0.1:9199/emulator/v1/projects/demo-stocktracer/accounts', { method: 'DELETE' });
+};
 
 // Όλα τα δεδομένα ζουν μέσα στους οργανισμούς: στο root επιτρέπονται μόνο οι global συλλογές.
 const rootCollections = async () => {
@@ -60,14 +64,14 @@ const answers = (url) => async () => {
   }
 };
 
-// Οι θύρες των functions ανοίγουν πριν φορτώσουν: μετρά μόνο απάντηση από την ίδια τη function.
-// Μια λάθος σύνδεση αρκεί, και ξυπνά και τη function για το πρώτο σενάριο.
+// Οι θύρες των functions ανοίγουν πριν φορτώσουν: μετρά μόνο απάντηση από την ίδια τη function. Μια κλήση χωρίς
+// σύνδεση αρκεί (απαντά UNAUTHENTICATED) και ξυπνά και τη function για το πρώτο σενάριο.
 const functionsLoaded = async () => {
   try {
-    const response = await fetch(LOGIN_FUNCTION, {
+    const response = await fetch(READY_FUNCTION, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: { label: 'έλεγχος', code: '0000' } }),
+      body: JSON.stringify({ data: {} }),
       signal: AbortSignal.timeout(20_000),
     });
     const body = await response.json();
@@ -112,7 +116,7 @@ for (const url of APPS) {
 await browser.close();
 if (notLoaded.length > 0) failReady(notLoaded);
 
-// Η δοκιμαστική σύνδεση γράφει αποτυχημένη προσπάθεια: δεν πρέπει να μείνει στο όριο προσπαθειών.
+// Άδεια βάση και άδειος Auth πριν το πρώτο σενάριο.
 await clear();
 console.log('Έτοιμα.\n');
 

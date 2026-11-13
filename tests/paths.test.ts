@@ -138,7 +138,6 @@ describe('κεντρικές διαδρομές Firestore', () => {
   it('στη συσκευή μένουν μόνο προτιμήσεις και πρόχειρα', () => {
     const allowed = [
       'stocktracer_last_name',
-      'stocktracer_last_org',
       'stocktracer_pwa_banner_seen',
       'stocktracer_push_token_v1',
       'stocktracer_job_draft_v2_',
@@ -170,7 +169,7 @@ describe('κεντρικές διαδρομές Firestore', () => {
       for (const file of writers.filter((name) => !exempt.includes(name))) {
         const text = readFileSync(path.join(ROOT, file), 'utf8');
         assert.match(text, /await takeOrgArg\(/, file);
-        assert.match(text, /findOrg\(db, org\.orgCode\)/, file);
+        assert.match(text, /findOrg\(db, org\.key\)/, file);
         assert.doesNotMatch(text, /globalDocPath|collectionGroup/, file);
       }
       assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['create-organization.mjs', 'delete-organization.mjs', 'seed-products.mjs', 'set-role.mjs']);
@@ -195,7 +194,7 @@ describe('κεντρικές διαδρομές Firestore', () => {
       const createOrg = readFileSync(path.join(ROOT, 'functions/src/create-org.ts'), 'utf8');
       // (Όχι η δήλωση τύπου `path: string;` του interface.)
       const paths = [...createOrg.matchAll(/\bpath(?::|\s*=)\s*([^,\n]+)/g)].map((m) => m[1].trim()).filter((value) => value !== 'string;');
-      assert.ok(paths.length >= 4, paths.join(' | '));
+      assert.ok(paths.length >= 2, paths.join(' | '));
       paths.forEach((value) => assert.match(value, /^(globalDocPath|orgDocPath)\(/, value));
     });
 

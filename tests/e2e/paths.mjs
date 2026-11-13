@@ -2,13 +2,12 @@
 const FIRESTORE = 'http://127.0.0.1:8180';
 const DATABASE = 'projects/demo-stocktracer/databases/(default)/documents';
 
-/** Ο οργανισμός των σεναρίων. Τον φτιάχνει το provision.mjs, με τη λογική του script (orgs.mjs). */
+/** Ο οργανισμός των σεναρίων. Τον φτιάχνει το helpers/auth.mjs (provision), με τη λογική του script (orgs.mjs). */
 export const ORG_ID = 'org-e2e';
-export const ORG_CODE = 'δοκιμη-e2e';
 
 /**
  * Το root της βάσης: μόνο για ό,τι είναι έξω από τους οργανισμούς (organizations, orgCodes,
- * loginAttempts) και για έλεγχο ότι εκεί δεν γράφεται τίποτα άλλο.
+ * loginAttempts: τα δύο τελευταία μόνο για έλεγχο ότι κανείς δεν τα διαβάζει) και για έλεγχο ότι εκεί δεν γράφεται τίποτα άλλο.
  */
 export const DB = `${FIRESTORE}/v1/${DATABASE}`;
 /** Το endpoint του `:commit` (ένα για όλη τη βάση· τα ονόματα των εγγράφων λένε πού γράφουν). */
@@ -36,9 +35,3 @@ export const photoExists = async (p) =>
 
 /** Οι συλλογές που επιτρέπεται να υπάρχουν στο root: όλα τα άλλα ζουν μέσα στους οργανισμούς. */
 export const ROOT_COLLECTIONS = ['loginAttempts', 'orgCodes', 'organizations'];
-
-/** Στην οθόνη σύνδεσης το πεδίο υπάρχει μόνο όσο η συσκευή δεν θυμάται οργανισμό. */
-export const fillOrg = async (page) => {
-  const field = page.locator('#login-org');
-  if (await field.count()) await field.fill(ORG_CODE);
-};

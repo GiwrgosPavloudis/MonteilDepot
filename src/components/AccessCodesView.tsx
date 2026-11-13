@@ -1,81 +1,128 @@
 import { useState } from 'react';
-import { Check, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { Check, Eye, EyeOff, KeyRound, Mail, Plus, Trash2 } from 'lucide-react';
 
 import clsx from 'clsx';
 
-import { CODE_LENGTH, useAuth } from '../context/AuthContext';
+import { sendPasswordResetEmail } from 'firebase/auth';
+
+import { useAuth } from '../context/AuthContext';
+import { auth } from '../lib/firebase';
+import { describeResetEmailError } from '../lib/authErrors';
 import { useStock } from '../context/StockContext';
 import { ROLE_LABEL } from '../lib/roles';
 import type { Role } from '../types';
 
+const MIN_PASSWORD_LENGTH = 8;
+
 const ROLE_HINT: Record<Role, string> = {
   worker: 'Βλέπει το Απόθεμα και κάνει αναφορές.',
-  admin: 'Πλήρης πρόσβαση, μαζί με παραγγελίες, ιστορικό και κωδικούς.',
+  admin: 'Πλήρης πρόσβαση, μαζί με παραγγελίες, ιστορικό και χρήστες.',
 };
 
-export const AccessCodesView: React.FC = () => {
-  const { codes, currentUser, addCode, removeCode, changeRole, resetCode } = useAuth();
-  const [changingRole, setChangingRole] = useState<string | null>(null);
-  // «Νέος κωδικός»: για ποιον είναι ανοιχτή η φόρμα.
-  const [resetFor, setResetFor] = useState<string | null>(null);
-  const [resetValue, setResetValue] = useState('');
-  const [resetError, setResetError] = useState('');
-  const [savingReset, setSavingReset] = useState(false);
+type Panel = { id: string; kind: 'password' | 'email' };
 
-  const openReset = (id: string) => {
-    setResetFor(id);
-    setResetValue('');
-    setResetError('');
-    setPendingDelete(null);
-  };
-  const closeReset = () => {
-    setResetFor(null);
-    setResetValue('');
-    setResetError('');
-  };
-  const handleReset = async (id: string, name: string) => {
-    if (resetValue.length !== CODE_LENGTH) {
-      setResetError(`Ο κωδικός πρέπει να έχει ${CODE_LENGTH} ψηφία.`);
-      return;
-    }
-    setSavingReset(true);
-    const result = await resetCode(id, resetValue);
-    setSavingReset(false);
-    if (!result.success) {
-      setResetError(result.message || 'Η αλλαγή κωδικού απέτυχε.');
-      return;
-    }
-    closeReset();
-    showToast(`Ο κωδικός του χρήστη ${name} άλλαξε`);
-  };
+export const AccessCodesView: React.FC = () => {
+  const { codes, currentUser, addCode, removeCode, changeRole, resetCode, setEmail } = useAuth();
   const { showToast } = useStock();
 
+  const [changingRole, setChangingRole] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [sendingReset, setSendingReset] = useState<string | null>(null);
+
+  // Ανοιχτή φόρμα ανά χρήστη: «Ορισμός νέου κωδικού» ή «Ορισμός email».
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panelValue, setPanelValue] = useState('');
+  const [panelError, setPanelError] = useState('');
+  const [panelSaving, setPanelSaving] = useState(false);
+  const [panelShowPassword, setPanelShowPassword] = useState(false);
+
+  // Φόρμα προσθήκης.
   const [showForm, setShowForm] = useState(false);
   const [label, setLabel] = useState('');
-  const [code, setCode] = useState('');
+  const [email, setEmailValue] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<Role>('worker');
   const [error, setError] = useState('');
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const adminCount = codes.filter((entry) => entry.role === 'admin').length;
   const isLastAdmin = (id: string) =>
     adminCount <= 1 && codes.find((entry) => entry.id === id)?.role === 'admin';
 
+  const openPanel = (id: string, kind: Panel['kind'], initial = '') => {
+    setPanel({ id, kind });
+    setPanelValue(initial);
+    setPanelError('');
+    setPanelShowPassword(false);
+    setPendingDelete(null);
+  };
+  const closePanel = () => {
+    setPanel(null);
+    setPanelValue('');
+    setPanelError('');
+  };
+
+  const handlePanelSubmit = async (id: string, name: string, kind: Panel['kind']) => {
+    if (kind === 'password' && panelValue.length < MIN_PASSWORD_LENGTH) {
+      setPanelError(`Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`);
+      return;
+    }
+    setPanelSaving(true);
+    const result = kind === 'password' ? await resetCode(id, panelValue) : await setEmail(id, panelValue);
+    setPanelSaving(false);
+    if (!result.success) {
+      setPanelError(result.message || 'Η αλλαγή απέτυχε.');
+      return;
+    }
+    closePanel();
+    showToast(kind === 'password' ? `Ο κωδικός του χρήστη ${name} άλλαξε` : `Το email του χρήστη ${name} ορίστηκε`);
+  };
+
+  // Απευθείας στο Firebase Auth, και με το πραγματικό σφάλμα: ο Διαχειριστής χρειάζεται να ξέρει γιατί απέτυχε.
+  // (Το ουδέτερο μήνυμα ισχύει μόνο στην οθόνη σύνδεσης.)
+  const handleSendReset = async (id: string, name: string, address: string) => {
+    setSendingReset(id);
+    try {
+      await sendPasswordResetEmail(auth, address);
+      showToast(`Στάλθηκε email επαναφοράς στον χρήστη ${name}`, { tone: 'ok' });
+    } catch (err) {
+      showToast(describeResetEmailError(err), { tone: 'error' });
+    } finally {
+      setSendingReset(null);
+    }
+  };
+
+  const resetForm = () => {
+    setLabel('');
+    setEmailValue('');
+    setPassword('');
+    setShowPassword(false);
+    setRole('worker');
+    setError('');
+  };
+
+  const cancelForm = () => {
+    setShowForm(false);
+    resetForm();
+  };
+
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (creating) return;
     setError('');
 
-    const result = await addCode(label, code, role);
+    setCreating(true);
+    const result = await addCode(label, email, password, role);
+    setCreating(false);
     if (!result.success) {
       setError(result.message || 'Δεν ήταν δυνατή η προσθήκη.');
       return;
     }
 
-    showToast(`Ο κωδικός προστέθηκε (${ROLE_LABEL[role]})`);
-    setLabel('');
-    setCode('');
-    setRole('worker');
+    showToast(`Ο χρήστης προστέθηκε (${ROLE_LABEL[role]})`);
     setShowForm(false);
+    resetForm();
   };
 
   const handleRoleChange = async (id: string, next: Role) => {
@@ -95,15 +142,9 @@ export const AccessCodesView: React.FC = () => {
   const handleRemove = async (id: string) => {
     const result = await removeCode(id);
     setPendingDelete(null);
-    showToast(result.success ? 'Ο κωδικός διαγράφηκε' : result.message || 'Η διαγραφή απέτυχε.');
-  };
-
-  const cancelForm = () => {
-    setShowForm(false);
-    setLabel('');
-    setCode('');
-    setRole('worker');
-    setError('');
+    showToast(result.success ? 'Ο χρήστης διαγράφηκε' : result.message || 'Η διαγραφή απέτυχε.', {
+      tone: result.success ? 'ok' : 'error',
+    });
   };
 
   const formatDate = (ts: number) => {
@@ -124,9 +165,9 @@ export const AccessCodesView: React.FC = () => {
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-[14px] font-semibold text-fg">Κωδικοί πρόσβασης</h2>
+          <h2 className="text-[14px] font-semibold text-fg">Χρήστες</h2>
           <p className="mt-0.5 text-[11.5px] text-fg-3">
-            {codes.length} {codes.length === 1 ? 'κωδικός' : 'κωδικοί'} · {adminCount}{' '}
+            {codes.length} {codes.length === 1 ? 'χρήστης' : 'χρήστες'} · {adminCount}{' '}
             {adminCount === 1 ? 'Διαχειριστής' : 'Διαχειριστές'}
           </p>
         </div>
@@ -136,13 +177,13 @@ export const AccessCodesView: React.FC = () => {
           className="btn btn-outline"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-          <span>{showForm ? 'Άκυρο' : 'Νέος κωδικός'}</span>
+          <span>{showForm ? 'Άκυρο' : 'Νέος χρήστης'}</span>
         </button>
       </div>
 
       {/* Add form */}
       {showForm && (
-        <form onSubmit={handleCreate} className="panel space-y-3 p-4 animate-fade">
+        <form onSubmit={handleCreate} className="panel space-y-3 p-4 animate-fade" noValidate>
           {error && (
             <p className="rounded-md border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] font-medium text-danger">
               {error}
@@ -151,8 +192,11 @@ export const AccessCodesView: React.FC = () => {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="label">Σε ποιον ανήκει *</label>
+              <label className="label" htmlFor="new-user-name">
+                Όνομα *
+              </label>
               <input
+                id="new-user-name"
                 type="text"
                 required
                 placeholder="π.χ. Νίκος"
@@ -164,18 +208,52 @@ export const AccessCodesView: React.FC = () => {
             </div>
 
             <div>
-              <label className="label">Κωδικός ({CODE_LENGTH} ψηφία) *</label>
+              <label className="label" htmlFor="new-user-email">
+                Email *
+              </label>
               <input
-                type="text"
+                id="new-user-email"
+                type="email"
                 required
-                inputMode="numeric"
+                inputMode="email"
                 autoComplete="off"
-                maxLength={CODE_LENGTH}
-                placeholder="••••"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                className="input num tracking-[0.35em]"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="π.χ. nikos@example.com"
+                value={email}
+                onChange={(e) => setEmailValue(e.target.value)}
+                className="input"
               />
+            </div>
+          </div>
+
+          <div>
+            <label className="label" htmlFor="new-user-password">
+              Αρχικός κωδικός (τουλάχιστον {MIN_PASSWORD_LENGTH} χαρακτήρες) *
+            </label>
+            <div className="relative">
+              <input
+                id="new-user-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={MIN_PASSWORD_LENGTH}
+                autoComplete="new-password"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="input pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((shown) => !shown)}
+                className="absolute right-0 top-0 grid h-full w-11 place-items-center text-fg-3 transition-colors hover:text-fg"
+                title={showPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
+                aria-label={showPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 
@@ -207,7 +285,7 @@ export const AccessCodesView: React.FC = () => {
             <button type="button" onClick={cancelForm} className="btn btn-ghost">
               Ακύρωση
             </button>
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" disabled={creating} className="btn btn-primary">
               <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
               <span>Προσθήκη</span>
             </button>
@@ -215,8 +293,7 @@ export const AccessCodesView: React.FC = () => {
         </form>
       )}
 
-      {/* Codes — ο κωδικός δεν εμφανίζεται ποτέ (αποθηκεύεται μόνο ως hash)· αν ξεχαστεί,
-          ο Διαχειριστής ορίζει «Νέο κωδικό». */}
+      {/* Users — ο κωδικός δεν εμφανίζεται ποτέ· αν ξεχαστεί, ο Διαχειριστής ορίζει νέο ή στέλνει email επαναφοράς. */}
       <section className="panel overflow-hidden">
         <div className="hidden h-9 items-center gap-3 border-b border-line px-3 text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3 sm:flex">
           <span className="flex-1">Χρήστης</span>
@@ -226,32 +303,46 @@ export const AccessCodesView: React.FC = () => {
         {codes.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-14 text-center">
             <KeyRound className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.75} />
-            <p className="text-[12.5px] font-medium text-fg">Δεν υπάρχει κωδικός</p>
-            <p className="mt-1 text-[11.5px] text-fg-3">
-              Προσθέστε έναν κωδικό για να συνδεθείτε ξανά.
-            </p>
+            <p className="text-[12.5px] font-medium text-fg">Δεν υπάρχει χρήστης</p>
+            <p className="mt-1 text-[11.5px] text-fg-3">Προσθέστε έναν χρήστη για να μπορεί να συνδεθεί.</p>
           </div>
         ) : (
           <div className="divide-y divide-line">
             {codes.map((entry) => {
               const isCurrent = currentUser?.id === entry.id;
+              const lastAdmin = isLastAdmin(entry.id);
+              const roleLocked = isCurrent || lastAdmin;
+              const deleteLocked = isCurrent || lastAdmin;
+              const open = panel?.id === entry.id ? panel.kind : null;
 
               return (
                 <div key={entry.id} className="px-3 py-2.5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                     <div className="min-w-0 flex-1">
-                      {/* Το όνομα έχει όλη την πρώτη γραμμή· οι ετικέτες πάνε στη δεύτερη,
-                          ώστε στα 360px να μη κόβεται σε «Δ…». */}
-                      <div className="truncate text-[13px] font-medium text-fg">{entry.label}</div>
+                      {/* Το όνομα και το email έχουν όλο το πλάτος· ρόλος και ετικέτες πάνε από κάτω,
+                          ώστε στα 360px να μη κόβονται. */}
+                      <div className="truncate text-[13px] font-medium text-fg">
+                        {entry.label}
+                        {isCurrent && <span className="font-normal text-fg-3"> (εσύ)</span>}
+                      </div>
+                      <div className="mt-0.5 truncate text-[12px] text-fg-2">
+                        {entry.email ?? <span className="text-fg-3">Χωρίς email</span>}
+                      </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-3">
-                        {/* Αλλαγή ρόλου: ισχύει αμέσως (ο server ελέγχει Διαχειριστή και ότι μένει
-                            τουλάχιστον ένας Διαχειριστής). */}
+                        {/* Αλλαγή ρόλου: ισχύει αμέσως (ο server ελέγχει Διαχειριστή, τον εαυτό σου και ότι
+                            μένει τουλάχιστον ένας Διαχειριστής). */}
                         <select
                           value={entry.role}
                           onChange={(e) => handleRoleChange(entry.id, e.target.value as Role)}
-                          disabled={changingRole === entry.id || isLastAdmin(entry.id)}
+                          disabled={changingRole === entry.id || roleLocked}
                           aria-label={`Ρόλος του χρήστη ${entry.label}`}
-                          title={isLastAdmin(entry.id) ? 'Πρέπει να μείνει τουλάχιστον ένας Διαχειριστής' : 'Αλλαγή ρόλου'}
+                          title={
+                            isCurrent
+                              ? 'Δεν μπορείτε να αλλάξετε τον δικό σας ρόλο'
+                              : lastAdmin
+                                ? 'Πρέπει να μείνει τουλάχιστον ένας Διαχειριστής'
+                                : 'Αλλαγή ρόλου'
+                          }
                           className={clsx(
                             'input h-8 w-auto py-0 pl-2 pr-7 text-[11.5px] font-medium disabled:opacity-60',
                             entry.role === 'admin' ? 'text-fg' : 'text-fg-2'
@@ -260,14 +351,16 @@ export const AccessCodesView: React.FC = () => {
                           <option value="worker">{ROLE_LABEL.worker}</option>
                           <option value="admin">{ROLE_LABEL.admin}</option>
                         </select>
-                        {isCurrent && (
-                          <span className="shrink-0 rounded border border-line-2 px-1 py-px text-[9.5px] font-medium uppercase tracking-wide text-fg-3">
-                            Εσείς
-                          </span>
+                        {!entry.email && (
+                          <button
+                            onClick={() => (open === 'email' ? closePanel() : openPanel(entry.id, 'email'))}
+                            aria-expanded={open === 'email'}
+                            className="btn btn-outline h-8 px-2 text-[11.5px]"
+                          >
+                            Ορισμός email
+                          </button>
                         )}
-                        <span className="truncate">
-                          {formatDate(entry.createdAt) || 'Ενεργός κωδικός'}
-                        </span>
+                        {formatDate(entry.createdAt) && <span className="truncate">{formatDate(entry.createdAt)}</span>}
                       </div>
                     </div>
 
@@ -284,29 +377,46 @@ export const AccessCodesView: React.FC = () => {
                             onClick={() => handleRemove(entry.id)}
                             className="btn btn-danger h-11 px-2.5 text-[12px]"
                           >
-                            Διαγραφή
+                            Διαγραφή χρήστη
                           </button>
                         </>
                       ) : (
                         <>
                           <button
-                            onClick={() => (resetFor === entry.id ? closeReset() : openReset(entry.id))}
-                            aria-expanded={resetFor === entry.id}
+                            onClick={() => (open === 'password' ? closePanel() : openPanel(entry.id, 'password'))}
+                            aria-expanded={open === 'password'}
                             className="btn btn-ghost h-11 min-w-11 px-2.5 text-[12px]"
                             title="Ορισμός νέου κωδικού (ο παλιός δεν μπορεί να εμφανιστεί)"
-                            aria-label={`Νέος κωδικός για ${entry.label}`}
+                            aria-label={`Ορισμός νέου κωδικού για ${entry.label}`}
                           >
                             <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
                             <span className="hidden sm:inline">Νέος κωδικός</span>
                           </button>
+                          {entry.email && (
+                            <button
+                              onClick={() => void handleSendReset(entry.id, entry.label, entry.email as string)}
+                              disabled={sendingReset === entry.id}
+                              className="btn btn-ghost h-11 min-w-11 px-2.5 text-[12px] disabled:opacity-60"
+                              title={`Αποστολή email επαναφοράς στο ${entry.email}`}
+                              aria-label={`Αποστολή email επαναφοράς στον χρήστη ${entry.label}`}
+                            >
+                              <Mail className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              <span className="hidden sm:inline">Email επαναφοράς</span>
+                            </button>
+                          )}
                           <button
-                            onClick={() => setPendingDelete(entry.id)}
-                            disabled={isLastAdmin(entry.id)}
+                            onClick={() => {
+                              closePanel();
+                              setPendingDelete(entry.id);
+                            }}
+                            disabled={deleteLocked}
                             className="btn btn-ghost h-11 min-w-11 px-2.5 text-[12px] disabled:opacity-30"
                             title={
-                              isLastAdmin(entry.id)
-                                ? 'Ο τελευταίος Διαχειριστής δεν διαγράφεται'
-                                : 'Διαγραφή κωδικού'
+                              isCurrent
+                                ? 'Δεν μπορείτε να διαγράψετε τον εαυτό σας'
+                                : lastAdmin
+                                  ? 'Ο τελευταίος Διαχειριστής δεν διαγράφεται'
+                                  : 'Διαγραφή χρήστη'
                             }
                             aria-label={`Διαγραφή του χρήστη ${entry.label}`}
                           >
@@ -318,42 +428,60 @@ export const AccessCodesView: React.FC = () => {
                     </div>
                   </div>
 
-                  {resetFor === entry.id && (
+                  {open && (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
-                        void handleReset(entry.id, entry.label);
+                        void handlePanelSubmit(entry.id, entry.label, open);
                       }}
                       className="mt-2 space-y-2 rounded-lg border border-line bg-surface-2/60 p-2.5 animate-fade"
+                      noValidate
                     >
-                      <label htmlFor={`reset-${entry.id}`} className="label">
-                        Νέος κωδικός για {entry.label} ({CODE_LENGTH} ψηφία)
+                      <label htmlFor={`panel-${entry.id}`} className="label">
+                        {open === 'password'
+                          ? `Νέος κωδικός για ${entry.label} (τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες)`
+                          : `Email για ${entry.label}`}
                       </label>
-                      <input
-                        id={`reset-${entry.id}`}
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        autoFocus
-                        maxLength={CODE_LENGTH}
-                        placeholder="••••"
-                        value={resetValue}
-                        onChange={(e) => {
-                          setResetValue(e.target.value.replace(/\D/g, ''));
-                          setResetError('');
-                        }}
-                        className="input num h-11 tracking-[0.35em]"
-                      />
-                      {resetError && <p className="text-[11.5px] font-medium text-danger">{resetError}</p>}
+                      <div className="relative">
+                        <input
+                          id={`panel-${entry.id}`}
+                          type={open === 'password' ? (panelShowPassword ? 'text' : 'password') : 'email'}
+                          inputMode={open === 'email' ? 'email' : undefined}
+                          autoComplete={open === 'password' ? 'new-password' : 'off'}
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          autoFocus
+                          value={panelValue}
+                          onChange={(e) => {
+                            setPanelValue(e.target.value);
+                            setPanelError('');
+                          }}
+                          className={clsx('input h-11', open === 'password' && 'pr-11')}
+                        />
+                        {open === 'password' && (
+                          <button
+                            type="button"
+                            onClick={() => setPanelShowPassword((shown) => !shown)}
+                            className="absolute right-0 top-0 grid h-11 w-11 place-items-center text-fg-3 transition-colors hover:text-fg"
+                            title={panelShowPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
+                            aria-label={panelShowPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
+                            aria-pressed={panelShowPassword}
+                          >
+                            {panelShowPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        )}
+                      </div>
+                      {panelError && <p className="text-[11.5px] font-medium text-danger">{panelError}</p>}
                       <p className="text-[11px] leading-5 text-fg-3">
-                        Ο παλιός κωδικός σταματά να ισχύει. Δώστε τον νέο στον χρήστη — δεν θα
-                        εμφανιστεί ξανά πουθενά.
+                        {open === 'password'
+                          ? 'Ο παλιός κωδικός σταματά να ισχύει και ο χρήστης αποσυνδέεται από τις συσκευές του. Δώστε του τον νέο — δεν θα εμφανιστεί ξανά πουθενά.'
+                          : 'Με αυτό το email θα συνδέεται ο χρήστης και θα παίρνει σύνδεσμο επαναφοράς κωδικού.'}
                       </p>
                       <div className="grid grid-cols-2 gap-2">
-                        <button type="button" onClick={closeReset} className="btn btn-ghost h-11">
+                        <button type="button" onClick={closePanel} className="btn btn-ghost h-11">
                           Άκυρο
                         </button>
-                        <button type="submit" disabled={savingReset} className="btn btn-outline h-11">
+                        <button type="submit" disabled={panelSaving} className="btn btn-outline h-11">
                           Αποθήκευση
                         </button>
                       </div>
@@ -367,17 +495,17 @@ export const AccessCodesView: React.FC = () => {
       </section>
 
       <p className="px-1 text-[11px] leading-5 text-fg-3">
-        Κάθε άτομο χρησιμοποιεί τον δικό του κωδικό, ώστε στο ιστορικό να φαίνεται ποιος
+        Κάθε άτομο συνδέεται με το δικό του email και κωδικό, ώστε στο ιστορικό να φαίνεται ποιος
         έκανε κάθε κίνηση. Ο <strong className="font-medium text-fg-2">Εργάτης</strong> βλέπει
         το Απόθεμα και κάνει αναφορές· ο{' '}
         <strong className="font-medium text-fg-2">Διαχειριστής</strong> έχει πλήρη πρόσβαση και
-        διαχειρίζεται τους κωδικούς. Πρέπει να υπάρχει πάντα τουλάχιστον ένας Διαχειριστής.
-        Οι κωδικοί αποθηκεύονται κρυπτογραφημένοι και δεν εμφανίζονται ξανά· αν κάποιος ξεχάσει
-        τον δικό του, ορίστε του «Νέο κωδικό».
-        {pendingDelete && pendingDelete === currentUser?.id && (
+        διαχειρίζεται τους χρήστες. Πρέπει να υπάρχει πάντα τουλάχιστον ένας Διαχειριστής.
+        Οι κωδικοί δεν εμφανίζονται ποτέ· αν κάποιος ξεχάσει τον δικό του, ορίστε του νέο ή στείλτε του
+        email επαναφοράς.
+        {pendingDelete && (
           <span className="text-warn">
             {' '}
-            Αν διαγράψετε τον δικό σας κωδικό, θα αποσυνδεθείτε αμέσως.
+            Ο χρήστης θα αποσυνδεθεί αμέσως από κάθε συσκευή.
           </span>
         )}
       </p>

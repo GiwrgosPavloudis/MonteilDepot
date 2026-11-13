@@ -12,7 +12,7 @@
 // Κάδος Storage: ο προεπιλεγμένος του project, ή FIREBASE_STORAGE_BUCKET=<κάδος>.
 import './require-node.mjs';
 import { createInterface } from 'node:readline/promises';
-import { connect, findOrg, resolveTarget, takeOrgArg } from './target.mjs';
+import { connect, existingOrgCode, findOrg, resolveTarget, takeOrgArg } from './target.mjs';
 
 const { confirmsName, deleteOrganization, planOrgDeletion } = await import('../src/delete-org.ts');
 const { formatOrgCode } = await import('../src/org-logic.ts');
@@ -21,7 +21,7 @@ const org = await takeOrgArg(process.argv.slice(2));
 const rest = org?.rest ?? [];
 const dryRun = rest.includes('--dry-run');
 if (!org || rest.some((arg) => arg !== '--dry-run')) {
-  console.error('Χρήση: delete-organization.mjs --org <κωδικός οργανισμού> [--dry-run]');
+  console.error('Χρήση: delete-organization.mjs --org <id ή κωδικός οργανισμού> [--dry-run]');
   process.exit(1);
 }
 
@@ -37,21 +37,22 @@ const { db, auth, files } = await connect(target);
 
 let orgId;
 try {
-  orgId = await findOrg(db, org.orgCode);
+  orgId = await findOrg(db, org.key);
 } catch (err) {
   console.error(err.message);
   process.exit(1);
 }
 
-const which = { orgId, orgCode: org.orgCode };
+// Νέοι οργανισμοί δεν έχουν κωδικό (orgCodes): '' = τίποτα να σβηστεί εκεί.
+const which = { orgId, orgCode: await existingOrgCode(db, org.orgCode, orgId) };
 const plan = await planOrgDeletion({ db, auth, files }, which);
 const collections = Object.entries(plan.byCollection).sort(([a], [b]) => a.localeCompare(b));
 console.log(`
-Οργανισμός:     «${plan.name}» (${plan.orgId}), κωδικός ${formatOrgCode(plan.orgCode)}
+Οργανισμός:     «${plan.name}» (${plan.orgId})${plan.orgCode ? `, κωδικός ${formatOrgCode(plan.orgCode)}` : ''}
 Έγγραφα:        ${plan.documents}${collections.length ? ` (${collections.map(([name, count]) => `${name} ${count}`).join(', ')})` : ''}
 Χρήστες Auth:   ${plan.users.length}
 Αρχεία Storage: ${plan.files.length}
-Και:            organizations/${plan.orgId}, orgCodes/${plan.orgCode}, ο μετρητής αποτυχιών του κωδικού.`);
+Και:            organizations/${plan.orgId}${plan.orgCode ? `, orgCodes/${plan.orgCode} (αν υπάρχει), ο μετρητής αποτυχιών του κωδικού` : ''}.`);
 
 if (dryRun) {
   console.log('\n--dry-run: δεν σβήστηκε τίποτα.');
