@@ -30,7 +30,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 | 10 | Console | **Authentication** → Get started. Κανένας provider (τα custom tokens δεν χρειάζονται) | Η καρτέλα Users ανοίγει άδεια |
 | 11 | Console | **Storage** → Get started → production mode → ίδια περιοχή (`europe-west1`) | Η καρτέλα Files δείχνει τον κάδο. **Γράψε το όνομά του** (`gs://monteil-depot.firebasestorage.app` ή `…appspot.com`): χρειάζεται στα βήματα 14 και 30 |
 | 12 | Console | **Hosting** → Get started (απλώς Next μέχρι το τέλος· το deploy γίνεται με εντολή) | Η σελίδα Hosting δείχνει το site `monteil-depot` |
-| 13 | Console | ⚙ → Project settings → **Your apps** → Web app (`</>`), όνομα π.χ. «StockTracer», χωρίς Hosting | Φαίνεται το `firebaseConfig` με `apiKey`, `projectId: "monteil-depot"` κ.λπ. |
+| 13 | Console | ⚙ → Project settings → **Your apps** → Web app (`</>`), όνομα π.χ. «Monteil Depot», χωρίς Hosting | Φαίνεται το `firebaseConfig` με `apiKey`, `projectId: "monteil-depot"` κ.λπ. |
 | 14 | Console | Project settings → **Cloud Messaging** → Web Push certificates → **Generate key pair** | Φαίνεται ένα «Key pair» (το VAPID key) |
 | 15 | Console | Google Cloud → **IAM** → στη γραμμή `<αριθμός>-compute@developer.gserviceaccount.com` → ✏ → Add role → **Service Account Token Creator** → Save ([README → Πρώτη εγκατάσταση, βήμα 7](../README.md#πρώτη-εγκατάσταση-μία-φορά)) | Η γραμμή δείχνει και τον ρόλο «Service Account Token Creator». Αν δεν υπάρχει ακόμη ο λογαριασμός `-compute@`, κάν' το μετά το βήμα 25 και πριν το 34 |
 | 16 | Console | Project settings → **Service accounts** → Generate new private key | Κατεβαίνει ένα `.json`. Μετακίνησέ το **εκτός** του έργου και **εκτός OneDrive** (π.χ. `C:\keys\monteil-depot.json`). Ποτέ σε commit, email ή chat |
@@ -41,7 +41,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 |---|---|---|---|
 | 17 | Εντολή | `Copy-Item .env.example .env`, και στο `.env` οι 6 τιμές `VITE_FIREBASE_*` από το βήμα 13 και το `VITE_FIREBASE_VAPID_KEY` από το βήμα 14. Καμία γραμμή `VITE_FIREBASE_EMULATORS` | `git status` **δεν** δείχνει το `.env` (gitignored). Το ελέγχει και το preflight (βήμα 23) |
 | 18 | Εντολή | Σε **νέο** τερματικό (χωρίς μεταβλητές των emulators): `firebase functions:secrets:set RESEND_API_KEY`. Αν ρωτήσει να ενεργοποιήσει το Secret Manager: ναι. Τιμή: το κλειδί του Resend· αν δεν θέλεις ακόμη email, οποιαδήποτε τιμή (π.χ. `none`) — χωρίς το secret το deploy των functions αποτυγχάνει | `firebase functions:secrets:get RESEND_API_KEY` δείχνει μία έκδοση `ENABLED` (όχι την τιμή) |
-| 19 | Εντολή | **Μόνο** αν έχεις επιβεβαιωμένο domain στο Resend: `functions/.env` με μία γραμμή `EMAIL_FROM=StockTracer <noreply@το-domain-σου>`. Αλλιώς παράλειψέ το (προεπιλογή `onboarding@resend.dev`, μόνο για δοκιμή) | `git status` δεν δείχνει το `functions/.env` |
+| 19 | Εντολή | **Μόνο** αν έχεις επιβεβαιωμένο domain στο Resend: `functions/.env` με μία γραμμή `EMAIL_FROM=Monteil Depot <noreply@το-domain-σου>`. Αλλιώς παράλειψέ το (προεπιλογή `onboarding@resend.dev`, μόνο για δοκιμή) | `git status` δεν δείχνει το `functions/.env` |
 | 20 | Εντολή | Έλεγχος ότι δεν έχει μείνει τίποτα από τους emulators στο τερματικό: `Get-ChildItem Env: \| Where-Object Name -Match 'EMULATOR'` | Δεν τυπώνει τίποτα. Αλλιώς κλείσε το τερματικό και άνοιξε νέο |
 
 ## Δ. Preflight

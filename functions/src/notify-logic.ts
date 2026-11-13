@@ -104,7 +104,7 @@ const escapeHtml = (value: string) =>
 const htmlPage = (heading: string, body: string) =>
   `<!doctype html><html lang="el"><body style="margin:0;padding:24px;background:#f4f5f7;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111">` +
   `<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:8px;padding:20px 24px">` +
-  `<p style="margin:0 0 4px;font-size:12px;color:#666">StockTracer</p>` +
+  `<p style="margin:0 0 4px;font-size:12px;color:#666">Monteil Depot</p>` +
   `<h1 style="margin:0 0 16px;font-size:18px">${escapeHtml(heading)}</h1>${body}</div></body></html>`;
 
 /** Άμεση ειδοποίηση: ένα είδος δηλώθηκε «Τελείωσε». */
@@ -114,11 +114,11 @@ export const buildInstantOut = (itemName: string, reportedBy: string): Message =
   tag: `out-${itemName}`,
   url: '/?tab=orders',
   subject: `Τελείωσε: ${itemName}`,
-  text: `Το είδος «${itemName}» δηλώθηκε «Τελείωσε» από: ${reportedBy}.\n\nΔείτε τη λίστα παραγγελίας στο StockTracer.`,
+  text: `Το είδος «${itemName}» δηλώθηκε «Τελείωσε» από: ${reportedBy}.\n\nΔείτε τη λίστα παραγγελίας στο Monteil Depot.`,
   html: htmlPage(
     `Τελείωσε: ${itemName}`,
     `<p style="margin:0;font-size:14px">Το δήλωσε: <strong>${escapeHtml(reportedBy)}</strong></p>` +
-      `<p style="margin:16px 0 0;font-size:13px;color:#666">Δείτε τη λίστα παραγγελίας στο StockTracer.</p>`
+      `<p style="margin:16px 0 0;font-size:13px;color:#666">Δείτε τη λίστα παραγγελίας στο Monteil Depot.</p>`
   ),
 });
 

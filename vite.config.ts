@@ -23,9 +23,9 @@ export default defineConfig({
       includeAssets: ['app-icon.svg', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png'],
       manifest: {
         id: '/',
-        name: 'StockTracer — Απόθεμα',
-        short_name: 'StockTracer',
-        description: 'Αναφορές αποθέματος για εταιρεία καθαρισμού χώρων',
+        name: 'Monteil Depot',
+        short_name: 'Monteil Depot',
+        description: 'Monteil Depot — αναφορές αποθέματος για εταιρεία καθαρισμού χώρων',
         lang: 'el',
         start_url: '/',
         scope: '/',

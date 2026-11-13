@@ -11,7 +11,7 @@ const FirebaseMissing: React.FC = () => (
     <section role="alert" data-firebase-missing className="panel max-w-sm space-y-2 p-4">
       <h1 className="text-[14px] font-semibold text-fg">Λείπουν οι ρυθμίσεις Firebase</h1>
       <p className="text-[12.5px] leading-5 text-fg-2">
-        Για τοπική χρήση άνοιξε την εφαρμογή με το «Εκκίνηση StockTracer.cmd». Για την παραγωγή φτιάξε το αρχείο
+        Για τοπική χρήση άνοιξε την εφαρμογή με το «Εκκίνηση Monteil Depot.cmd». Για την παραγωγή φτιάξε το αρχείο
         .env, όπως γράφει το README.
       </p>
     </section>

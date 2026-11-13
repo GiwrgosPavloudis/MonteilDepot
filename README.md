@@ -1,4 +1,4 @@
-# StockTracer
+# Monteil Depot
 
 Mobile-first PWA παρακολούθησης αποθέματος για εταιρείες καθαρισμού χώρων. Σχεδιασμένη για
 χρήση με το ένα χέρι από κινητό, μέσα στην αποθήκη ή στο φορτηγάκι. Όλο το UI είναι στα ελληνικά.
@@ -270,7 +270,7 @@ Mobile-first PWA παρακολούθησης αποθέματος για ετα
    domain σας (SPF/DKIM), και:
    ```bash
    firebase functions:secrets:set RESEND_API_KEY      # το κλειδί API του Resend
-   echo 'EMAIL_FROM="StockTracer <noreply@το-domain-σας.gr>"' > functions/.env
+   echo 'EMAIL_FROM="Monteil Depot <noreply@το-domain-σας.gr>"' > functions/.env
    ```
    Χωρίς κλειδί τα email δεν στέλνονται (καταγράφονται ως «skipped-no-key»).
 3. `firebase deploy` — δημιουργεί και την προγραμματισμένη εργασία (Cloud Scheduler, ανά 15').
@@ -289,7 +289,7 @@ Mobile-first PWA παρακολούθησης αποθέματος για ετα
 
 ## Τοπική εκτέλεση
 
-**Με ένα πάτημα (Windows):** διπλό κλικ στο **`Εκκίνηση StockTracer.cmd`**. Χτίζει τις Cloud
+**Με ένα πάτημα (Windows):** διπλό κλικ στο **`Εκκίνηση Monteil Depot.cmd`**. Χτίζει τις Cloud
 Functions, ξεκινά τους Firebase emulators και την εφαρμογή και ανοίγει τον browser στο
 http://localhost:5173. Την πρώτη φορά εγκαθιστά και τα πακέτα. Θέλει Node.js, Java 21 και
 Firebase CLI (`npm install -g firebase-tools`) — αν λείπει κάτι, το λέει.
@@ -321,7 +321,7 @@ npm run lint
 
 ## Firebase
 
-Η εφαρμογή χρειάζεται πάντα Firebase. Τοπικά τρέχει με τους emulators (`Εκκίνηση StockTracer.cmd`), και χωρίς ρυθμίσεις
+Η εφαρμογή χρειάζεται πάντα Firebase. Τοπικά τρέχει με τους emulators (`Εκκίνηση Monteil Depot.cmd`), και χωρίς ρυθμίσεις
 δείχνει μόνο μήνυμα ότι λείπουν.
 
 ### Αρχιτεκτονική σύνδεσης

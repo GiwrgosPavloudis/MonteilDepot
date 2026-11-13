@@ -43,7 +43,7 @@ const readPayload = (event: PushEvent): PushPayload => {
 self.addEventListener('push', (event) => {
   const payload = readPayload(event);
   event.waitUntil(
-    self.registration.showNotification(payload.title || 'StockTracer', {
+    self.registration.showNotification(payload.title || 'Monteil Depot', {
       body: payload.body || '',
       tag: payload.tag,
       icon: '/pwa-192.png',

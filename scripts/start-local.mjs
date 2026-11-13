@@ -1,4 +1,4 @@
-// Τοπική εκκίνηση με ένα πάτημα (το καλεί το «Εκκίνηση StockTracer.cmd»):
+// Τοπική εκκίνηση με ένα πάτημα (το καλεί το «Εκκίνηση Monteil Depot.cmd»):
 // Firebase emulators + εφαρμογή (vite --mode emulator) και άνοιγμα του browser.
 // Τα δεδομένα των emulators κρατιούνται εκτός έργου, στο %LOCALAPPDATA%\StockTracer (export κάθε
 // 2 λεπτά και όταν σταματήσει με Ctrl+C, import στην επόμενη εκκίνηση) — μέσα στο OneDrive ο
@@ -75,7 +75,7 @@ const run = (name, command, logFile, cwd = ROOT) => {
   return child;
 };
 
-console.log('\n  StockTracer — τοπική εκκίνηση\n');
+console.log('\n  Monteil Depot — τοπική εκκίνηση\n');
 
 // 1. Ήδη ανοιχτό; Τότε μόνο ο browser.
 if (await isPortOpen(APP_PORT) && (await Promise.all(EMULATOR_PORTS.map(isPortOpen))).every(Boolean)) {

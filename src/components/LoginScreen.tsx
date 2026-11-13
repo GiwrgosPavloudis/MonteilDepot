@@ -80,7 +80,7 @@ export const LoginScreen: React.FC = () => {
           <div className="mb-3 grid h-9 w-9 place-items-center rounded-lg bg-fg text-canvas">
             <Package className="h-5 w-5" strokeWidth={2} />
           </div>
-          <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">StockTracer</h1>
+          <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">Monteil Depot</h1>
           <p className="mt-1 text-[11.5px] text-fg-3">Πρόσβαση αποθήκης</p>
         </div>
 

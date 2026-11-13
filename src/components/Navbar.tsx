@@ -100,12 +100,12 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="mx-auto max-w-5xl px-4">
         <div className="flex h-14 items-center justify-between">
           {/* Wordmark */}
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-6 w-6 place-items-center rounded-[5px] bg-fg text-canvas">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="grid h-6 w-6 shrink-0 place-items-center rounded-[5px] bg-fg text-canvas">
               <Package className="h-3.5 w-3.5" strokeWidth={2.25} />
             </div>
-            <span className="text-[13px] font-semibold tracking-[-0.01em] text-fg">
-              StockTracer
+            <span className="truncate whitespace-nowrap text-[13px] font-semibold tracking-[-0.01em] text-fg">
+              Monteil Depot
             </span>
           </div>
 

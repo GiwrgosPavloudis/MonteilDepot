@@ -1,4 +1,4 @@
-# PROJECT_OVERVIEW — StockTracer
+# PROJECT_OVERVIEW — Monteil Depot
 
 Τεχνική περιγραφή του project, βασισμένη αποκλειστικά στον κώδικα. Όπου κάτι δεν προκύπτει από τον
 κώδικα γράφεται «Άγνωστο». Δεν περιέχει τιμές κλειδιών ή μεταβλητών περιβάλλοντος. Οδηγίες και
@@ -6,7 +6,7 @@
 
 ## 1. Γενική περιγραφή
 
-Το StockTracer είναι mobile-first εγκαταστάσιμη web εφαρμογή (PWA), με όλο το UI στα ελληνικά, για
+Το Monteil Depot είναι mobile-first εγκαταστάσιμη web εφαρμογή (PWA), με όλο το UI στα ελληνικά, για
 παρακολούθηση αποθέματος σε εταιρεία καθαρισμού χώρων. Οι χρήστες δηλώνουν ελλείψεις αναλώσιμων
 («Λίγο έμεινε» / «Τελείωσε») και βλάβες μηχανημάτων. Ο Διαχειριστής διαχειρίζεται τη λίστα
 παραγγελίας (Παραγγέλθηκε → Παρελήφθη), τις βλάβες, το ιστορικό κινήσεων και τους κωδικούς χρηστών,
@@ -89,7 +89,7 @@ StockTracer/
 ├─ firestore.rules, storage.rules # κανόνες ασφαλείας
 ├─ firebase.json, firebase.test.json, .firebaserc   # Firebase (κανονικό και δοκιμαστικό σετ emulators)
 ├─ vite.config.ts, tsconfig*.json, .oxlintrc.json, index.html
-├─ Εκκίνηση StockTracer.cmd      # καλεί το scripts/start-local.mjs
+├─ Εκκίνηση Monteil Depot.cmd      # καλεί το scripts/start-local.mjs
 ├─ .env.example, .env.emulator   # πρότυπο και ρυθμίσεις emulators
 └─ README.md, AGENTS.md          # τεκμηρίωση και οδηγίες
 ```
@@ -415,7 +415,7 @@ download URL, και η εικόνα κατεβαίνει με `getBlob`, ώστ
 | `npm run dev` | Dev server (`vite`). Χωρίς `.env` δείχνει ότι λείπουν οι ρυθμίσεις |
 | `npm run dev:emulator` | Dev server με `.env.emulator` |
 | `npm run emulators` | Build functions και Firebase emulators, project `demo-stocktracer` (θέλει Java) |
-| Διπλό κλικ στο `Εκκίνηση StockTracer.cmd` | `scripts/start-local.mjs`: emulators, εφαρμογή, browser. Δεδομένα και logs στο `%LOCALAPPDATA%\StockTracer` |
+| Διπλό κλικ στο `Εκκίνηση Monteil Depot.cmd` | `scripts/start-local.mjs`: emulators, εφαρμογή, browser. Δεδομένα και logs στο `%LOCALAPPDATA%\StockTracer` |
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | `oxlint` |
 | `npm test` | `node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts tests/org.test.ts tests/create-org.test.ts` |

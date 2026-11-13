@@ -1,4 +1,4 @@
-# AGENTS.md — StockTracer
+# AGENTS.md — Monteil Depot
 
 Οδηγίες για AI agents που δουλεύουν σε αυτό το repo. Διαβάστε το πριν από οποιαδήποτε αλλαγή.
 
@@ -30,7 +30,7 @@ npm run dev:emulator               # dev server συνδεδεμένος στο�
 npm run preflight                  # πριν το deploy, μόνο ανάγνωση (docs/DEPLOY_CHECKLIST.md)
 ```
 
-**Εκκίνηση με ένα πάτημα:** `Εκκίνηση StockTracer.cmd` (μόνο ASCII μέσα, CRLF — `.gitattributes`)
+**Εκκίνηση με ένα πάτημα:** `Εκκίνηση Monteil Depot.cmd` (μόνο ASCII μέσα, CRLF — `.gitattributes`)
 → `scripts/start-local.mjs`: build functions, emulators, `vite --mode emulator`, browser. Δεδομένα
 και logs στο `%LOCALAPPDATA%\StockTracer` (**όχι** στο έργο: μέσα στο OneDrive το export των
 emulators αποτυγχάνει με EPERM — γι' αυτό και οι emulators τρέχουν με cwd εκεί και `--config`).
@@ -345,7 +345,7 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
    καρτέλα Παραγγελία και η λίστα παραγγελίας (`orderListItems`) μετρούν **και τα δύο**
    (`isShortage`), οπότε `Λίγο έμεινε + Τελείωσε = έλλειψη`.
 6. **Δεν υπάρχει local mode** (απόφαση του χρήστη, 10/11/2026). Η εφαρμογή χρειάζεται πάντα Firebase, και τοπικά τρέχει με
-   τους emulators (`Εκκίνηση StockTracer.cmd`). Χωρίς ρυθμίσεις δείχνει μόνο μήνυμα (`firebaseReady`, `App.tsx`). Στη συσκευή
+   τους emulators (`Εκκίνηση Monteil Depot.cmd`). Χωρίς ρυθμίσεις δείχνει μόνο μήνυμα (`firebaseReady`, `App.tsx`). Στη συσκευή
    μένουν **μόνο προτιμήσεις και πρόχειρα**: `stocktracer_last_name`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
    `stocktracer_job_draft_v2_*`, `stocktracer_job_project_v1_*`, `stocktracer_job_checkin_v2_*`, `stocktracer_job_sizes_v1` και το
    IndexedDB `stocktracer_job_photos`. Νέο κλειδί μπαίνει ρητά στη λίστα του `tests/paths.test.ts`, ποτέ για δεδομένα.
@@ -554,7 +554,7 @@ createdAt }`. Δεν υπάρχει «μάτι»: ξεχασμένος κωδι�
 - Εικονίδια: πηγή το `public/app-icon.svg` (κουτί της σύνδεσης σε φόντο canvas, μέσα στη ζώνη
   ασφαλείας 80%)· PNG `pwa-192.png`, `pwa-512.png` (any + maskable) και `apple-touch-icon.png`
   (180, iPhone — το iOS δεν δέχεται SVG). Αν αλλάξει το SVG, ξαναβγάλε τα PNG.
-- Manifest στο `vite.config.ts` (όνομα «StockTracer — Απόθεμα», `standalone`, portrait).
+- Manifest στο `vite.config.ts` (όνομα «Monteil Depot», `standalone`, portrait).
   Ελεγμένο με τον έλεγχο εγκαταστασιμότητας του Chrome (κανένα σφάλμα) και άνοιγμα χωρίς δίκτυο.
 - **Η συνεδρία δεν λήγει:** ο χρήστης μένει συνδεδεμένος μέχρι «Αποσύνδεση» ή διαγραφή του
   κωδικού του (Firebase Auth στο IndexedDB· local: `stocktracer_session_v2` χωρίς `expiresAt`).

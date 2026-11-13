@@ -51,7 +51,7 @@ const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 // Το onboarding@resend.dev στέλνει μόνο στο email του λογαριασμού Resend — μόνο για δοκιμή.
 // Απλή μεταβλητή περιβάλλοντος και όχι defineString: οι emulators δεν διαβάζουν σωστά
 // παραμέτρους με προεπιλογή που περιέχει κενά/<>.
-const emailFrom = () => process.env.EMAIL_FROM || 'StockTracer <onboarding@resend.dev>';
+const emailFrom = () => process.env.EMAIL_FROM || 'Monteil Depot <onboarding@resend.dev>';
 
 const IN_EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
 
@@ -288,12 +288,12 @@ export const sendTestNotification = onCall({ secrets: [RESEND_API_KEY] }, async 
   if (!recipient) throw new HttpsError('failed-precondition', 'Δεν βρέθηκαν ρυθμίσεις ειδοποιήσεων.');
   const message: Message = {
     title: 'Δοκιμαστική ειδοποίηση',
-    body: 'Οι ειδοποιήσεις του StockTracer λειτουργούν σε αυτή τη συσκευή.',
+    body: 'Οι ειδοποιήσεις του Monteil Depot λειτουργούν σε αυτή τη συσκευή.',
     tag: 'test',
     url: '/',
     subject: 'Δοκιμαστική ειδοποίηση',
-    text: 'Οι ειδοποιήσεις email του StockTracer λειτουργούν.',
-    html: '<p>Οι ειδοποιήσεις email του StockTracer λειτουργούν.</p>',
+    text: 'Οι ειδοποιήσεις email του Monteil Depot λειτουργούν.',
+    html: '<p>Οι ειδοποιήσεις email του Monteil Depot λειτουργούν.</p>',
   };
   const deliveries = await deliver(admin.store, recipient, 'test', message, {
     push: true,
