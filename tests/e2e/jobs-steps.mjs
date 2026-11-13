@@ -1,7 +1,7 @@
 // Ροή τριών βημάτων στις «Εργασίες» (360px), δοκιμαστικοί emulators.
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { provision, fillLogin, signIn } from './helpers/auth.mjs';
+import { provision, fillLogin } from './helpers/auth.mjs';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -24,7 +24,6 @@ const die = async (e) => { results.push(`✗ ΔΙΑΚΟΠΗ: ${String(e?.message
 process.on('uncaughtException', die);
 process.on('unhandledRejection', die);
 
-const call = async (name, data) => (await fetch(`${FN}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) })).json();
 const user = async (label, code) => {
   const s = await provision(label, code);
   return { token: s.token, uid: s.uid, label };

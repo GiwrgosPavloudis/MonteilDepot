@@ -22,6 +22,7 @@ const READY_TIMEOUT_MS = 120_000;
 const SUITES = [
   { name: 'create-org' },
   { name: 'org-login' },
+  { name: 'migrate-emails' },
   { name: 'job-costs' },
   { name: 'measure-modes' },
   { name: 'jobs-steps', clear: true },

@@ -14,6 +14,7 @@
     "create-organization": "node scripts/create-organization.mjs",
     "set-role": "node scripts/set-role.mjs",
     "seed-products": "node scripts/seed-products.mjs",
+    "migrate-emails": "node scripts/migrate-emails.mjs",
     "delete-organization": "node scripts/delete-organization.mjs"
   },
   "dependencies": {

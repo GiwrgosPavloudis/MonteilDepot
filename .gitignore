@@ -28,6 +28,12 @@ debug.png
 # Αποτελέσματα και screenshots των δοκιμών browser
 tests/e2e/.output
 
+# Μετάβαση σε email: περιέχουν email και συνδέσμους ορισμού κωδικού (μυστικά)
+migration*.csv
+reset-links*.csv
+functions/migration*.csv
+functions/reset-links*.csv
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

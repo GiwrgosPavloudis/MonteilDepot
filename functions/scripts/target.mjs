@@ -94,6 +94,12 @@ export const existingOrgCode = async (db, orgCode, orgId) => {
   return snap.exists && snap.get('orgId') === orgId ? orgCode : '';
 };
 
+/** Τα id όλων των οργανισμών (για scripts που δουλεύουν σε όλους, π.χ. migrate-emails --export). */
+export const listOrgIds = async (db) => {
+  const { globalCollectionPath } = await import('../src/paths.ts');
+  return (await db.collection(globalCollectionPath('organizations')).listDocuments()).map((ref) => ref.id).sort();
+};
+
 /** Συνδέεται στο σημείο που αποφάσισε το `resolveTarget`. */
 export const connect = async (target = resolveTarget()) => {
   const { initializeApp } = await import('firebase-admin/app');

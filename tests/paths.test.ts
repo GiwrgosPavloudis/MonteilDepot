@@ -164,15 +164,16 @@ describe('κεντρικές διαδρομές Firestore', () => {
 
     it('κάθε script που γράφει στη βάση θέλει --org (εκτός από το create-organization, που φτιάχνει τον οργανισμό)', () => {
       const writers = filesIn('functions/scripts', ['.mjs']).filter((file) => /\bconnect\(/.test(readFileSync(path.join(ROOT, file), 'utf8')));
-      const exempt = writers.filter((file) => file.endsWith('create-organization.mjs'));
-      assert.equal(exempt.length, 1);
+      // Δουλεύουν σε όλους τους οργανισμούς: το create-organization φτιάχνει οργανισμό, το migrate-emails παίρνει το orgId από το CSV.
+      const exempt = writers.filter((file) => file.endsWith('create-organization.mjs') || file.endsWith('migrate-emails.mjs'));
+      assert.equal(exempt.length, 2);
       for (const file of writers.filter((name) => !exempt.includes(name))) {
         const text = readFileSync(path.join(ROOT, file), 'utf8');
         assert.match(text, /await takeOrgArg\(/, file);
         assert.match(text, /findOrg\(db, org\.key\)/, file);
         assert.doesNotMatch(text, /globalDocPath|collectionGroup/, file);
       }
-      assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['create-organization.mjs', 'delete-organization.mjs', 'seed-products.mjs', 'set-role.mjs']);
+      assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['create-organization.mjs', 'delete-organization.mjs', 'migrate-emails.mjs', 'seed-products.mjs', 'set-role.mjs']);
     });
 
     const serverFiles = filesIn('functions/src', ['.ts']).filter((file) => !file.endsWith('paths.ts'));
