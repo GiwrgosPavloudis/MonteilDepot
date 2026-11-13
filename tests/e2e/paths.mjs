@@ -6,8 +6,8 @@ const DATABASE = 'projects/demo-stocktracer/databases/(default)/documents';
 export const ORG_ID = 'org-e2e';
 
 /**
- * Το root της βάσης: μόνο για ό,τι είναι έξω από τους οργανισμούς (organizations, orgCodes,
- * loginAttempts: τα δύο τελευταία μόνο για έλεγχο ότι κανείς δεν τα διαβάζει) και για έλεγχο ότι εκεί δεν γράφεται τίποτα άλλο.
+ * Το root της βάσης: μόνο για ό,τι είναι έξω από τους οργανισμούς (organizations) και για έλεγχο ότι εκεί δεν
+ * γράφεται τίποτα άλλο.
  */
 export const DB = `${FIRESTORE}/v1/${DATABASE}`;
 /** Το endpoint του `:commit` (ένα για όλη τη βάση· τα ονόματα των εγγράφων λένε πού γράφουν). */
@@ -34,4 +34,4 @@ export const photoExists = async (p) =>
   (await fetch(`${STORAGE}/${encodeURIComponent(p)}`, { headers: { Authorization: 'Bearer owner' } })).status === 200;
 
 /** Οι συλλογές που επιτρέπεται να υπάρχουν στο root: όλα τα άλλα ζουν μέσα στους οργανισμούς. */
-export const ROOT_COLLECTIONS = ['loginAttempts', 'orgCodes', 'organizations'];
+export const ROOT_COLLECTIONS = ['organizations'];

@@ -13,7 +13,7 @@ const B = 'org-fn-b';
 const C = 'org-fn-c';
 // Τα email των χρηστών: το ίδιο όνομα («Μαρία») σε δύο οργανισμούς είναι δύο διαφορετικοί λογαριασμοί.
 const emailOf = (org, label) => `${org}-${Buffer.from(label, 'utf8').toString('hex')}@e2e.test`;
-const COLLECTIONS = ['accessCodes', 'nameIndex', 'items', 'movements', 'locations', 'locationStats', 'jobs', 'jobConsumables', 'itemPrices', 'jobCosts', 'userPrefs', 'notificationSettings', 'notificationLog'];
+const COLLECTIONS = ['accessCodes', 'items', 'movements', 'locations', 'locationStats', 'jobs', 'jobConsumables', 'itemPrices', 'jobCosts', 'userPrefs', 'notificationSettings', 'notificationLog'];
 
 const results = [];
 let failures = 0;

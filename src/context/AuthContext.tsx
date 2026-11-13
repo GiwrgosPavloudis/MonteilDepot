@@ -3,7 +3,6 @@ import { FirebaseError } from 'firebase/app';
 import {
   onAuthStateChanged,
   sendPasswordResetEmail,
-  signInWithCustomToken,
   signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth';
@@ -26,8 +25,6 @@ interface AuthContextType {
   /** Όλοι οι κωδικοί — μόνο για Διαχειριστή. Για Εργάτη είναι κενή λίστα. */
   codes: AccessCode[];
   loading: boolean;
-  /** Προσωρινό: αφαιρείται όταν περάσει όλη η σύνδεση σε email/κωδικό. */
-  loginWithCode: (orgCode: string, label: string, code: string) => Promise<Result>;
   login: (email: string, password: string) => Promise<Result>;
   /** Στέλνει email επαναφοράς κωδικού (Firebase Auth). */
   resetPassword: (email: string) => Promise<Result>;
@@ -50,13 +47,13 @@ interface AuthContextType {
 const OWN_CODE_WAIT_MS = 10_000;
 const SESSION_EXPIRED = 'Η συνεδρία σου δεν ισχύει πια. Συνδέσου ξανά.';
 
-// Οι κωδικοί ελέγχονται στον server (functions/src/index.ts) και η συνεδρία είναι Firebase Auth, που
-// μένει στο IndexedDB της συσκευής χωρίς λήξη, μέχρι την αποσύνδεση ή τη διαγραφή του κωδικού.
+// Η σύνδεση γίνεται απευθείας με Firebase Auth (email + κωδικός)· οι callables του server (functions/src/index.ts) είναι
+// μόνο για τη διαχείριση χρηστών από τον Διαχειριστή. Η συνεδρία μένει στο IndexedDB της συσκευής χωρίς λήξη, μέχρι
+// την αποσύνδεση ή τη διαγραφή του χρήστη.
 // Δημιουργούνται στην κλήση: χωρίς ρυθμίσεις Firebase το App δεν ανοίγει καν αυτό το context.
 const callable = <Request, Response>(name: string) => (data: Request) => httpsCallable<Request, Response>(functions, name)(data);
 
 const callables = {
-  login: callable<{ orgCode: string; label: string; code: string }, { token: string }>('loginWithCode'),
   create: callable<{ label: string; email: string; password: string; role: Role }, AccessCode>('createAccessCode'),
   remove: callable<{ id: string }, { ok: boolean }>('deleteAccessCode'),
   setRole: callable<{ id: string; role: Role }, { id: string; role: Role }>('setAccessCodeRole'),
@@ -112,7 +109,7 @@ const cachedClaims = (user: User): Record<string, unknown> | null => {
   }
 };
 
-// «ΝΙΚΟΣ», «Νίκος» και «νικοσ» είναι το ίδιο όνομα. Ίδια λογική με το functions/src/index.ts.
+// «ΝΙΚΟΣ», «Νίκος» και «νικοσ» είναι το ίδιο όνομα. Ίδια λογική με το normalizeLabel του functions/src/org-logic.ts.
 const normalizeLabel = (label: string) =>
   label
     .normalize('NFD')
@@ -282,21 +279,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   }, [sessionUser?.id, orgId, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loginWithCode = async (orgCode: string, label: string, code: string): Promise<Result> => {
-    const name = cleanLabel(label);
-    const cleanCode = code.replace(/\D/g, '');
-    if (!name) return { success: false, message: 'Εισάγετε το όνομά σας.' };
-    setSessionNotice('');
-
-    try {
-      const { data } = await callables.login({ orgCode: orgCode.trim(), label: name, code: cleanCode });
-      await signInWithCustomToken(auth, data.token);
-      return { success: true };
-    } catch (err) {
-      return { success: false, message: describeError(err) };
-    }
-  };
-
   const login = async (email: string, password: string): Promise<Result> => {
     const address = cleanEmail(email);
     if (!address || !password) return { success: false, message: 'Εισάγετε email και κωδικό.' };
@@ -418,7 +400,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         resetCode,
         setEmail,
         loading,
-        loginWithCode,
         login,
         resetPassword,
         sessionNotice,

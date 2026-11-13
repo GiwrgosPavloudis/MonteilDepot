@@ -1,7 +1,8 @@
 /**
- * Διαγραφή ενός οργανισμού: όλα τα έγγραφα κάτω από `organizations/{orgId}`, ο ίδιος ο οργανισμός, το
- * `orgCodes/{κωδικός}`, ο μετρητής αποτυχιών του κωδικού στο `loginAttempts`, οι χρήστες Auth του και τα αρχεία του
- * στο Storage. Τη χρησιμοποιούν το script `delete-organization` και το σενάριο browser `delete-org`.
+ * Διαγραφή ενός οργανισμού: όλα τα έγγραφα κάτω από `organizations/{orgId}` (και όσα παλιά έχουν μείνει εκεί, π.χ.
+ * `nameIndex`), ο ίδιος ο οργανισμός, οι χρήστες Auth του και τα αρχεία του στο Storage. Τη χρησιμοποιούν το script
+ * `delete-organization` και το σενάριο browser `delete-org`. Τα παλιά global `orgCodes` και `loginAttempts` δεν
+ * αγγίζονται εδώ: τα σβήνει το `cleanup-legacy`.
  *
  * Φορτώνεται και απευθείας από το Node (χωρίς build), γι' αυτό τα σχετικά imports έχουν κατάληξη `.ts` και από
  * το firebase-admin παίρνει μόνο τύπους: τη βάση, το Auth και τον κάδο τα δίνει ο καλών.
@@ -12,13 +13,11 @@
  *   3. Τα αρχεία στο Storage.
  *   4. Όλο το δέντρο κάτω από τον οργανισμό, και ξανά μέχρι να μείνει άδειο (μια ανοιχτή συσκευή μπορεί να
  *      προλάβει μια εγγραφή όσο ισχύει ακόμη το token της).
- *   5. Τελευταία, σε ένα batch: ο οργανισμός, το `orgCodes` και το `loginAttempts` του κωδικού. Μέχρι εδώ ο
- *      κωδικός οργανισμού βρίσκει ακόμη τον οργανισμό.
+ *   5. Τελευταίο, ο ίδιος ο οργανισμός.
  */
 import type { Auth } from 'firebase-admin/auth';
 import type { DocumentReference, Firestore } from 'firebase-admin/firestore';
 
-import { orgAttemptKey } from './codes.ts';
 import { globalDocPath, orgStoragePrefix } from './paths.ts';
 
 /** Ό,τι χρειάζεται από τον κάδο του Storage (ένα `Bucket` του firebase-admin). */
@@ -35,8 +34,6 @@ export interface Target {
 
 export interface DeletionPlan {
   orgId: string;
-  /** Ο παλιός κωδικός οργανισμού (κανονικοποιημένος, όπως το id στο `orgCodes`)· '' για οργανισμούς χωρίς `orgCodes`. */
-  orgCode: string;
   /** Το όνομα του οργανισμού, όπως το πληκτρολογεί ο χρήστης για επιβεβαίωση. */
   name: string;
   /** Αν υπάρχει ακόμη το έγγραφο `organizations/{orgId}`. */
@@ -89,7 +86,7 @@ const listAuthUsers = async (auth: Auth, orgId: string, accessCodeIds: string[])
 };
 
 /** Τι θα σβηστεί, χωρίς να γράψει τίποτα (και για το `--dry-run`). */
-export const planOrgDeletion = async (target: Target, org: { orgId: string; orgCode: string }): Promise<DeletionPlan> => {
+export const planOrgDeletion = async (target: Target, org: { orgId: string }): Promise<DeletionPlan> => {
   const { db, auth, files } = target;
   const ref = orgRef(db, org.orgId);
   const snap = await ref.get();
@@ -104,7 +101,6 @@ export const planOrgDeletion = async (target: Target, org: { orgId: string; orgC
   const [found] = await files.getFiles({ prefix: orgStoragePrefix(org.orgId) });
   return {
     orgId: org.orgId,
-    orgCode: org.orgCode,
     name: String(snap.get('name') ?? ''),
     orgExists: snap.exists,
     byCollection,
@@ -119,7 +115,7 @@ const MAX_ROUNDS = 3;
 /** Σβήνει τον οργανισμό (σειρά: βλ. πάνω). Στο τέλος ξαναμετρά και πετά σφάλμα αν έμεινε κάτι. */
 export const deleteOrganization = async (
   target: Target,
-  org: { orgId: string; orgCode: string },
+  org: { orgId: string },
   log: (line: string) => void = () => {}
 ): Promise<DeletionResult> => {
   const { db, auth, files } = target;
@@ -156,27 +152,14 @@ export const deleteOrganization = async (
   }
   log(`Έγγραφα: ${documents}.`);
 
-  // 5. Ο οργανισμός και, αν υπάρχουν (παλιοί οργανισμοί), ο κωδικός του και ο μετρητής αποτυχιών, μαζί.
-  const codes = new Set(org.orgCode ? [org.orgCode] : []);
-  const ownCode = (await ref.get()).get('code');
-  if (typeof ownCode === 'string' && ownCode) codes.add(ownCode);
-  const batch = db.batch();
-  for (const code of codes) {
-    const codeRef = db.doc(globalDocPath('orgCodes', code));
-    // Μόνο αν ο κωδικός δείχνει πράγματι σε αυτόν τον οργανισμό· αν δεν υπάρχει, τίποτα.
-    if ((await codeRef.get()).get('orgId') === org.orgId) batch.delete(codeRef);
-    batch.delete(db.doc(globalDocPath('loginAttempts', orgAttemptKey(code))));
-  }
-  batch.delete(ref);
-  await batch.commit();
-  log('Ο οργανισμός και ο κωδικός του (αν υπήρχε) σβήστηκαν.');
+  // 5. Ο ίδιος ο οργανισμός.
+  await ref.delete();
+  log('Ο οργανισμός σβήστηκε.');
 
   // 6. Τελικός έλεγχος.
   const left = await planOrgDeletion(target, org);
-  const leftCode = org.orgCode ? await db.doc(globalDocPath('orgCodes', org.orgCode)).get() : null;
   const remaining = [
     left.orgExists && 'ο οργανισμός',
-    leftCode?.exists && leftCode.get('orgId') === org.orgId && 'ο κωδικός οργανισμού',
     left.documents > 0 && `${left.documents} έγγραφα`,
     left.users.length > 0 && `${left.users.length} χρήστες Auth`,
     left.files.length > 0 && `${left.files.length} αρχεία`,

@@ -1,40 +1,23 @@
 /**
- * Καθαρή λογική οργανισμών (χωρίς Firebase), ώστε να ελέγχεται απευθείας. Ο κωδικός οργανισμού
- * είναι το id του εγγράφου στο `orgCodes`: χωρίς τόνους, πεζά, χωρίς κενά.
+ * Καθαρή λογική οργανισμών και χρηστών (χωρίς Firebase), ώστε να ελέγχεται απευθείας. Φορτώνεται και από τα scripts.
  */
-export const MAX_ORG_CODE_LENGTH = 40;
-
-export const normalizeOrgCode = (value: unknown): string =>
-  typeof value === 'string'
-    ? value
-        .normalize('NFD')
-        .replace(/\p{M}/gu, '')
-        .toLocaleLowerCase('el')
-        .replace(/ς/g, 'σ')
-        .replace(/\s+/g, '')
-        .slice(0, MAX_ORG_CODE_LENGTH)
-    : '';
-
-/** Γράμματα, αριθμοί και παύλα: ό,τι άλλο (π.χ. «/») δεν είναι έγκυρο id εγγράφου. */
-export const isValidOrgCode = (code: string): boolean => /^[\p{L}\p{N}-]+$/u.test(code);
-
-/**
- * Ο κωδικός νέου οργανισμού: τυχαίος, όχι από το όνομα. Πεζά λατινικά και ψηφία, χωρίς όσα μπερδεύονται
- * (0/o, 1/l/i): 31 χαρακτήρες. Με 8 θέσεις: 31^8 ≈ 8,5 × 10^11 συνδυασμοί. Είναι ήδη κανονικοποιημένος
- * (`normalizeOrgCode`), άρα είναι και το id του εγγράφου στο `orgCodes`.
- */
-export const ORG_CODE_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
-export const ORG_CODE_LENGTH = 8;
-
-/** `random(n)` δίνει ακέραιο στο [0, n): στην κανονική χρήση το `crypto.randomInt` (create-org.ts). */
-export const generateOrgCode = (random: (max: number) => number): string =>
-  Array.from({ length: ORG_CODE_LENGTH }, () => ORG_CODE_ALPHABET[random(ORG_CODE_ALPHABET.length)]).join('');
-
-/** Για εμφάνιση: δύο τετράδες («k7m2 p9xa»). Στη σύνδεση το κενό αγνοείται, άρα γράφεται και χωρίς αυτό. */
-export const formatOrgCode = (code: string): string =>
-  code.length === ORG_CODE_LENGTH ? `${code.slice(0, 4)} ${code.slice(4)}` : code;
-
 export const MAX_ORG_NAME_LENGTH = 80;
+
+export const MAX_LABEL_LENGTH = 40;
+
+/** Το όνομα ενός χρήστη: ένα κενό ανάμεσα στις λέξεις, χωρίς κενά στις άκρες, έως MAX_LABEL_LENGTH χαρακτήρες. */
+export const cleanLabel = (value: unknown): string =>
+  typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL_LENGTH) : '';
+
+/** «ΝΙΚΟΣ», «Νίκος» και «νικοσ» είναι το ίδιο όνομα (για να βρίσκονται τα scripts τον χρήστη). Ίδια λογική με το AuthContext. */
+export const normalizeLabel = (label: string): string =>
+  label
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLocaleLowerCase('el')
+    .replace(/ς/g, 'σ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 export const MIN_PASSWORD_LENGTH = 8;
 

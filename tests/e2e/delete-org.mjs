@@ -1,6 +1,7 @@
 // Διαγραφή οργανισμού με το ίδιο το script (functions/scripts/delete-organization.mjs): αρνείται ασαφή προορισμό,
-// το --dry-run δεν αγγίζει τίποτα, και η διαγραφή του Α σβήνει ό,τι είναι του Α (έγγραφα σε κάθε βάθος, κωδικό,
-// μετρητή αποτυχιών, χρήστες Auth, και ορφανό με claim, αρχεία Storage) χωρίς να αγγίξει τίποτα του Β.
+// το --dry-run δεν αγγίζει τίποτα, και η διαγραφή του Α σβήνει ό,τι είναι του Α (έγγραφα σε κάθε βάθος, και παλιά
+// nameIndex, χρήστες Auth, και ορφανό με claim, αρχεία Storage) χωρίς να αγγίξει τίποτα του Β. Τα παλιά global
+// orgCodes και loginAttempts δεν τα αγγίζει (τα σβήνει το cleanup-legacy).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -11,7 +12,6 @@ import { call, passwordFor, signInWithPassword } from './helpers/auth.mjs';
 import { DB, STORAGE, jobPhotoPath, orgFs, photoExists } from './paths.mjs';
 
 const { connect } = await import('../../functions/scripts/target.mjs');
-const { orgAttemptKey } = await import('../../functions/src/codes.ts');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 mkdirSync(path.join(HERE, '.output'), { recursive: true });
@@ -87,9 +87,11 @@ const runScript = (args, env = {}) => {
 };
 
 // ── Δύο οργανισμοί με δεδομένα ──
-// `orgCode`: ο Α είναι «παλιός» οργανισμός, με orgCodes, πεδίο code και μετρητή αποτυχιών (όπως πριν το email). Ο Β είναι
-// νέος: χωρίς κωδικό οργανισμού, και βρίσκεται μόνο με το id του.
-const setupOrg = async (orgId, orgCode, name) => {
+// `legacy`: ο Α είναι «παλιός» οργανισμός, με orgCodes, πεδίο code, μετρητή αποτυχιών και nameIndex (όπως πριν το email).
+// Ο Β είναι νέος: χωρίς τίποτα από αυτά.
+const LEGACY_CODE = 'del-a-code';
+const LEGACY_ATTEMPT = 'org_del-a';
+const setupOrg = async (orgId, legacy, name) => {
   const plan = await newOrganization(name, 'Διαχειριστής', { orgId, adminEmail: emailOf(orgId, 'admin'), adminPassword: ADMIN_PASSWORD });
   const adminToken = (await signIn(orgId, 'admin', ADMIN_PASSWORD)).idToken;
   const created = await call('createAccessCode', { label: 'Εργάτης', email: emailOf(orgId, 'worker'), password: WORKER_PASSWORD, role: 'worker' }, adminToken);
@@ -112,13 +114,14 @@ const setupOrg = async (orgId, orgCode, name) => {
   const orphan = `${orgId}-orphan`;
   await auth.createUser({ uid: orphan });
   await auth.setCustomUserClaims(orphan, { orgId });
-  if (orgCode) {
-    // Τα έγγραφα του παλιού μοντέλου: κωδικός οργανισμού και μετρητής αποτυχιών του.
-    await ownerPut(`${DB}/orgCodes/${orgCode}`, { orgId: S(orgId) });
-    await ownerPut(`${DB}/organizations/${orgId}?updateMask.fieldPaths=code`, { code: S(orgCode) });
-    await ownerPut(`${DB}/loginAttempts/${orgAttemptKey(orgCode)}`, { failures: { integerValue: '1' }, windowStart: { integerValue: String(Date.now()) }, lockedUntil: { integerValue: '0' } });
+  if (legacy) {
+    // Τα έγγραφα του παλιού μοντέλου: κωδικός οργανισμού, μετρητής αποτυχιών και nameIndex μέσα στον οργανισμό.
+    await ownerPut(`${DB}/orgCodes/${LEGACY_CODE}`, { orgId: S(orgId) });
+    await ownerPut(`${DB}/organizations/${orgId}?updateMask.fieldPaths=code`, { code: S(LEGACY_CODE) });
+    await ownerPut(`${DB}/loginAttempts/${LEGACY_ATTEMPT}`, { failures: { integerValue: '1' }, windowStart: { integerValue: String(Date.now()) }, lockedUntil: { integerValue: '0' } });
+    await ownerPut(`${fs}/nameIndex/h1`, { codeId: S(workerUid), salt: S('00'), hash: S('11') });
   }
-  return { orgId, orgCode, name, adminUid: plan.adminUid, adminToken, workerUid, workerToken, photos, orphan };
+  return { orgId, name, adminUid: plan.adminUid, adminToken, workerUid, workerToken, photos, orphan };
 };
 
 // Το `clear` του run-all αδειάζει μόνο τη Firestore: χρήστες Auth και αρχεία αυτού του σεναρίου από προηγούμενη
@@ -129,18 +132,18 @@ for (const orgId of ['org-del-a', 'org-del-b']) {
   for (const item of listed.items ?? []) await fetch(`${STORAGE}/${encodeURIComponent(item.name)}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
 }
 
-const A = await setupOrg('org-del-a', 'del-a-code', 'ΔΟΚΙΜΗ Α – να σβηστεί');
-const B = await setupOrg('org-del-b', '', 'Οργανισμός Β');
-const attemptUrl = (org) => `${DB}/loginAttempts/${orgAttemptKey(org.orgCode)}`;
+const A = await setupOrg('org-del-a', true, 'ΔΟΚΙΜΗ Α – να σβηστεί');
+const B = await setupOrg('org-del-b', false, 'Οργανισμός Β');
+const attemptUrl = `${DB}/loginAttempts/${LEGACY_ATTEMPT}`;
 
 const treeA0 = await tree(orgFs(A.orgId));
 const treeB0 = await tree(orgFs(B.orgId));
 const usersA0 = await usersOf(A.orgId);
 const usersB0 = await usersOf(B.orgId);
 check(
-  'Setup: δεδομένα, χρήστες, αρχεία και στους δύο· ο Α με κωδικό οργανισμού και μετρητή, ο Β χωρίς',
-  treeA0.length >= 8 && treeB0.length === treeA0.length && usersA0.length === 3 && usersB0.length === 3 &&
-    (await photoExists(A.photos[0])) && (await photoExists(B.photos[0])) && (await exists(attemptUrl(A))) && !(await exists(`${DB}/orgCodes/del-b-code`)),
+  'Setup: δεδομένα, χρήστες, αρχεία και στους δύο· ο Α με παλιά orgCodes, μετρητή και nameIndex, ο Β χωρίς',
+  treeA0.length >= 8 && treeB0.length + 1 === treeA0.length && usersA0.length === 3 && usersB0.length === 3 &&
+    (await photoExists(A.photos[0])) && (await photoExists(B.photos[0])) && (await exists(attemptUrl)) && (await exists(`${DB}/orgCodes/${LEGACY_CODE}`)),
   `Α: ${treeA0.length} έγγραφα, ${usersA0.length} χρήστες· Β: ${treeB0.length}, ${usersB0.length}`
 );
 
@@ -148,7 +151,7 @@ const unchanged = async (label) => {
   const same =
     JSON.stringify(await tree(orgFs(A.orgId))) === JSON.stringify(treeA0) &&
     JSON.stringify(await usersOf(A.orgId)) === JSON.stringify(usersA0) &&
-    (await exists(`${DB}/organizations/${A.orgId}`)) && (await exists(`${DB}/orgCodes/${A.orgCode}`)) &&
+    (await exists(`${DB}/organizations/${A.orgId}`)) && (await exists(`${DB}/orgCodes/${LEGACY_CODE}`)) &&
     (await photoExists(A.photos[0])) && (await photoExists(A.photos[1]));
   check(`…${label}: τίποτα του Α δεν άλλαξε`, same);
 };
@@ -158,25 +161,25 @@ const unchanged = async (label) => {
   const run = runScript([]);
   check('1. Χωρίς --org: άρνηση', run.status === 1 && run.stderr.includes('Χρήση'), run.stderr.trim());
   const unknown = runScript(['--org', 'zzzz-zzzz']);
-  check('Άγνωστος κωδικός ή id: άρνηση', unknown.status === 1 && unknown.stderr.includes('Δεν βρέθηκε οργανισμός'), unknown.stderr.trim());
-  const half = runScript(['--org', A.orgCode], { FIREBASE_AUTH_EMULATOR_HOST: undefined });
+  check('Άγνωστο id: άρνηση', unknown.status === 1 && unknown.stderr.includes('Δεν βρέθηκε οργανισμός'), unknown.stderr.trim());
+  const half = runScript(['--org', A.orgId], { FIREBASE_AUTH_EMULATOR_HOST: undefined });
   check('Μόνο ο emulator της Firestore: άρνηση', half.status === 1 && half.stderr.includes('και τα δύο'), half.stderr.trim());
-  const noStorage = runScript(['--org', A.orgCode], { FIREBASE_STORAGE_EMULATOR_HOST: undefined });
+  const noStorage = runScript(['--org', A.orgId], { FIREBASE_STORAGE_EMULATOR_HOST: undefined });
   check('Χωρίς τον emulator του Storage: άρνηση', noStorage.status === 1 && noStorage.stderr.includes('FIREBASE_STORAGE_EMULATOR_HOST'), noStorage.stderr.trim());
-  const demoProd = runScript(['--org', A.orgCode], { FIRESTORE_EMULATOR_HOST: undefined, FIREBASE_AUTH_EMULATOR_HOST: undefined, FIREBASE_STORAGE_EMULATOR_HOST: undefined });
+  const demoProd = runScript(['--org', A.orgId], { FIRESTORE_EMULATOR_HOST: undefined, FIREBASE_AUTH_EMULATOR_HOST: undefined, FIREBASE_STORAGE_EMULATOR_HOST: undefined });
   check('Χωρίς emulators με project demo-: άρνηση (ποτέ παραγωγή)', demoProd.status === 1 && demoProd.stderr.includes('δοκιμαστικό'), demoProd.stderr.trim());
-  const extra = runScript(['--org', A.orgCode, '--force']);
+  const extra = runScript(['--org', A.orgId, '--force']);
   check('Άγνωστο όρισμα: άρνηση', extra.status === 1 && extra.stderr.includes('Χρήση'));
   await unchanged('μετά τις αρνήσεις');
 }
 
 // ── 2. --dry-run ──
 {
-  const run = runScript(['--org', 'DEL-A-CODE', '--dry-run']);
+  const run = runScript(['--org', A.orgId, '--dry-run']);
   const out = run.stdout;
   check('2. --dry-run: τελείωσε κανονικά', run.status === 0 && out.includes('--dry-run: δεν σβήστηκε τίποτα'), run.stderr.trim());
   check('…τύπωσε πρώτα τον προορισμό, με το Storage', out.startsWith('Προορισμός: emulator (Firestore 127.0.0.1:8180, Auth 127.0.0.1:9199, Storage 127.0.0.1:9290), project demo-stocktracer'));
-  check('…βρήκε τον Α από τον κωδικό, χωρίς διάκριση κεφαλαίων', out.includes(`«${A.name}» (${A.orgId})`));
+  check('…βρήκε τον Α από το id του', out.includes(`«${A.name}» (${A.orgId})`));
   check('…σωστά πλήθη', out.includes(`Έγγραφα:        ${treeA0.length} (`) && out.includes('Χρήστες Auth:   3') && out.includes('Αρχεία Storage: 2'), out.split('\n').slice(2, 7).join(' | '));
   check('…και σε βάθος (υποσυλλογές, κενά έγγραφα)', out.includes('items 2') && out.includes('locations 2'));
   await unchanged('μετά το --dry-run');
@@ -184,11 +187,11 @@ const unchanged = async (label) => {
 
 // ── 3. Διαγραφή του Α ──
 {
-  const run = runScript(['--org', A.orgCode]);
+  const run = runScript(['--org', A.orgId]);
   check('3. Διαγραφή του Α: τελείωσε κανονικά', run.status === 0 && run.stdout.includes(`Σβήστηκε ο οργανισμός «${A.name}»`), (run.stderr || run.stdout).trim().slice(-300));
   check('…κανένα έγγραφο κάτω από τον Α', (await tree(orgFs(A.orgId))).length === 0);
-  check('…ούτε ο ίδιος ο οργανισμός ούτε ο κωδικός του', !(await exists(`${DB}/organizations/${A.orgId}`)) && !(await exists(`${DB}/orgCodes/${A.orgCode}`)));
-  check('…ούτε ο μετρητής αποτυχιών του κωδικού', !(await exists(attemptUrl(A))));
+  check('…ούτε ο ίδιος ο οργανισμός (ούτε το παλιό nameIndex του)', !(await exists(`${DB}/organizations/${A.orgId}`)) && !(await exists(`${orgFs(A.orgId)}/nameIndex/h1`)));
+  check('…τα παλιά global orgCodes και loginAttempts δεν αγγίχτηκαν (τα σβήνει το cleanup-legacy)', (await exists(`${DB}/orgCodes/${LEGACY_CODE}`)) && (await exists(attemptUrl)));
   check('…κανένας χρήστης Auth του, ούτε ο ορφανός', (await usersOf(A.orgId)).length === 0 && !(await auth.getUser(A.workerUid).then(() => true, () => false)));
   check('…κανένα αρχείο του', !(await photoExists(A.photos[0])) && !(await photoExists(A.photos[1])));
   const read = await fetch(`${orgFs(A.orgId)}/items/x`, { headers: { Authorization: `Bearer ${A.workerToken}` } });
@@ -211,17 +214,17 @@ const unchanged = async (label) => {
 // ── 5. Ξανά για τον Α ──
 {
   const treeB1 = await tree(orgFs(B.orgId));
-  const run = runScript(['--org', A.orgCode]);
+  const run = runScript(['--org', A.orgId]);
   check('5. Ξανά για τον Α: «Δεν βρέθηκε οργανισμός», τίποτα δεν σβήνεται', run.status === 1 && run.stderr.includes('Δεν βρέθηκε οργανισμός'), run.stderr.trim());
   check('…και ο Β ακόμη ίδιος', JSON.stringify(await tree(orgFs(B.orgId))) === JSON.stringify(treeB1) && JSON.stringify(await usersOf(B.orgId)) === JSON.stringify(usersB0));
 }
 
-// ── 6. Οργανισμός χωρίς orgCodes: βρίσκεται και σβήνεται με το id του ──
+// ── 6. Οργανισμός χωρίς παλιά δεδομένα: σβήνεται κανονικά ──
 {
   const dry = runScript(['--org', B.orgId, '--dry-run']);
-  check('6. Β με το id του, --dry-run: βρέθηκε, χωρίς κωδικό οργανισμού', dry.status === 0 && dry.stdout.includes(`«${B.name}» (${B.orgId})`) && !dry.stdout.includes('orgCodes/') && !dry.stdout.includes('κωδικός '), (dry.stderr || dry.stdout).trim().slice(-300));
+  check('6. Β, --dry-run: βρέθηκε', dry.status === 0 && dry.stdout.includes(`«${B.name}» (${B.orgId})`) && !dry.stdout.includes('orgCodes'), (dry.stderr || dry.stdout).trim().slice(-300));
   const run = runScript(['--org', B.orgId]);
-  check('Β: η διαγραφή δεν αποτυγχάνει χωρίς orgCodes', run.status === 0 && run.stdout.includes(`Σβήστηκε ο οργανισμός «${B.name}»`), (run.stderr || run.stdout).trim().slice(-300));
+  check('Β: η διαγραφή τελείωσε', run.status === 0 && run.stdout.includes(`Σβήστηκε ο οργανισμός «${B.name}»`), (run.stderr || run.stdout).trim().slice(-300));
   check('…κανένα έγγραφο, κανένας χρήστης Auth, κανένα αρχείο', (await tree(orgFs(B.orgId))).length === 0 && !(await exists(`${DB}/organizations/${B.orgId}`)) && (await usersOf(B.orgId)).length === 0 && !(await photoExists(B.photos[0])));
 }
 

@@ -94,11 +94,11 @@ describe('preflight: build του client', () => {
 
 describe('preflight: functions', () => {
   it('μόνο οι functions της παραγωγής', () => {
-    assert.deepEqual(failed(checkExports(['loginWithCode', 'onJobSubmitted', 'dailySummary'])), []);
+    assert.deepEqual(failed(checkExports(['createAccessCode', 'onJobSubmitted', 'dailySummary'])), []);
     const bad = failed(checkExports(['loginWithCode', 'e2eRunJobSubmitted', 'registerCode', 'legacyOnJobSubmitted']));
     assert.equal(bad.length, 2);
-    assert.match(bad[0], /e2eRunJobSubmitted, registerCode, legacyOnJobSubmitted/);
-    assert.match(bad[1], /Λείπουν: onJobSubmitted/);
+    assert.match(bad[0], /loginWithCode, e2eRunJobSubmitted, registerCode, legacyOnJobSubmitted/);
+    assert.match(bad[1], /Λείπουν: createAccessCode, onJobSubmitted/);
   });
 
   it('σύγκριση build: ίδια, παλιό, με αρχείο που περισσεύει', () => {

@@ -94,15 +94,15 @@ export const scanBundle = (texts, env) => {
   return results;
 };
 
-const FORBIDDEN_EXPORT = /^(e2e|legacy)|^registerCode$/;
-const REQUIRED_EXPORTS = ['loginWithCode', 'onJobSubmitted'];
+const FORBIDDEN_EXPORT = /^(e2e|legacy)|^(registerCode|loginWithCode)$/;
+const REQUIRED_EXPORTS = ['createAccessCode', 'onJobSubmitted'];
 
 /** Οι functions που θα ανέβουν: καμία των emulators ή παλιά, και οι βασικές υπάρχουν. */
 export const checkExports = (names) => {
   const forbidden = names.filter((name) => FORBIDDEN_EXPORT.test(name));
   const missing = REQUIRED_EXPORTS.filter((name) => !names.includes(name));
   return [
-    forbidden.length === 0 ? pass('Καμία function e2e*, legacy* ή registerCode') : fail(`Εξάγονται: ${forbidden.join(', ')}`),
+    forbidden.length === 0 ? pass('Καμία function e2e*, legacy*, registerCode ή loginWithCode') : fail(`Εξάγονται: ${forbidden.join(', ')}`),
     missing.length === 0 ? pass(`Εξάγονται οι ${names.length} functions: ${names.join(', ')}`) : fail(`Λείπουν: ${missing.join(', ')}`),
   ];
 };

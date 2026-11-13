@@ -3,15 +3,15 @@
 // συσκευασία, αν λείπει, και δεν πειράζει τίποτε άλλο.
 //
 //   Emulator:   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
-//               npm run seed-products --prefix functions -- --org "k7m2 p9xa"
+//               npm run seed-products --prefix functions -- --org "<id οργανισμού>"
 //   Παραγωγή:   GOOGLE_APPLICATION_CREDENTIALS=<service-account.json> GCLOUD_PROJECT=<project> \
-//               npm run seed-products --prefix functions -- --org "k7m2 p9xa"
+//               npm run seed-products --prefix functions -- --org "<id οργανισμού>"
 import './require-node.mjs';
 import { FieldValue } from 'firebase-admin/firestore';
 import { connect, findOrg, resolveTarget, takeOrgArg } from './target.mjs';
 
 const { orgCollectionPath } = await import('../src/paths.ts');
-const { normalizeLabel } = await import('../src/codes.ts');
+const { normalizeLabel } = await import('../src/org-logic.ts');
 
 const PRODUCTS = [
   { name: 'Χλωρίνη', packageSizeMl: 1000 },
@@ -22,7 +22,7 @@ const PRODUCTS = [
 
 const org = await takeOrgArg(process.argv.slice(2));
 if (!org || org.rest.length > 0) {
-  console.error('Χρήση: seed-products.mjs --org <id ή κωδικός οργανισμού>');
+  console.error('Χρήση: seed-products.mjs --org <id οργανισμού>');
   process.exit(1);
 }
 

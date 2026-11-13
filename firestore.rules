@@ -2,13 +2,14 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Η σύνδεση γίνεται με κωδικό οργανισμού + όνομα + κωδικό μέσω Cloud Function
-    // (functions/src/index.ts), που δίνει custom token με uid = id του κωδικού και claim `orgId`.
-    // Πρόσβαση έχει μόνο όποιος έχει κωδικό που υπάρχει ακόμα: η διαγραφή του κόβει αμέσως την πρόσβαση.
+    // Η σύνδεση γίνεται με email + κωδικό απευθείας στο Firebase Auth. Κάθε χρήστης έχει claim `orgId` και έγγραφο
+    // accessCodes/{uid} στον οργανισμό του (τα φτιάχνουν οι callables του functions/src/index.ts και το script
+    // create-organization). Πρόσβαση έχει μόνο όποιος έχει έγγραφο που υπάρχει ακόμα: η διαγραφή του κόβει αμέσως
+    // την πρόσβαση.
     //
     // Τα δεδομένα κάθε οργανισμού είναι στο organizations/{orgId}/… και οι συναρτήσεις παίρνουν τον
     // οργανισμό της διαδρομής (`org`). Στο root δεν υπάρχει κανένα match εκτός από τον ίδιο τον οργανισμό:
-    // όλα τα υπόλοιπα (orgCodes, loginAttempts, και κάθε άλλη διαδρομή) απορρίπτονται (deny by default).
+    // όλα τα υπόλοιπα (και τα παλιά orgCodes, loginAttempts) απορρίπτονται (deny by default).
     //
     // Ρόλοι (πεδίο `role` στο accessCodes/{uid}, κενό = Εργάτης):
     //   Διαχειριστής (admin): τα πάντα μέσα στον οργανισμό του.
@@ -404,8 +405,7 @@ service cloud.firestore {
     }
 
     // ── Οργανισμοί ──
-    // Ο οργανισμός: τον βλέπουν μόνο τα μέλη του, τον γράφει μόνο ο server. Το orgCodes (κωδικός →
-    // οργανισμός) δεν έχει match: καμία πρόσβαση από τον client.
+    // Ο οργανισμός: τον βλέπουν μόνο τα μέλη του, τον γράφει μόνο ο server.
     match /organizations/{orgId} {
       allow read: if inOrg(orgId);
       allow write: if false;
@@ -480,9 +480,9 @@ service cloud.firestore {
         allow delete: if canDeleteNotificationSettings(orgId, uid);
       }
 
-      // nameIndex, notificationLog: μόνο server (καμία πρόσβαση από τον client).
+      // notificationLog: μόνο server (καμία πρόσβαση από τον client). Το παλιό nameIndex δεν έχει match: ό,τι έμεινε το σβήνει το cleanup-legacy.
     }
 
-    // orgCodes, loginAttempts: μόνο server. Κάθε άλλη διαδρομή του root: καμία πρόσβαση.
+    // Κάθε άλλη διαδρομή του root (και τα παλιά orgCodes, loginAttempts): καμία πρόσβαση.
   }
 }

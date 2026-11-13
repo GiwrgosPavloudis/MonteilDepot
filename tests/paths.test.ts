@@ -10,7 +10,7 @@ import { DATA_COLLECTIONS as SERVER } from '../functions/src/paths.ts';
 import { DATA_COLLECTIONS as CLIENT } from '../src/lib/firestorePaths.ts';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const SERVER_ONLY = ['nameIndex', 'notificationLog'];
+const SERVER_ONLY = ['notificationLog'];
 
 const filesIn = (dir: string, extensions: string[]): string[] =>
   readdirSync(path.join(ROOT, dir)).flatMap((name) => {
@@ -164,16 +164,17 @@ describe('κεντρικές διαδρομές Firestore', () => {
 
     it('κάθε script που γράφει στη βάση θέλει --org (εκτός από το create-organization, που φτιάχνει τον οργανισμό)', () => {
       const writers = filesIn('functions/scripts', ['.mjs']).filter((file) => /\bconnect\(/.test(readFileSync(path.join(ROOT, file), 'utf8')));
-      // Δουλεύουν σε όλους τους οργανισμούς: το create-organization φτιάχνει οργανισμό, το migrate-emails παίρνει το orgId από το CSV.
-      const exempt = writers.filter((file) => file.endsWith('create-organization.mjs') || file.endsWith('migrate-emails.mjs'));
-      assert.equal(exempt.length, 2);
+      // Δουλεύουν σε όλους τους οργανισμούς: το create-organization φτιάχνει οργανισμό, το migrate-emails παίρνει το orgId
+      // από το CSV, το cleanup-legacy διατρέχει όλους τους οργανισμούς.
+      const exempt = writers.filter((file) => /(create-organization|migrate-emails|cleanup-legacy)\.mjs$/.test(file));
+      assert.equal(exempt.length, 3);
       for (const file of writers.filter((name) => !exempt.includes(name))) {
         const text = readFileSync(path.join(ROOT, file), 'utf8');
         assert.match(text, /await takeOrgArg\(/, file);
         assert.match(text, /findOrg\(db, org\.key\)/, file);
         assert.doesNotMatch(text, /globalDocPath|collectionGroup/, file);
       }
-      assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['create-organization.mjs', 'delete-organization.mjs', 'migrate-emails.mjs', 'seed-products.mjs', 'set-role.mjs']);
+      assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['cleanup-legacy.mjs', 'create-organization.mjs', 'delete-organization.mjs', 'migrate-emails.mjs', 'seed-products.mjs', 'set-role.mjs']);
     });
 
     const serverFiles = filesIn('functions/src', ['.ts']).filter((file) => !file.endsWith('paths.ts'));
@@ -181,12 +182,13 @@ describe('κεντρικές διαδρομές Firestore', () => {
     // Αναφορές του server έξω από τους οργανισμούς, πέρα από τα global: καμία (από το βήμα 7).
     const SERVER_ROOT_ALLOWED: string[] = [];
     const touches = /\b(db|firestore|getFirestore\(\))\s*\.\s*(collection|doc|collectionGroup|recursiveDelete)\b|\bcollectionGroup\b|\bgetStorage\b|firebase-admin\/storage|\.bucket\s*\(/;
-    // Τα μόνα αρχεία που αγγίζουν τη βάση: το shared.ts (functions), το create-org.ts και το delete-org.ts
-    // (δημιουργία και διαγραφή οργανισμού, για τα scripts).
-    const DB_FILES = ['shared.ts', 'create-org.ts', 'delete-org.ts'];
-    const viaPaths = /db\.(collection|doc)\((globalCollectionPath|globalDocPath|orgCollectionPath|orgDocPath)\(|db\.doc\(write\.path\)/;
+    // Τα μόνα αρχεία που αγγίζουν τη βάση: το shared.ts (functions), το create-org.ts, το delete-org.ts και το
+    // cleanup-legacy.ts (δημιουργία, διαγραφή οργανισμού και καθαρισμός παλιών δεδομένων, για τα scripts).
+    const DB_FILES = ['shared.ts', 'create-org.ts', 'delete-org.ts', 'cleanup-legacy.ts'];
+    const viaPaths =
+      /db\.(collection|doc)\((globalCollectionPath|globalDocPath|orgCollectionPath|orgDocPath|legacyGlobalCollectionPath|legacyOrgCollectionPath)\(|db\.doc\(write\.path\)/;
 
-    it('μόνο το shared.ts, το create-org.ts και το delete-org.ts αγγίζουν τη βάση, και μόνο με διαδρομές του paths.ts', () => {
+    it('μόνο το shared.ts, το create-org.ts, το delete-org.ts και το cleanup-legacy.ts αγγίζουν τη βάση, και μόνο με διαδρομές του paths.ts', () => {
       assert.deepEqual(SERVER_ROOT_ALLOWED, []);
       const outside = offenders(serverFiles.filter((file) => !DB_FILES.some((name) => file.endsWith(name))), touches);
       assert.deepEqual(outside, []);
@@ -222,13 +224,31 @@ describe('κεντρικές διαδρομές Firestore', () => {
     it('ο paths.ts επιβάλλει orgId validation και έχει τα σωστά global collections', async () => {
       const { GLOBAL_COLLECTIONS, orgCollectionPath, orgDocPath, orgTriggerPath, globalCollectionPath } = await import('../functions/src/paths.ts');
       // GLOBAL_COLLECTIONS πρέπει να είναι ακριβώς αυτά.
-      assert.deepEqual(GLOBAL_COLLECTIONS.sort(), ['loginAttempts', 'orgCodes', 'organizations'].sort());
+      assert.deepEqual([...GLOBAL_COLLECTIONS], ['organizations']);
       // orgTriggerPath δεν πρέπει να επιτρέψει κενό ή άκυρο orgId (θα ρίξει όταν κληθεί).
       // Αυτό δεν μπορούμε να ελέγξουμε εδώ γιατί ο segment δεν καλείται, αλλά το ελέγχουμε στο runtime test παρακάτω.
       assert.ok(typeof orgCollectionPath === 'function');
       assert.ok(typeof orgDocPath === 'function');
       assert.ok(typeof orgTriggerPath === 'function');
       assert.ok(typeof globalCollectionPath === 'function');
+    });
+
+    it('τα παλιά υπολείμματα της σύνδεσης με 4ψήφιο τα αγγίζει μόνο το cleanup-legacy', async () => {
+      const { DATA_COLLECTIONS, GLOBAL_COLLECTIONS, LEGACY_GLOBAL_COLLECTIONS, LEGACY_ORG_COLLECTIONS, legacyOrgCollectionPath } = await import('../functions/src/paths.ts');
+      assert.deepEqual([...LEGACY_GLOBAL_COLLECTIONS].sort(), ['loginAttempts', 'orgCodes']);
+      assert.deepEqual([...LEGACY_ORG_COLLECTIONS], ['nameIndex']);
+      for (const name of [...LEGACY_GLOBAL_COLLECTIONS, ...LEGACY_ORG_COLLECTIONS]) {
+        assert.ok(!(GLOBAL_COLLECTIONS as readonly string[]).includes(name) && !(DATA_COLLECTIONS as readonly string[]).includes(name), name);
+      }
+      assert.equal(legacyOrgCollectionPath('org-a', 'nameIndex'), 'organizations/org-a/nameIndex');
+      assert.throws(() => legacyOrgCollectionPath('a/b', 'nameIndex'), /Άκυρο orgId/);
+      // Καμία αναφορά τους στον κώδικα εκτός από το paths.ts και το cleanup-legacy (ούτε στον client ούτε στα rules ως match).
+      const files = [...filesIn('functions/src', ['.ts']), ...filesIn('functions/scripts', ['.mjs']), ...filesIn('src', ['.ts', '.tsx'])].filter(
+        (file) => !/(paths|cleanup-legacy)\.ts$|cleanup-legacy\.mjs$/.test(file)
+      );
+      assert.deepEqual(offenders(files, /\b(orgCodes|loginAttempts|nameIndex)\b/, /^\s*(\/\/|\*|\/\*)/), []);
+      const rules = readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+      assert.doesNotMatch(rules, /match \/(orgCodes|loginAttempts|nameIndex)\b/);
     });
 
     it('τα org paths ρίχνουν σφάλμα σε άκυρο orgId', async () => {

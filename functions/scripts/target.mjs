@@ -1,5 +1,5 @@
 // Πού γράφει ένα script: emulator ή παραγωγή, και τίποτα ασαφές. Το χρησιμοποιούν το create-organization, το
-// set-role και τα σενάρια browser (tests/e2e/orgs.mjs).
+// set-role, cleanup-legacy και τα σενάρια browser (tests/e2e/orgs.mjs).
 //
 //   Emulator:  FIRESTORE_EMULATOR_HOST και FIREBASE_AUTH_EMULATOR_HOST, και τα δύο. Με ένα μόνο, το άλλο θα έγραφε
 //              στην παραγωγή: το script αρνείται. Project: GCLOUD_PROJECT, αλλιώς demo-stocktracer.
@@ -52,46 +52,25 @@ export const resolveTarget = (env = process.env, { storage = false } = {}) => {
 };
 
 /**
- * Το υποχρεωτικό `--org <οργανισμός>` των scripts που γράφουν σε έναν οργανισμό: το id του οργανισμού (νέοι
- * οργανισμοί) ή ο παλιός κωδικός οργανισμού (όσοι έχουν ακόμη `orgCodes`). Επιστρέφει `key` (όπως δόθηκε, χωρίς
- * κενά στις άκρες· τα id έχουν κεφαλαία), `orgCode` (ο κανονικοποιημένος παλιός κωδικός, ή '' αν δεν μοιάζει με
- * κωδικό) και τα υπόλοιπα ορίσματα. null αν λείπει.
+ * Το υποχρεωτικό `--org <id οργανισμού>` των scripts που γράφουν σε έναν οργανισμό (το id του `organizations/{id}`,
+ * όπως το τυπώνει το create-organization). Επιστρέφει `key` (όπως δόθηκε, χωρίς κενά στις άκρες· τα id έχουν
+ * κεφαλαία) και τα υπόλοιπα ορίσματα. null αν λείπει ή δεν είναι έγκυρο id.
  */
 export const takeOrgArg = async (args) => {
-  const { isValidOrgCode, isValidOrgId, normalizeOrgCode } = await import('../src/org-logic.ts');
+  const { isValidOrgId } = await import('../src/org-logic.ts');
   const at = args.indexOf('--org');
   if (at < 0) return null;
   const key = String(args[at + 1] ?? '').trim();
-  const orgCode = normalizeOrgCode(key);
-  if (!key || !(isValidOrgId(key) || (orgCode && isValidOrgCode(orgCode)))) return null;
-  return { key, orgCode: orgCode && isValidOrgCode(orgCode) ? orgCode : '', rest: args.filter((_, i) => i !== at && i !== at + 1) };
+  if (!isValidOrgId(key)) return null;
+  return { key, rest: args.filter((_, i) => i !== at && i !== at + 1) };
 };
 
-/**
- * Το id του οργανισμού: πρώτα ως παλιός κωδικός (`orgCodes`, που μπορεί να μην υπάρχει), μετά ως id του
- * `organizations/{id}`. Αλλιώς σφάλμα.
- */
+/** Το id του οργανισμού, αν υπάρχει το `organizations/{id}`. Αλλιώς σφάλμα. */
 export const findOrg = async (db, key) => {
   const { globalDocPath } = await import('../src/paths.ts');
-  const { isValidOrgCode, isValidOrgId, normalizeOrgCode } = await import('../src/org-logic.ts');
-  const code = normalizeOrgCode(key);
-  if (code && isValidOrgCode(code)) {
-    const snap = await db.doc(globalDocPath('orgCodes', code)).get();
-    if (snap.exists && snap.get('orgId')) return String(snap.get('orgId'));
-  }
+  const { isValidOrgId } = await import('../src/org-logic.ts');
   if (isValidOrgId(key) && (await db.doc(globalDocPath('organizations', key)).get()).exists) return key;
-  throw new Error(`Δεν βρέθηκε οργανισμός «${key}» (ούτε ως κωδικός ούτε ως id).`);
-};
-
-/**
- * Ο παλιός κωδικός οργανισμού, μόνο αν υπάρχει πράγματι στο `orgCodes` και δείχνει σε αυτόν τον οργανισμό. Αλλιώς '':
- * οι νέοι οργανισμοί δεν έχουν κωδικό, και ένα id που μοιάζει με κωδικό δεν είναι κωδικός.
- */
-export const existingOrgCode = async (db, orgCode, orgId) => {
-  if (!orgCode) return '';
-  const { globalDocPath } = await import('../src/paths.ts');
-  const snap = await db.doc(globalDocPath('orgCodes', orgCode)).get();
-  return snap.exists && snap.get('orgId') === orgId ? orgCode : '';
+  throw new Error(`Δεν βρέθηκε οργανισμός με id «${key}».`);
 };
 
 /** Τα id όλων των οργανισμών (για scripts που δουλεύουν σε όλους, π.χ. migrate-emails --export). */

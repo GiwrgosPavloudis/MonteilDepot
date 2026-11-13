@@ -20,8 +20,7 @@ import { randomInt } from 'node:crypto';
 import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 
-import { cleanLabel } from './codes.ts';
-import { isValidOrgId, MAX_ORG_NAME_LENGTH, MIN_PASSWORD_LENGTH, normalizeEmail } from './org-logic.ts';
+import { cleanLabel, isValidOrgId, MAX_ORG_NAME_LENGTH, MIN_PASSWORD_LENGTH, normalizeEmail } from './org-logic.ts';
 import { globalDocPath, orgDocPath } from './paths.ts';
 
 export interface Target {

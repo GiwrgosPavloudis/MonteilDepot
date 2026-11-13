@@ -4,11 +4,11 @@ import { describe, it } from 'node:test';
 import {
   isActiveOrg,
   isFreshEvent,
-  isValidOrgCode,
+  cleanLabel,
   isValidOrgId,
   MAX_EVENT_AGE_MS,
-  MAX_ORG_CODE_LENGTH,
-  normalizeOrgCode,
+  MAX_LABEL_LENGTH,
+  normalizeLabel,
   runEach,
 } from '../functions/src/org-logic.ts';
 
@@ -54,29 +54,21 @@ describe('triggers', () => {
   });
 });
 
-describe('κωδικός οργανισμού', () => {
-  it('χωρίς διάκριση πεζών, κεφαλαίων, τόνων και κενών', () => {
-    const expected = 'καθαροτητα-7k2m';
-    for (const input of ['ΚΑΘΑΡΟΤΗΤΑ-7K2M', 'Καθαρότητα-7k2m', ' καθαρότητα-7K2m ', 'καθαρότητα -7k2m', 'ΚΑΘΑΡΌΤΗΤΑ-7k2M']) {
-      assert.equal(normalizeOrgCode(input), expected, input);
-    }
-  });
-
-  it('το τελικό σίγμα μετρά ως σ', () => {
-    assert.equal(normalizeOrgCode('Λάμψης-1'), normalizeOrgCode('λαμψησ-1'));
+describe('όνομα χρήστη', () => {
+  it('ένα κενό ανάμεσα στις λέξεις, χωρίς κενά στις άκρες', () => {
+    assert.equal(cleanLabel('  Νίκος   ο  Β \n'), 'Νίκος ο Β');
   });
 
   it('ό,τι δεν είναι κείμενο γίνεται κενό', () => {
-    for (const input of [undefined, null, 5, {}, []]) assert.equal(normalizeOrgCode(input), '');
+    for (const input of [undefined, null, 5, {}, []]) assert.equal(cleanLabel(input), '');
   });
 
   it('κόβεται στο μέγιστο μήκος', () => {
-    assert.equal(normalizeOrgCode('α'.repeat(100)).length, MAX_ORG_CODE_LENGTH);
+    assert.equal(cleanLabel('α'.repeat(100)).length, MAX_LABEL_LENGTH);
   });
 
-  it('δέχεται μόνο γράμματα, αριθμούς και παύλα', () => {
-    assert.equal(isValidOrgCode('καθαροτητα-7k2m'), true);
-    assert.equal(isValidOrgCode('abc123'), true);
-    for (const code of ['', '../x', 'a/b', 'a.b', '__x__', '!none']) assert.equal(isValidOrgCode(code), false, code);
+  it('χωρίς διάκριση πεζών, κεφαλαίων, τόνων και κενών· το τελικό σίγμα μετρά ως σ', () => {
+    for (const input of ['ΝΙΚΟΣ', 'Νίκος', 'νικοσ', ' νίκος ']) assert.equal(normalizeLabel(input), 'νικοσ', input);
+    assert.equal(normalizeLabel('Μαρία  Κ'), normalizeLabel('μαρια κ'));
   });
 });

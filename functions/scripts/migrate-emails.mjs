@@ -19,7 +19,7 @@
 // και βγάζει νέο σύνδεσμο. Λογαριασμός Auth που δεν υπήρχε (ο χρήστης δεν είχε συνδεθεί ποτέ) δημιουργείται με το ίδιο uid
 // και το claim { orgId }.
 //
-// Claim orgId: ο παλιός loginWithCode έβαζε το orgId στον λογαριασμό (setCustomUserClaims, στο ensureOrgClaim) μόνο από το
+// Claim orgId: η παλιά σύνδεση (loginWithCode, πια αφαιρεμένη) έβαζε το orgId στον λογαριασμό (setCustomUserClaims, στο ensureOrgClaim) μόνο από το
 // βήμα των οργανισμών και μετά, και αλλιώς μόνο ως developer claim μέσα στο custom token. Η σύνδεση με email δεν έχει custom
 // token, άρα το orgId πρέπει να είναι στον ΙΔΙΟ τον λογαριασμό: αν λείπει ή διαφέρει, το script το γράφει, κρατώντας τα άλλα claims. Οι σύνδεσμοι είναι μυστικά: το reset-links.csv δεν μπαίνει στο git (.gitignore).
 import './require-node.mjs';

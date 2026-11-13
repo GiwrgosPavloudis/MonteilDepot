@@ -1,57 +1,9 @@
-// Δημιουργία οργανισμού: ο τυχαίος κωδικός, ο έλεγχος «πού γράφει» του script και το σχέδιο εγγραφών.
+// Δημιουργία οργανισμού: ο έλεγχος «πού γράφει» του script και το σχέδιο εγγραφών.
 import assert from 'node:assert/strict';
-import { randomInt } from 'node:crypto';
 import { describe, it } from 'node:test';
 
 import { createOrganization, planOrganization } from '../functions/src/create-org.ts';
-import {
-  formatOrgCode,
-  generateOrgCode,
-  isValidOrgCode,
-  normalizeOrgCode,
-  ORG_CODE_ALPHABET,
-  ORG_CODE_LENGTH,
-} from '../functions/src/org-logic.ts';
 import { resolveTarget } from '../functions/scripts/target.mjs';
-
-describe('κωδικός οργανισμού', () => {
-  it('αλφάβητο: 31 χαρακτήρες, πεζά λατινικά και ψηφία, χωρίς 0/o και 1/l/i', () => {
-    assert.equal(ORG_CODE_ALPHABET.length, 31);
-    assert.equal(new Set(ORG_CODE_ALPHABET).size, 31);
-    assert.match(ORG_CODE_ALPHABET, /^[a-z2-9]+$/);
-    for (const confusing of ['0', 'o', '1', 'l', 'i']) assert.ok(!ORG_CODE_ALPHABET.includes(confusing), confusing);
-  });
-
-  it('μήκος 8: 31^8 ≈ 8,5 × 10^11 συνδυασμοί', () => {
-    assert.equal(ORG_CODE_LENGTH, 8);
-    assert.equal(ORG_CODE_ALPHABET.length ** ORG_CODE_LENGTH, 852_891_037_441);
-  });
-
-  it('κάθε θέση παίρνει κάθε χαρακτήρα του αλφαβήτου', () => {
-    for (let index = 0; index < ORG_CODE_ALPHABET.length; index += 1) {
-      assert.equal(generateOrgCode(() => index), ORG_CODE_ALPHABET[index].repeat(ORG_CODE_LENGTH));
-    }
-  });
-
-  it('με crypto.randomInt: σωστό μήκος και αλφάβητο, ήδη κανονικοποιημένος, έγκυρο id εγγράφου', () => {
-    const codes = Array.from({ length: 2000 }, () => generateOrgCode(randomInt));
-    for (const code of codes) {
-      assert.equal(code.length, ORG_CODE_LENGTH);
-      assert.ok([...code].every((char) => ORG_CODE_ALPHABET.includes(char)), code);
-      assert.equal(normalizeOrgCode(code), code);
-      assert.equal(isValidOrgCode(code), true);
-    }
-    // Κανένα διπλό σε 2000 (πιθανότητα σύγκρουσης ≈ 2·10⁻⁶), και όλοι οι χαρακτήρες εμφανίζονται.
-    assert.equal(new Set(codes).size, codes.length);
-    assert.equal(new Set(codes.join('')).size, ORG_CODE_ALPHABET.length);
-  });
-
-  it('όπως εμφανίζεται ή όπως πληκτρολογείται (κεφαλαία, κενά) δίνει το ίδιο id στο orgCodes', () => {
-    const code = 'k7m2p9xa';
-    assert.equal(formatOrgCode(code), 'k7m2 p9xa');
-    for (const typed of ['k7m2 p9xa', 'K7M2 P9XA', ' k7m2p9xa ', 'K7m2  p9Xa']) assert.equal(normalizeOrgCode(typed), code, typed);
-  });
-});
 
 describe('πού γράφει το script', () => {
   const both = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8180', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9199' };

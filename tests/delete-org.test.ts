@@ -1,10 +1,8 @@
 // Διαγραφή οργανισμού: η επιβεβαίωση με το όνομα και ο προορισμός με Storage. Η ίδια η διαγραφή ελέγχεται στο
 // σενάριο browser `delete-org` (δύο οργανισμοί, ο Β μένει ανέγγιχτος).
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
 
-import { orgAttemptKey } from '../functions/src/codes.ts';
 import { confirmsName } from '../functions/src/delete-org.ts';
 import { orgStoragePrefix } from '../functions/src/paths.ts';
 import { resolveTarget } from '../functions/scripts/target.mjs';
@@ -63,9 +61,5 @@ describe('διαδρομές της διαγραφής', () => {
   it('τα αρχεία μόνο μέσα στον οργανισμό', () => {
     assert.equal(orgStoragePrefix('org-a'), 'organizations/org-a/');
     for (const bad of ['', 'a/b']) assert.throws(() => orgStoragePrefix(bad), /Άκυρο orgId/);
-  });
-
-  it('ο μετρητής αποτυχιών είναι ο ίδιος που γράφει η σύνδεση', () => {
-    assert.equal(orgAttemptKey('k7m2p9xa'), `org_${createHash('sha256').update('k7m2p9xa').digest('hex').slice(0, 32)}`);
   });
 });

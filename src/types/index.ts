@@ -226,8 +226,8 @@ export interface JobConsumable {
 export type Role = 'admin' | 'worker';
 
 /**
- * Ένας χρήστης (κωδικός πρόσβασης). Ο ίδιος ο κωδικός **δεν** είναι εδώ: αποθηκεύεται μόνο ως
- * scrypt hash με salt στο `nameIndex` (μόνο server) και δεν μπορεί να εμφανιστεί ξανά.
+ * Ένας χρήστης του οργανισμού (έγγραφο `accessCodes/{uid}`). Ο κωδικός **δεν** είναι εδώ: τον κρατά μόνο το
+ * Firebase Auth και δεν μπορεί να εμφανιστεί ξανά.
  */
 export interface AccessCode {
   id: string;

@@ -37,7 +37,8 @@ const SUITES = [
   { name: 'notify-devices', clear: true },
   { name: 'org-isolation', clear: true, rootFixtures: ['accessCodes', 'itemPrices', 'items', 'jobConsumables', 'jobCosts', 'jobs', 'locationStats', 'locations', 'movements', 'notificationSettings', 'userPrefs'] },
   { name: 'org-functions', clear: true },
-  { name: 'delete-org', clear: true },
+  { name: 'delete-org', clear: true, rootFixtures: ['orgCodes', 'loginAttempts'] },
+  { name: 'cleanup-legacy', clear: true, rootFixtures: ['orgCodes', 'loginAttempts'] },
 ];
 
 const filters = process.argv.slice(2);
