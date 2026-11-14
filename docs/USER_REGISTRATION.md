@@ -115,7 +115,7 @@ GOOGLE_APPLICATION_CREDENTIALS=<service-account.json> GCLOUD_PROJECT=<project> \
 7. **Έξοδος:** το όνομα και το id του οργανισμού, ο Διαχειριστής και το email. **Ο κωδικός δεν τυπώνεται** ούτε
    αποθηκεύεται από εμάς· τον κρατά μόνο το Auth.
 
-Άλλα scripts δέχονται `--org` με το **id του οργανισμού** (ή, για παλιούς οργανισμούς, τον παλιό κωδικό):
+Προσοχή: στο `create-organization` το `--org` είναι το **όνομα** του οργανισμού. Στα άλλα scripts είναι το **id του οργανισμού** (το τυπώνει το `create-organization`):
 `delete-organization`, `set-role`, `seed-products`.
 
 ---
@@ -177,17 +177,37 @@ GOOGLE_APPLICATION_CREDENTIALS=<service-account.json> GCLOUD_PROJECT=<project> \
 
 ---
 
-## 4. Ιστορικό
+## 4. Μετάβαση από την παλιά σύνδεση
 
 Πριν από αυτό το μοντέλο η σύνδεση γινόταν με **κωδικό οργανισμού + όνομα + 4ψήφιο κωδικό**, μέσω της callable
-`loginWithCode` και custom token. Η σύνδεση αυτή **καταργείται**, μαζί με:
+`loginWithCode` και custom token. Αυτά **έχουν αφαιρεθεί από τον κώδικα**: η `loginWithCode`, το rate limit και το hash
+(`functions/src/codes.ts`), η επιλογή οργανισμού με κωδικό (`--org <κωδικός>` στα scripts, τώρα μόνο το id). Τα rules δεν
+έχουν match για τα παλιά `orgCodes`, `loginAttempts`, `nameIndex`.
 
-- το `orgCodes/{κωδικός}` (κωδικός οργανισμού → `orgId`) και το πεδίο `code` του οργανισμού,
-- το `nameIndex` (hash και salt των 4ψήφιων, μοναδικότητα ονομάτων) και το `functions/src/codes.ts` που το
-  υπηρετούσε,
-- τη `loginWithCode`, το `loginAttempts` (rate limit) και το πεδίο `code` του πρώτου Διαχειριστή.
+Σε μια βάση που τα είχε, μένουν **παλιά δεδομένα**, που δεν τα διαβάζει κανείς:
 
-**Κατάσταση:** η εφαρμογή και τα scripts δεν γράφουν πια `orgCodes` ούτε `nameIndex`, και η οθόνη σύνδεσης δεν
-χρησιμοποιεί τη `loginWithCode`. Η πλήρης αφαίρεση (κώδικας `loginWithCode`, `codes.ts`, και τα παλιά έγγραφα στη
-βάση) γίνεται στο **migration/cleanup**. Μέχρι τότε τα scripts διαγραφής δέχονται και παλιούς οργανισμούς, και
-δεν αποτυγχάνουν όταν το `orgCodes` λείπει.
+| Παλιό δεδομένο | Πού | Τι το σβήνει |
+|---|---|---|
+| `orgCodes/{κωδικός}`, `loginAttempts/{key}` | root | `cleanup-legacy` |
+| `organizations/{id}/nameIndex/{hash}` (hash και salt των 4ψήφιων) | κάθε οργανισμός | `cleanup-legacy` (ή `delete-organization`, αν σβήνεται ο οργανισμός) |
+| πεδίο `code` στο `organizations/{id}` | κάθε παλιός οργανισμός | `cleanup-legacy` |
+
+```bash
+# Μόνο ανάγνωση: τι υπάρχει και ποιοι χρήστες δεν έχουν email
+npm run cleanup-legacy --prefix functions -- --dry-run
+# Σβήσιμο (στην παραγωγή ζητά να πληκτρολογηθεί το id του project)
+npm run cleanup-legacy --prefix functions
+```
+
+Προορισμός όπως στα άλλα scripts (emulator με `FIRESTORE_EMULATOR_HOST` **και** `FIREBASE_AUTH_EMULATOR_HOST`, παραγωγή με
+`GOOGLE_APPLICATION_CREDENTIALS` και `GCLOUD_PROJECT`). Δεν αγγίζει χρήστες Auth ούτε δεδομένα οργανισμών, και είναι
+idempotent. Αν υπάρχουν χρήστες χωρίς email στο `accessCodes` (δεν μπορούν να συνδεθούν), τους τυπώνει ως προειδοποίηση·
+αυτούς τους περνά στο email το `migrate-emails` (κρατά το ίδιο uid, άρα όλα τους τα δεδομένα):
+
+```bash
+npm run migrate-emails --prefix functions -- --export                  # χρήστες χωρίς email → CSV (orgId,uid,email,label,role)
+npm run migrate-emails --prefix functions -- --file migration.csv --dry-run --no-links
+npm run migrate-emails --prefix functions -- --file migration.csv      # εκτέλεση· βγάζει reset-links.csv (λήγουν σε ~1 ώρα)
+```
+
+Η σειρά για την παραγωγή (backup, deploy, καθαρισμός) είναι στην ενότητα Ι του [DEPLOY_CHECKLIST](DEPLOY_CHECKLIST.md).

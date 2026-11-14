@@ -1,4 +1,7 @@
-# Checklist: πρώτο deploy στο `monteil-depot` (δοκιμαστικό)
+# Checklist: deploy στο `monteil-depot`
+
+Η σύνδεση γίνεται με **email + κωδικό** (Firebase Auth). Για μια βάση που έχει ακόμη τα παλιά δεδομένα της σύνδεσης με
+κωδικό οργανισμού + 4ψήφιο, δες την ενότητα **Ι** στο τέλος (μετάβαση και καθαρισμός).
 
 Ένα βήμα ανά γραμμή, με τη σειρά που γίνονται. **Console** = κάνεις κλικ στον browser. **Εντολή** = τρέχεις στο
 PowerShell, στον φάκελο του έργου, εκτός αν λέει αλλιώς. Μην προχωράς στο επόμενο βήμα αν ο έλεγχος δεν βγαίνει.
@@ -27,7 +30,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 | 7 | Console | ⚙ → **Usage and billing** → Details & settings → **Modify plan** → **Blaze**, με λογαριασμό χρέωσης | Η ίδια σελίδα γράφει «Blaze» |
 | 8 | Console | Google Cloud → **Billing** → **Budgets & alerts** → Create budget: project `monteil-depot`, ποσό π.χ. 5 €, ειδοποιήσεις 50/90/100%, email στον εαυτό σου | Το budget φαίνεται στη λίστα. Είναι **μόνο ειδοποίηση**, δεν σταματά τη χρέωση |
 | 9 | Console | **Firestore Database** → Create database → Standard edition → **Location: `europe-west1` (Belgium)** → **production mode** | Η καρτέλα Data ανοίγει άδεια. Η περιοχή **δεν αλλάζει ποτέ**: διάλεξε `europe-west1`, ίδια με τις functions, όχι `eur3` (για τα triggers σε `eur3` τα έγγραφα της Google δεν συμφωνούν μεταξύ `europe-west1` και `europe-west4`) |
-| 10 | Console | **Authentication** → Get started. Κανένας provider (τα custom tokens δεν χρειάζονται) | Η καρτέλα Users ανοίγει άδεια |
+| 10 | Console | **Authentication** → Get started → **Sign-in method** → **Email/Password** ON (το «Email link» OFF). **Settings** → User actions → **Email enumeration protection** ON· **Password policy**: ελάχιστο 8, Require· **Authorized domains**: `monteil-depot.web.app`, `monteil-depot.firebaseapp.com` και το domain της εφαρμογής αν υπάρχει. **Templates** → Password reset → γλώσσα Ελληνικά, Sender name `Monteil Depot`, και στο Project settings → Public-facing name `Monteil Depot` | Η καρτέλα Users ανοίγει· στο Sign-in method φαίνεται το Email/Password «Enabled» |
 | 11 | Console | **Storage** → Get started → production mode → ίδια περιοχή (`europe-west1`) | Η καρτέλα Files δείχνει τον κάδο. **Γράψε το όνομά του** (`gs://monteil-depot.firebasestorage.app` ή `…appspot.com`): χρειάζεται στα βήματα 14 και 30 |
 | 12 | Console | **Hosting** → Get started (απλώς Next μέχρι το τέλος· το deploy γίνεται με εντολή) | Η σελίδα Hosting δείχνει το site `monteil-depot` |
 | 13 | Console | ⚙ → Project settings → **Your apps** → Web app (`</>`), όνομα π.χ. «Monteil Depot», χωρίς Hosting | Φαίνεται το `firebaseConfig` με `apiKey`, `projectId: "monteil-depot"` κ.λπ. |
@@ -57,7 +60,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
 | 24 | Εντολή | `firebase deploy --only firestore:rules,storage`. Στο πρώτο deploy των `storage.rules` ζητά δικαίωμα για cross-service rules (τα Storage rules διαβάζουν τον ρόλο από τη Firestore): **ναι** | «Deploy complete!». Console → Firestore → Rules και Storage → Rules: ημερομηνία σήμερα |
-| 25 | Εντολή | `firebase deploy --only functions`. Την πρώτη φορά ενεργοποιεί APIs (Cloud Functions, Cloud Build, Artifact Registry, Eventarc, Run, Scheduler) και κρατά λίγα λεπτά. Αν ρωτήσει για cleanup policy εικόνων: ναι, 1 ημέρα. Αν τα triggers αποτύχουν με μήνυμα για δικαιώματα/«first time using 2nd gen»: περίμενε 5 λεπτά και ξανά την ίδια εντολή | «Deploy complete!». `firebase functions:list`: 10 functions (`createAccessCode`, `dailySummary`, `deleteAccessCode`, `loginWithCode`, `notifyOnOutReport`, `onJobSubmitted`, `resetAccessCode`, `sendSummaryNow`, `sendTestNotification`, `setAccessCodeRole`), όλες `europe-west1`, **καμία** `e2e…` |
+| 25 | Εντολή | `firebase deploy --only functions`. Την πρώτη φορά ενεργοποιεί APIs (Cloud Functions, Cloud Build, Artifact Registry, Eventarc, Run, Scheduler) και κρατά λίγα λεπτά. Αν ρωτήσει για cleanup policy εικόνων: ναι, 1 ημέρα. Αν τα triggers αποτύχουν με μήνυμα για δικαιώματα/«first time using 2nd gen»: περίμενε 5 λεπτά και ξανά την ίδια εντολή | «Deploy complete!». `firebase functions:list`: 10 functions (`createAccessCode`, `dailySummary`, `deleteAccessCode`, `notifyOnOutReport`, `onJobSubmitted`, `resetAccessCode`, `sendSummaryNow`, `sendTestNotification`, `setAccessCodeEmail`, `setAccessCodeRole`), όλες `europe-west1`, **καμία** `e2e…` και **καμία** `loginWithCode`. Αν το Firebase ρωτήσει «delete the following functions?» για functions που δεν υπάρχουν πια στον κώδικα (π.χ. `loginWithCode` από παλιό deploy): ναι |
 | 26 | Εντολή | `firebase deploy --only hosting` | «Hosting URL: https://monteil-depot.web.app». Η σελίδα ανοίγει στην οθόνη σύνδεσης (όχι «Λείπουν ρυθμίσεις», όχι 404). Cache (τοπικά δεν ελέγχεται: ο emulator στα Windows αγνοεί τα headers): `curl.exe -sI https://monteil-depot.web.app/sw.js` → `cache-control: no-cache`· το ίδιο για `/` και `/manifest.webmanifest`· ένα αρχείο του `assets/` (όνομα από το `dist/assets`) → `cache-control: public, max-age=31536000, immutable` |
 
 ## ΣΤ. CORS του κάδου (για τις φωτογραφίες)
@@ -79,8 +82,8 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
 | 31 | Εντολή | `$env:GOOGLE_APPLICATION_CREDENTIALS='C:\keys\monteil-depot.json'` και `$env:GCLOUD_PROJECT='monteil-depot'` | `echo $env:GCLOUD_PROJECT` → `monteil-depot` |
-| 32 | Εντολή | `npm run create-organization --prefix functions -- "ΔΟΚΙΜΗ – να σβηστεί" "Δοκιμή Διαχειριστής" --dry-run` | Πρώτη γραμμή «Προορισμός: ΠΑΡΑΓΩΓΗ, project monteil-depot», και «--dry-run: δεν γράφεται τίποτα» |
-| 33 | Εντολή | Η ίδια εντολή **χωρίς** `--dry-run` | Τυπώνει μία φορά κωδικό οργανισμού και 4ψήφιο. Βάλ' τα **μόνο** σε password manager (όχι σε αρχείο του έργου). Console → Firestore: `organizations/{id}` και `orgCodes/{κωδικός}` υπάρχουν· Authentication: ένας χρήστης |
+| 32 | Εντολή | `npm run create-organization --prefix functions -- --org "ΔΟΚΙΜΗ – να σβηστεί" --name "Δοκιμή Διαχειριστής" --email <το email σου> --dry-run` (το `--org` εδώ είναι το **όνομα** του οργανισμού) | Πρώτη γραμμή «Προορισμός: ΠΑΡΑΓΩΓΗ, project monteil-depot», και «--dry-run: δεν γράφεται τίποτα». Δεν τυπώνει κωδικό |
+| 33 | Εντολή | Η ίδια εντολή **χωρίς** `--dry-run`. Ζητά τον κωδικό του Διαχειριστή από το πληκτρολόγιο, χωρίς echo, δύο φορές (≥ 8 χαρακτήρες)· **μην** χρησιμοποιήσεις `--password` (μένει στο ιστορικό του shell) | Τυπώνει «Δημιουργήθηκε ο οργανισμός … (<id>)», το όνομα και το email του Διαχειριστή. **Σημείωσε το id** (χρειάζεται στα `--org` των άλλων scripts). Ο κωδικός δεν τυπώνεται ούτε αποθηκεύεται: βάλ' τον σε password manager. Console → Firestore: `organizations/{id}` και `organizations/{id}/accessCodes/{uid}`· Authentication: ένας χρήστης με το email |
 
 ## Η. Έλεγχοι μετά το deploy
 
@@ -88,10 +91,10 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
-| 34 | Κινητό | Άνοιγμα `https://monteil-depot.web.app`, σύνδεση με κωδικό οργανισμού, «Δοκιμή Διαχειριστής» και 4ψήφιο | Μπαίνει· το Απόθεμα είναι άδειο. Η οθόνη σύνδεσης δεν προσφέρει εγγραφή |
-| 35 | Κινητό | Αποσύνδεση και σύνδεση με λάθος 4ψήφιο, και μετά με λάθος κωδικό οργανισμού | Και τα δύο: «Λάθος στοιχεία. Δοκιμάστε ξανά.» |
-| 36 | Εντολή | `firebase functions:log --only loginWithCode` | Κανένα `iam.serviceAccounts.signBlob` ή `PERMISSION_DENIED` (αλλιώς: βήμα 15) |
-| 37 | Κινητό | Από τους Κωδικούς: ένας Εργάτης. Σύνδεση ως Εργάτης σε δεύτερη συσκευή | Ο Εργάτης βλέπει μόνο Απόθεμα και Εργασίες, χωρίς τιμές ή κόστος |
+| 34 | Κινητό | Άνοιγμα `https://monteil-depot.web.app`, σύνδεση με το email και τον κωδικό του Διαχειριστή | Μπαίνει· το Απόθεμα είναι άδειο. Η οθόνη σύνδεσης δεν προσφέρει εγγραφή |
+| 35 | Κινητό | Αποσύνδεση και σύνδεση με λάθος κωδικό, και μετά με email που δεν υπάρχει | Και τα δύο: «Λάθος email ή κωδικός.». «Ξέχασα τον κωδικό μου» με το email του Διαχειριστή → έρχεται email επαναφοράς στα ελληνικά, από το «Monteil Depot» |
+| 36 | Εντολή | `firebase functions:log --only createAccessCode` (μετά το βήμα 37) | Κανένα `PERMISSION_DENIED` ή σφάλμα Auth |
+| 37 | Κινητό | Από το μενού → «Χρήστες»: ένας Εργάτης (όνομα, email, κωδικός ≥ 8). Σύνδεση ως Εργάτης σε δεύτερη συσκευή | Ο Εργάτης βλέπει μόνο Απόθεμα και Εργασίες, χωρίς τιμές ή κόστος |
 | 38 | Κινητό | Ως Διαχειριστής: ένα είδος (ή εισαγωγή PDF)· ως Εργάτης: «Τελείωσε» | Η Παραγγελία του Διαχειριστή δείχνει το είδος. `firebase functions:log --only notifyOnOutReport` χωρίς σφάλμα |
 | 39 | Κινητό | Ως Εργάτης: εργασία με ένα υγρό, check-out **με φωτογραφία**, υποβολή | `firebase functions:log --only onJobSubmitted` χωρίς σφάλμα. Ως Διαχειριστής: Λεπτομέρειες εργασίας → η φωτογραφία **φορτώνει** (αλλιώς: βήματα 27–30) και φαίνεται κόστος |
 | 40 | Κινητό | Εγκατάσταση στην αρχική οθόνη (PWA), κλείσιμο, άνοιγμα χωρίς δίκτυο | Ανοίγει, μένει συνδεδεμένος |
@@ -99,19 +102,50 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 
 ## Θ. Διαγραφή του δοκιμαστικού οργανισμού (πριν δοθεί σε πραγματική εταιρεία)
 
-Σβήνει **όλα** τα δεδομένα του οργανισμού, τον κωδικό του, τους χρήστες Auth του και τις φωτογραφίες του. **Δεν
+Σβήνει **όλα** τα δεδομένα του οργανισμού, τους χρήστες Auth του και τις φωτογραφίες του. **Δεν
 αναιρείται.** Τρέχει στο ίδιο τερματικό με το βήμα 31 (ίδιες μεταβλητές, χωρίς emulators). Αν ο κάδος δεν είναι
 `monteil-depot.firebasestorage.app` (βήμα 11), πρόσθεσε `$env:FIREBASE_STORAGE_BUCKET='<κάδος>'`.
 
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
-| 42 | Εντολή | `npm run delete-organization --prefix functions -- --org "<κωδικός οργανισμού>" --dry-run` | «Προορισμός: ΠΑΡΑΓΩΓΗ, project monteil-depot, κάδος …», το όνομα «ΔΟΚΙΜΗ – να σβηστεί», πλήθη εγγράφων/χρηστών/αρχείων, και «--dry-run: δεν σβήστηκε τίποτα». Αν βγει σφάλμα 403 στο Storage: στο IAM, ρόλος **Storage Object Admin** στον λογαριασμό του κλειδιού (βήμα 16) |
+| 42 | Εντολή | `npm run delete-organization --prefix functions -- --org "<id οργανισμού>" --dry-run` | «Προορισμός: ΠΑΡΑΓΩΓΗ, project monteil-depot, κάδος …», το όνομα «ΔΟΚΙΜΗ – να σβηστεί», πλήθη εγγράφων/χρηστών/αρχείων, και «--dry-run: δεν σβήστηκε τίποτα». Αν βγει σφάλμα 403 στο Storage: στο IAM, ρόλος **Storage Object Admin** στον λογαριασμό του κλειδιού (βήμα 16) |
 | 43 | Εντολή | Η ίδια εντολή **χωρίς** `--dry-run`· όταν ρωτήσει, πληκτρολόγησε ακριβώς `ΔΟΚΙΜΗ – να σβηστεί` | «Σβήστηκε ο οργανισμός …» με τα ίδια πλήθη. Αν κοπεί στη μέση: ξανά η ίδια εντολή, συνεχίζει |
-| 44 | Κινητό | Σύνδεση με τον παλιό κωδικό οργανισμού και τα σωστά στοιχεία | «Λάθος στοιχεία. Δοκιμάστε ξανά.». Μια συσκευή που ήταν ανοιχτή αποσυνδέεται μόνη της |
-| 45 | Console | Firestore → Data, Authentication → Users, Storage → Files | Κανένα `organizations/{id}` και `orgCodes/{κωδικός}` του, κανένας χρήστης του, κανένας φάκελος `organizations/{id}/` |
+| 44 | Κινητό | Σύνδεση με τα παλιά στοιχεία (email και κωδικός) | «Λάθος email ή κωδικός.» (ο λογαριασμός Auth σβήστηκε). Μια συσκευή που ήταν ανοιχτή αποσυνδέεται μόνη της |
+| 45 | Console | Firestore → Data, Authentication → Users, Storage → Files | Κανένα `organizations/{id}` του, κανένας χρήστης του, κανένας φάκελος `organizations/{id}/` |
 | 46 | Console | Project settings → Service accounts → Manage service account permissions → το κλειδί του βήματος 16 → **Delete**, και σβήσιμο του `.json` | Το κλειδί δεν φαίνεται πια. Για τον πρώτο οργανισμό της εταιρείας, νέο κλειδί και ξανά από το βήμα 31 |
+
+## Ι. Μετάβαση από την παλιά σύνδεση (κωδικός οργανισμού + 4ψήφιο) σε email/κωδικό
+
+Για μια βάση που σηκώθηκε πριν την αλλαγή. Η εφαρμογή (client και functions) ανεβαίνει **μία φορά, τελική**: η `loginWithCode`
+δεν υπάρχει πια στον κώδικα, και ο καθαρισμός των παλιών δεδομένων γίνεται **μετά** το deploy, με το `cleanup-legacy`.
+Αν η βάση έχει **πραγματικούς** χρήστες χωρίς email, πρώτα το `migrate-emails` (βλ. [USER_REGISTRATION → Μετάβαση](USER_REGISTRATION.md)):
+διατηρεί το ίδιο uid, άρα όλα τα δεδομένα τους. Αν δεν έχει, το βήμα 52 αρκεί.
+
+| # | Ποιος | Τι | Έλεγχος |
+|---|---|---|---|
+| 47 | Εντολή | Σημείο επαναφοράς: `git log --oneline` → το commit **πριν** από τη σύνδεση με email (στο `monteil-depot`: `ce0beab`). Γράψ' το κάπου | Το βλέπεις στη λίστα |
+| 48 | Εντολή | Backup Auth, **εκτός** repo και OneDrive: `firebase auth:export C:\backups\<φάκελος>\auth.json --format=json --project monteil-depot` (έχει hashes κωδικών: μην το στείλεις πουθενά) | «Exported N account(s) successfully» |
+| 49 | Cloud Shell | Backup Firestore, σε ξεχωριστό κάδο στην ίδια περιοχή: `gcloud storage buckets create gs://<όνομα> --location=europe-west1` και `gcloud firestore export gs://<όνομα>/pre-email` | `gcloud storage ls gs://<όνομα>/pre-email/` δείχνει `…overall_export_metadata` |
+| 50 | Console | Βήμα 10 (Email/Password, enumeration protection, password policy, authorized domains, πρότυπο στα ελληνικά) | Όπως στο βήμα 10 |
+| 51 | Εντολή | `npm run build`, `npm run lint`, `npm test`, `npm run build --prefix functions`, `npm run test:e2e` (δοκιμαστικό σετ), και `npm run preflight` (απορρίπτει export `loginWithCode`) | Όλα εντάξει· το preflight λέει «Καμία function e2e*, legacy*, registerCode ή loginWithCode» |
+| 52 | Εντολή | **Μόνο αν υπάρχουν χρήστες χωρίς email που θα κρατηθούν:** `migrate-emails --export`, συμπλήρωση των email, `--dry-run --no-links`, και μετά η πραγματική εκτέλεση **αμέσως μετά το βήμα 54** (οι χρήστες δεν μπορούν να συνδεθούν με email πριν το deploy). Αλλιώς παράλειψέ το | Το `--dry-run` τελειώνει χωρίς σφάλμα |
+| 53 | Εντολή | `firebase deploy --only functions` (απαντάς ναι στη διαγραφή της `loginWithCode`) | «Deploy complete!»· `firebase functions:list`: οι 10 του βήματος 25, χωρίς `loginWithCode` |
+| 54 | Εντολή | `npm run build` και `firebase deploy --only hosting` | «Hosting URL: https://monteil-depot.web.app», οθόνη σύνδεσης με Email/Κωδικό |
+| 55 | Εντολή | Δοκιμαστικός οργανισμός της παλιάς σύνδεσης (αν υπάρχει): βήματα 42–43 με το **id** του (`organizations/{id}` στη Firestore) | «Σβήστηκε ο οργανισμός …» |
+| 56 | Εντολή | `$env:GOOGLE_APPLICATION_CREDENTIALS='C:\keys\monteil-depot.json'; $env:GCLOUD_PROJECT='monteil-depot'` και `npm run cleanup-legacy --prefix functions -- --dry-run` | «Προορισμός: ΠΑΡΑΓΩΓΗ…», πλήθη για `orgCodes`/`loginAttempts`/`nameIndex`/`code`, «--dry-run: δεν σβήστηκε τίποτα». Αν γράφει «ΠΡΟΣΟΧΗ: … χρήστες δεν έχουν email»: αυτοί δεν μπορούν να συνδεθούν (βήμα 52) |
+| 57 | Εντολή | Η ίδια εντολή **χωρίς** `--dry-run`· όταν ρωτήσει, πληκτρολόγησε `monteil-depot` | «Καθαρίστηκε: N έγγραφα και M πεδία code». Ξανά με `--dry-run`: «Δεν υπάρχει τίποτα για καθαρισμό». Console → Firestore: δεν υπάρχουν `orgCodes` και `loginAttempts` |
+| 58 | Εντολή | Ο πραγματικός οργανισμός: βήματα 31–33 (`create-organization` με `--org`, `--name`, `--email`, κωδικός από το πληκτρολόγιο) | «Δημιουργήθηκε ο οργανισμός …». Σημείωσε το id |
+| 59 | Κινητό | Έλεγχοι: βήματα 34–41 (σύνδεση, λάθος κωδικός, επαναφορά κωδικού, νέος Εργάτης, αναφορά, εργασία με φωτογραφία, PWA, ειδοποιήσεις) | Όπως στα βήματα |
+
+**Σειρά:** 53 → 54 χωρίς παύση ανάμεσα (αν μείνει παλιός client ανοιχτός, δεν μπορεί να συνδεθεί: η `loginWithCode` λείπει).
+Το 56–57 μπορεί να γίνει οποιαδήποτε στιγμή μετά το 54 (ο καινούργιος κώδικας δεν διαβάζει τα παλιά δεδομένα).
 
 ## Αν κάτι πάει στραβά
 
 Επαναφορά της προηγούμενης έκδοσης από Hosting και Firestore Rules στην Console: [README → Deploy](../README.md#deploy).
 Τα logs των functions: `firebase functions:log`.
+
+**Πλήρης επαναφορά στην παλιά σύνδεση** (μόνο πριν το βήμα 57: αργότερα έχουν σβηστεί τα `orgCodes`/`nameIndex`, εκτός αν
+επαναφερθεί το Firestore export του βήματος 49): `git checkout <commit του βήματος 47>`, `npm run build`,
+`firebase deploy --only functions,hosting`. Οι νέοι χρήστες με email έχουν `accessCodes/{uid}` χωρίς `nameIndex` και δεν θα
+μπορούν να συνδεθούν με την παλιά οθόνη.
