@@ -34,9 +34,9 @@ describe('κεντρικές διαδρομές Firestore', () => {
 
   it('κάθε συλλογή του client έχει match στα rules μέσα στον οργανισμό, και καμία δεν περισσεύει', () => {
     const rules = readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
-    // Στο root μόνο ο ίδιος ο οργανισμός: κανένα match συλλογής δεδομένων (deny by default).
+    // Στο root μόνο ο ίδιος ο οργανισμός και οι δύο συλλογές της αίτησης εγγραφής: κανένα match συλλογής δεδομένων.
     const root = [...rules.matchAll(/^ {4}match \/([^\n{]+)\{/gm)].map((m) => m[1].trim());
-    assert.deepEqual(root, ['organizations/']);
+    assert.deepEqual(root, ['organizations/', 'signupRequests/', 'signupAttempts/']);
     assert.doesNotMatch(rules, /\borg == ''|\(''\)/);
     // Storage: μόνο οι φωτογραφίες μέσα στον οργανισμό (όχι το παλιό jobPhotos/{uid}/… του root).
     const storage = readFileSync(path.join(ROOT, 'storage.rules'), 'utf8');
@@ -63,14 +63,20 @@ describe('κεντρικές διαδρομές Firestore', () => {
       assert.deepEqual(offenders(clientFiles, direct), []);
     });
 
-    it('το firestorePaths.ts φτιάχνει διαδρομές μόνο μέσα σε οργανισμό', () => {
+    it('το firestorePaths.ts φτιάχνει διαδρομές μόνο μέσα σε οργανισμό, εκτός από το δικό του signupRequests/{uid}', () => {
       const text = readFileSync(path.join(ROOT, 'src/lib/firestorePaths.ts'), 'utf8');
       const calls = [...text.matchAll(/\b(doc|collection|ref)\((db|storage), ([^)\n]*)/g)].map((m) => `${m[1]}(${m[2]}, ${m[3]}`);
       assert.deepEqual(calls, [
+        // Η μόνη διαδρομή του client έξω από οργανισμό: η αίτηση εγγραφής του ίδιου του χρήστη (μόνο ανάγνωση στα rules).
+        'doc(db, SIGNUP_REQUESTS, uid',
         'collection(db, ORGANIZATIONS, requireOrg(orgId',
         'doc(db, ORGANIZATIONS, requireOrg(orgId',
         'ref(storage, path',
       ]);
+      // Και το AuthContext την ακούει μόνο όταν δεν υπάρχει orgId (τα listeners σε organizations/ θέλουν orgId).
+      const auth = readFileSync(path.join(ROOT, 'src/context/AuthContext.tsx'), 'utf8');
+      assert.equal(auth.match(/signupRequestDoc\(db, /g)?.length, 1);
+      assert.match(auth, /if \(!signupUid\) return;/);
       assert.doesNotMatch(text, /collectionGroup/);
     });
 
@@ -162,19 +168,20 @@ describe('κεντρικές διαδρομές Firestore', () => {
       assert.deepEqual(offenders(files, /\bdata(Collection|Doc)Path\b/), []);
     });
 
-    it('κάθε script που γράφει στη βάση θέλει --org (εκτός από το create-organization, που φτιάχνει τον οργανισμό)', () => {
+    it('κάθε script που γράφει στη βάση θέλει --org (εκτός από όσα φτιάχνουν ή διατρέχουν οργανισμούς)', () => {
       const writers = filesIn('functions/scripts', ['.mjs']).filter((file) => /\bconnect\(/.test(readFileSync(path.join(ROOT, file), 'utf8')));
       // Δουλεύουν σε όλους τους οργανισμούς: το create-organization φτιάχνει οργανισμό, το migrate-emails παίρνει το orgId
-      // από το CSV, το cleanup-legacy διατρέχει όλους τους οργανισμούς.
-      const exempt = writers.filter((file) => /(create-organization|migrate-emails|cleanup-legacy)\.mjs$/.test(file));
-      assert.equal(exempt.length, 3);
+      // από το CSV, το cleanup-legacy διατρέχει όλους τους οργανισμούς, και το signup-requests δουλεύει στα global
+      // signupRequests (η έγκριση φτιάχνει τον οργανισμό με τη λογική του create-org.ts).
+      const exempt = writers.filter((file) => /(create-organization|migrate-emails|cleanup-legacy|signup-requests)\.mjs$/.test(file));
+      assert.equal(exempt.length, 4);
       for (const file of writers.filter((name) => !exempt.includes(name))) {
         const text = readFileSync(path.join(ROOT, file), 'utf8');
         assert.match(text, /await takeOrgArg\(/, file);
         assert.match(text, /findOrg\(db, org\.key\)/, file);
         assert.doesNotMatch(text, /globalDocPath|collectionGroup/, file);
       }
-      assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['cleanup-legacy.mjs', 'create-organization.mjs', 'delete-organization.mjs', 'migrate-emails.mjs', 'seed-products.mjs', 'set-role.mjs']);
+      assert.deepEqual(writers.map((file) => path.basename(file)).sort(), ['cleanup-legacy.mjs', 'create-organization.mjs', 'delete-organization.mjs', 'migrate-emails.mjs', 'seed-products.mjs', 'set-role.mjs', 'signup-requests.mjs']);
     });
 
     const serverFiles = filesIn('functions/src', ['.ts']).filter((file) => !file.endsWith('paths.ts'));
@@ -206,9 +213,42 @@ describe('κεντρικές διαδρομές Firestore', () => {
       assert.deepEqual(offenders(files, /\bcollectionGroup\b/), []);
     });
 
-    it('κανένα registerCode, meta/setup ή δημόσια εγγραφή', () => {
+    it('κανένα registerCode, meta/setup ή ανοιχτή εγγραφή· μόνο η αίτηση requestSignup, χωρίς claims και χωρίς πρόσβαση', () => {
       const files = [...filesIn('functions/src', ['.ts']), ...filesIn('src', ['.ts', '.tsx']), 'firestore.rules'];
       assert.deepEqual(offenders(files, /registerCode|meta\/setup|'meta', 'setup'|canRegister|RegisterScreen|OPEN_REGISTRATION|register_/), []);
+
+      const rules = readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+      // Οι συλλογές της αίτησης: το signupRequests το διαβάζει μόνο ο ίδιος ο χρήστης, το signupAttempts κανείς,
+      // και κανένας client δεν γράφει σε καμία από τις δύο.
+      const block = (name: string) => rules.match(new RegExp(`^ {4}match /${name}/\\{(\\w+)\\} \\{\\n([\\s\\S]*?)\\n {4}\\}`, 'm'));
+      const requests = block('signupRequests');
+      assert.ok(requests, 'λείπει το match /signupRequests/{uid}');
+      const uid = requests[1];
+      const requestRules = requests[2].split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('//'));
+      assert.deepEqual(requestRules, [`allow read: if request.auth != null && request.auth.uid == ${uid};`, 'allow write: if false;']);
+      const attempts = block('signupAttempts');
+      assert.ok(attempts, 'λείπει το match /signupAttempts/{id}');
+      assert.deepEqual(
+        attempts[2].split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('//')),
+        ['allow read, write: if false;']
+      );
+      // Κάθε πρόσβαση σε δεδομένα οργανισμού θέλει claim orgId (inOrg): λογαριασμός χωρίς claim δεν περνά.
+      assert.match(rules, /function inOrg\(org\)[\s\S]*?claim is string[\s\S]*?claim != ''[\s\S]*?org == claim/);
+
+      // Η αίτηση: ο λογαριασμός Auth φτιάχνεται χωρίς claims, η αίτηση γράφεται pending, ποτέ οργανισμός ή accessCode.
+      const signup = readFileSync(path.join(ROOT, 'functions/src/signup.ts'), 'utf8');
+      assert.match(signup, /onCall\(/);
+      assert.doesNotMatch(signup, /requireMember|requireAdmin/);
+      assert.doesNotMatch(signup, /setCustomUserClaims|customClaims|claims\s*:/);
+      assert.match(signup, /globalDoc\('signupRequests'/);
+      assert.match(signup, /status: 'pending'/);
+      assert.doesNotMatch(signup, /globalDoc\('organizations'|accessCodes|orgStore|createOrganization/);
+      // Μόνο η requestSignup είναι callable χωρίς σύνδεση: καμία άλλη callable στο signup.ts.
+      assert.equal(signup.match(/\bonCall\(/g)?.length, 1);
+
+      // Οργανισμός δημιουργείται μόνο από το create-org.ts (script, και μελλοντικά η έγκριση)· ποτέ από callable χωρίς σύνδεση.
+      const creators = serverFiles.filter((file) => /globalDoc\('organizations'/.test(readFileSync(path.join(ROOT, file), 'utf8')));
+      assert.ok(!creators.some((file) => file.endsWith('signup.ts') || file.endsWith('signup-logic.ts')), creators.join(', '));
     });
 
     it('κάθε trigger ακούει organizations/{orgId}/… μέσω orgTriggerPath', () => {
@@ -224,7 +264,7 @@ describe('κεντρικές διαδρομές Firestore', () => {
     it('ο paths.ts επιβάλλει orgId validation και έχει τα σωστά global collections', async () => {
       const { GLOBAL_COLLECTIONS, orgCollectionPath, orgDocPath, orgTriggerPath, globalCollectionPath } = await import('../functions/src/paths.ts');
       // GLOBAL_COLLECTIONS πρέπει να είναι ακριβώς αυτά.
-      assert.deepEqual([...GLOBAL_COLLECTIONS], ['organizations']);
+      assert.deepEqual([...GLOBAL_COLLECTIONS], ['organizations', 'signupAttempts', 'signupRequests']);
       // orgTriggerPath δεν πρέπει να επιτρέψει κενό ή άκυρο orgId (θα ρίξει όταν κληθεί).
       // Αυτό δεν μπορούμε να ελέγξουμε εδώ γιατί ο segment δεν καλείται, αλλά το ελέγχουμε στο runtime test παρακάτω.
       assert.ok(typeof orgCollectionPath === 'function');

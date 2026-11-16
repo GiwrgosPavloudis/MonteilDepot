@@ -16,7 +16,8 @@
     "seed-products": "node scripts/seed-products.mjs",
     "migrate-emails": "node scripts/migrate-emails.mjs",
     "cleanup-legacy": "node scripts/cleanup-legacy.mjs",
-    "delete-organization": "node scripts/delete-organization.mjs"
+    "delete-organization": "node scripts/delete-organization.mjs",
+    "signup-requests": "node scripts/signup-requests.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.4.0",

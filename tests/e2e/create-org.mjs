@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { DB, ROOT, orgFs } from './paths.mjs';
-import { FN, call, clearAuth, decodeToken, fillLogin, passwordFor, signInWithPassword } from './helpers/auth.mjs';
+import { FN, call, clearAuth, decodeToken, passwordFor, signInWithPassword } from './helpers/auth.mjs';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
 mkdirSync(HERE, { recursive: true });
@@ -105,7 +105,7 @@ const adminPhone = await phone();
 await adminPhone.goto(APP);
 await signInScreen(adminPhone).waitFor({ timeout: 15000 });
 await adminPhone.waitForTimeout(600);
-check('2. Νέα συσκευή: μόνο το μήνυμα προς τον Διαχειριστή', (await adminPhone.getByText(HINT, { exact: true }).count()) === 1 && (await adminPhone.getByText(/Δημιουργία/).count()) === 0);
+check('2. Νέα συσκευή: το μήνυμα προς τον Διαχειριστή, και μόνο ο σύνδεσμος αίτησης για νέο οργανισμό (κανένα πεδίο δημιουργίας)', (await adminPhone.getByText(HINT, { exact: true }).count()) === 1 && (await adminPhone.getByRole('button', { name: /Δημιουργία λογαριασμού/ }).count()) === 1 && (await adminPhone.locator('#signup-org').count()) === 0);
 check('Η οθόνη έχει Email και Κωδικό, και κανένα πεδίο οργανισμού ή PIN', (await adminPhone.locator('#login-email').count()) === 1 && (await adminPhone.locator('#login-password').count()) === 1 && (await adminPhone.locator('#login-org, #login-name, [data-pin-length]').count()) === 0);
 check('Χωρίς οριζόντια κύλιση', (await overflow(adminPhone)) <= 0);
 await adminPhone.screenshot({ path: path.join(OUT, '700-login.png') });

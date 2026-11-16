@@ -95,7 +95,7 @@ export const scanBundle = (texts, env) => {
 };
 
 const FORBIDDEN_EXPORT = /^(e2e|legacy)|^(registerCode|loginWithCode)$/;
-const REQUIRED_EXPORTS = ['createAccessCode', 'onJobSubmitted'];
+const REQUIRED_EXPORTS = ['createAccessCode', 'onJobSubmitted', 'requestSignup'];
 
 /** Οι functions που θα ανέβουν: καμία των emulators ή παλιά, και οι βασικές υπάρχουν. */
 export const checkExports = (names) => {

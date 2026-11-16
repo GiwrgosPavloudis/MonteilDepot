@@ -17,6 +17,8 @@ import { AccessCodesView } from './AccessCodesView';
 import { NotificationSettingsView } from './NotificationSettingsView';
 import { ToastContainer } from './ToastContainer';
 import { LoginScreen } from './LoginScreen';
+import { PendingApprovalScreen } from './PendingApprovalScreen';
+import { SignupScreen } from './SignupScreen';
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 import type { StockItem } from '../types';
@@ -36,7 +38,9 @@ const tabFromUrl = (url: string): Tab | null => {
 };
 
 export const MainContent: React.FC = () => {
-  const { currentUser, isAdmin, loading: authLoading } = useAuth();
+  const { currentUser, isAdmin, loading: authLoading, signupStatus } = useAuth();
+  // Οθόνη εκτός σύνδεσης: σύνδεση ή αίτηση για νέο οργανισμό (χωρίς router).
+  const [authScreen, setAuthScreen] = useState<'login' | 'signup'>('login');
   const { items, filters, deleteItems, favorites } = useStock();
 
   const deepLinkTab = useRef(tabFromUrl(window.location.href));
@@ -222,8 +226,11 @@ export const MainContent: React.FC = () => {
     );
   }
 
+  // Σειρά ελέγχων: συνδεδεμένος χωρίς οργανισμό (αίτηση σε αναμονή ή απορριμμένη) → οθόνη αναμονής· καθόλου σύνδεση →
+  // σύνδεση ή αίτηση· αλλιώς η εφαρμογή.
   if (!currentUser) {
-    return <LoginScreen />;
+    if (signupStatus) return <PendingApprovalScreen />;
+    return authScreen === 'signup' ? <SignupScreen onLogin={() => setAuthScreen('login')} /> : <LoginScreen onSignup={() => setAuthScreen('signup')} />;
   }
 
   // Create an O(1) lookup map of items

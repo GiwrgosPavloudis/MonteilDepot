@@ -3,8 +3,9 @@ import { Eye, EyeOff, Package } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 
-// Η συσκευή θυμάται το email του τελευταίου που συνδέθηκε, ώστε να μένει μόνο ο κωδικός. Το κλειδί είναι το
-// παλιό (πριν γραφόταν το όνομα)· μόνο ό,τι μοιάζει με email χρησιμοποιείται.
+// Η συσκευή θυμάται το email του τελευταίου που συνδέθηκε με «Να παραμείνω συνδεδεμένος», ώστε να μένει μόνο ο κωδικός.
+// Το γράφει/σβήνει το AuthContext (login, logout)· εδώ μόνο διαβάζεται. Το κλειδί είναι το παλιό (πριν γραφόταν το
+// όνομα)· μόνο ό,τι μοιάζει με email χρησιμοποιείται.
 const LAST_EMAIL_KEY = 'stocktracer_last_name';
 
 const readStoredEmail = () => {
@@ -19,12 +20,13 @@ const readStoredEmail = () => {
 // Πάντα το ίδιο μήνυμα, ώστε να μη φαίνεται ποιος έχει λογαριασμό.
 const RESET_NOTICE = 'Αν υπάρχει λογαριασμός με αυτό το email, στάλθηκε σύνδεσμος επαναφοράς.';
 
-export const LoginScreen: React.FC = () => {
-  const { login, resetPassword, sessionNotice } = useAuth();
+export const LoginScreen: React.FC<{ onSignup?: () => void }> = ({ onSignup }) => {
+  const { login, resetPassword, sessionNotice, rememberMe } = useAuth();
   const [mode, setMode] = useState<'login' | 'reset'>('login');
   const [email, setEmail] = useState<string>(readStoredEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(rememberMe);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [isChecking, setIsChecking] = useState(false);
@@ -36,15 +38,9 @@ export const LoginScreen: React.FC = () => {
     setInfo('');
 
     setIsChecking(true);
-    const res = await login(email, password);
+    const res = await login(email, password, remember);
     setIsChecking(false);
-    if (res.success) {
-      try {
-        localStorage.setItem(LAST_EMAIL_KEY, email.trim().toLowerCase());
-      } catch {
-        // storage unavailable — απλώς δεν θυμόμαστε το email
-      }
-    } else {
+    if (!res.success) {
       // Ο κωδικός δεν μένει στη φόρμα μετά από αποτυχία.
       setPassword('');
       setError(res.message || 'Λάθος στοιχεία.');
@@ -148,6 +144,22 @@ export const LoginScreen: React.FC = () => {
             </div>
           )}
 
+          {mode === 'login' && (
+            <div className="mt-2">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[12.5px] text-fg">
+                <input
+                  id="login-remember"
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                  className="h-4 w-4 shrink-0 accent-fg"
+                />
+                Να παραμείνω συνδεδεμένος
+              </label>
+              <p className="-mt-1 pl-[26px] text-[11px] leading-4 text-fg-3">Απενεργοποίησέ το σε κοινόχρηστη συσκευή</p>
+            </div>
+          )}
+
           <p
             role={error ? 'alert' : 'status'}
             className={`my-3 min-h-4 text-center text-[11px] font-medium ${
@@ -168,6 +180,12 @@ export const LoginScreen: React.FC = () => {
           >
             {mode === 'login' ? 'Ξέχασα τον κωδικό μου' : 'Πίσω στη σύνδεση'}
           </button>
+
+          {mode === 'login' && onSignup && (
+            <button type="button" onClick={onSignup} className="btn btn-ghost mt-1 h-11 w-full text-[12px]">
+              Νέος οργανισμός; Δημιουργία λογαριασμού
+            </button>
+          )}
         </form>
 
         <p className="mt-3 text-center text-[12px] leading-5 text-fg-2">

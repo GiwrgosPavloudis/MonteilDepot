@@ -28,6 +28,13 @@ export const DATA_COLLECTIONS = [
 export type DataCollection = (typeof DATA_COLLECTIONS)[number];
 
 const ORGANIZATIONS = 'organizations';
+const SIGNUP_REQUESTS = 'signupRequests';
+
+/**
+ * Η αίτηση εγγραφής του ίδιου του χρήστη (μόνο ανάγνωση: τα rules δεν αφήνουν κανέναν client να γράψει). Είναι η
+ * ΜΟΝΗ διαδρομή του client έξω από οργανισμό· χρησιμοποιείται όσο ο λογαριασμός δεν έχει claim `orgId`.
+ */
+export const signupRequestDoc = (db: Firestore, uid: string) => doc(db, SIGNUP_REQUESTS, uid);
 
 /** Ίδιος έλεγχος με το `isValidOrgId` του server: ένα κομμάτι διαδρομής, ποτέ κενό. */
 export const isValidOrgId = (orgId: unknown): orgId is string =>

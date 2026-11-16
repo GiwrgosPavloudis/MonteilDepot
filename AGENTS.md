@@ -69,6 +69,8 @@ functions/src/index.ts       # Cloud Functions: διαχείριση χρηστ�
 functions/src/paths.ts       # ΟΛΕΣ οι διαδρομές Firestore του server και των scripts (θέλουν Node ≥ 22.18)
 tests/e2e/paths.mjs          # οι διαδρομές Firestore των σεναρίων browser
 functions/src/create-org.ts  # δημιουργία οργανισμού (η μόνη): script και e2e
+functions/src/approve-signup.ts # έγκριση/απόρριψη/καθαρισμός αιτήσεων εγγραφής: καθαρή λογική, deps ως παράμετροι (χωρίς Firebase)
+functions/scripts/signup-requests.mjs # list / approve / reject / cleanup των αιτήσεων (--dry-run· στο cleanup, στην παραγωγή, επιβεβαίωση με το id του project)
 functions/src/org-logic.ts   # καθαρή λογική: έγκυρο orgId, email, cleanLabel/normalizeLabel, runEach
 functions/src/cleanup-legacy.ts # καθαρισμός παλιών δεδομένων (orgCodes, loginAttempts, nameIndex, code)
 functions/scripts/cleanup-legacy.mjs # το script του (--dry-run· στην παραγωγή επιβεβαίωση με το id του project)
@@ -108,13 +110,23 @@ claim `{ orgId }` (μόνο αυτό) και έγγραφο `organizations/{orgI
 (`setCustomUserClaims`, από τα `createAccessCode`, `create-organization`, `migrate-emails`), ώστε να μένει σε κάθε
 ανανέωση. Ο οργανισμός έρχεται **μόνο από το token**, ποτέ από το αίτημα (`requireMember`). Σφάλμα σύνδεσης: ίδιο μήνυμα
 «Λάθος email ή κωδικός.» για λάθος κωδικό και άγνωστο email (και το Auth έχει email enumeration protection).
-Συσκευή με παλιά συνεδρία χωρίς claim: μία ανανέωση, και μετά αποσύνδεση με «Συνδέσου ξανά»· χωρίς δίκτυο δεν αποσυνδέεται
+Σύνδεση χωρίς claim `orgId`: μία ανανέωση, και μετά ο `AuthContext` ακούει **μόνο** το δικό του `signupRequests/{uid}` (`signupStatus`
+`pending|rejected|approved`, `rejectReason`): σε `approved` ανανεώνει το token (`getIdTokenResult(true)`, με λίγες επαναλήψεις) και μπαίνει· χωρίς
+αίτηση αποσυνδέεται με «Ο λογαριασμός δεν έχει πρόσβαση». Όσο δεν υπάρχει `orgId` δεν υπάρχει `currentUser` ούτε listener σε `organizations/`.
+**«Να παραμείνω συνδεδεμένος»:** `login(email, password, remember = true)` και `signup(…, remember)` καλούν `setPersistence` ΠΡΙΝ τη σύνδεση
+(`indexedDBLocalPersistence`, η προεπιλογή του Auth, ώστε παλιές και νέες συνεδρίες να είναι στο ίδιο σημείο, ή `browserSessionPersistence`) και αποθηκεύουν την επιλογή στο `localStorage` με κλειδί `rememberMe` (μόνο
+`true`/`false`, ποτέ κωδικός). Το email της τελευταίας σύνδεσης (`stocktracer_last_name`, για την προσυμπλήρωση της
+`LoginScreen`) γράφεται **μόνο** με `remember = true` (το γράφει το `login` του `AuthContext`)· με `false`, και στην αποσύνδεση ενός τέτοιου
+χρήστη, σβήνεται. Με `false` το token και τα claims μένουν στο sessionStorage του Auth SDK (η εφαρμογή δεν γράφει claims
+πουθενά), και στην αποσύνδεση περιμένει τις εκκρεμείς εγγραφές (3") και σβήνει την cache της Firestore (`terminate` + `clearIndexedDbPersistence` +
+επαναφόρτωση)· αν οι εγγραφές δεν στάλθηκαν η cache μένει, για να μη χαθούν αναφορές.
+Συσκευή με παλιά συνεδρία χωρίς claim και χωρίς δίκτυο: δεν αποσυνδέεται
 (μένει μέσα χωρίς δεδομένα, `orgId: ''`, και κρίνεται μόλις επανέλθει το δίκτυο). Χωρίς δίκτυο ο οργανισμός, το όνομα και ο ρόλος
 έρχονται από το token της συσκευής (`cachedClaims`). Μετά τη σύνδεση (online) το `loading` μένει true μέχρι το πρώτο snapshot
 του δικού του `accessCodes/{uid}` (`ownCodePending`, fallback 10").
 **Client μόνο μέσα στον οργανισμό** (βήμα 6): `dataCollection(db, orgId, …)`/`dataDoc(db, orgId, …)` στο `firestorePaths.ts`
-φτιάχνουν μόνο `organizations/{orgId}/…` και πετούν σφάλμα χωρίς έγκυρο οργανισμό. Ο client δεν διαβάζει ούτε γράφει
-τίποτα στο root: η ρητή λίστα `ROOT_ALLOWED` του `tests/paths.test.ts` είναι άδεια· το test αποτυγχάνει για κάθε
+φτιάχνουν μόνο `organizations/{orgId}/…` και πετούν σφάλμα χωρίς έγκυρο οργανισμό. Ο client δεν γράφει τίποτα στο root και διαβάζει
+μόνο το δικό του `signupRequests/{uid}` (`signupRequestDoc`, χωρίς orgId): η ρητή λίστα `ROOT_ALLOWED` του `tests/paths.test.ts` είναι άδεια· το test αποτυγχάνει για κάθε
 `doc(db…)`, `collection(db…)`, `collectionGroup` ή αναφορά Storage έξω από το `firestorePaths.ts`, και το `run-all` των
 e2e για κάθε νέα συλλογή στο root εκτός από `organizations`.
 **Rules ανά οργανισμό:** κάθε συλλογή έχει `match` **μόνο** μέσα στο `organizations/{orgId}`, με συναρτήσεις που παίρνουν
@@ -136,6 +148,25 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 τρέχει σε βρόχο στους ενεργούς οργανισμούς με `runEach`. Ο server δεν διαβάζει ούτε γράφει δεδομένα στο root
 εκτός από το global `organizations`, χωρίς καμία άλλη εξαίρεση (λίστα `SERVER_ROOT_ALLOWED` άδεια). Τα παλιά triggers του root έφυγαν· το `tests/paths.test.ts` αποτυγχάνει για κάθε άλλη αναφορά στο `functions/src`
 (μόνο το `shared.ts`, το `create-org.ts`, το `delete-org.ts` και το `cleanup-legacy.ts` αγγίζουν τη βάση) και για κάθε `collectionGroup`, και στα scripts. Δοκιμές: `org-isolation` (rules) και `org-functions` (callables, triggers, σύνοψη).
+**Έγκριση αιτήσεων** (`npm run signup-requests --prefix functions -- <εντολή>`, λογική στο `functions/src/approve-signup.ts`, glue Admin SDK στο
+`functions/scripts/signup-requests.mjs`· ίδιο μοτίβο προορισμού με το `create-organization`: emulator μόνο με `FIRESTORE_EMULATOR_HOST` **και**
+`FIREBASE_AUTH_EMULATOR_HOST`, παραγωγή μόνο με ρητό `GCLOUD_PROJECT`, `--dry-run` σε ό,τι αλλάζει κάτι· ποτέ κωδικοί σε logs):
+- `list [--status pending|approved|rejected|all]` (προεπιλογή `pending`): uid, εταιρεία, όνομα, email, κατάσταση, ώρα Ελλάδας, ηλικία σε μέρες, από την παλαιότερη.
+- `approve <uid> [--org-name "…"]`: ελέγχει ότι η αίτηση υπάρχει και είναι `pending`, ο χρήστης Auth υπάρχει και **δεν** έχει claim `orgId`
+  (αλλιώς σταματά χωρίς αλλαγές). Ο οργανισμός και ο Διαχειριστής έχουν **το ίδιο σχήμα με το `create-org.ts`** (`organizationWrites`, `newOrgId`
+  εξάγονται από εκεί· μην αντιγράψεις). **Σειρά, που μετρά για τον client:** 1. `organizations/{orgId}` → 2. claims `{ ...υπάρχοντα, orgId }` →
+  3. `accessCodes/{uid}` (`role: 'admin'`) → 4. **τελευταίο** η αίτηση γίνεται `{ status: 'approved', orgId, decidedAt, decidedBy: 'script' }` (transaction
+  που ελέγχει ότι είναι ακόμη `pending`). Ο client ανανεώνει το token μόλις δει `approved`, άρα τότε πρέπει να υπάρχουν ήδη όλα. Αποτυχία πριν το 4:
+  rollback με σειρά — σβήνεται ο Διαχειριστής (accessCodes), επανέρχονται τα αρχικά claims, και μετά σβήνεται ο οργανισμός με τη λογική του `delete-org.ts`
+  (πρώτα αυτά, γιατί το delete-org σβήνει τους χρήστες Auth που ανήκουν στον οργανισμό και ο αιτών δεν πρέπει να χαθεί)· η αίτηση μένει `pending`.
+  Idempotent: δεύτερο approve → «Έχει ήδη εγκριθεί (orgId …)», καμία αλλαγή. Email («Ο οργανισμός … εγκρίθηκε. Μπορείς να συνδεθείς.») μέσω Resend μόνο
+  αν υπάρχει `RESEND_API_KEY` στο περιβάλλον του script (`EMAIL_FROM` προαιρετικά) και όχι στον emulator· αλλιώς προειδοποίηση. Η αποτυχία του email
+  **δεν** ακυρώνει την έγκριση.
+- `reject <uid> [--reason "…"]`: μόνο `pending` → `{ status: 'rejected', rejectReason, decidedAt, decidedBy: 'script' }`. **Δεν** σβήνει τον χρήστη Auth: πρέπει
+  να δει την οθόνη «Η αίτηση δεν εγκρίθηκε». Δεύτερο reject: «Έχει ήδη απορριφθεί».
+- `cleanup [--days 30]`: σβήνει απορριφθείσες αιτήσεις παλαιότερες από `--days` (από το `decidedAt`) **και** τον χρήστη Auth τους· τις `pending` παλαιότερες **μόνο
+  τις τυπώνει**· σβήνει ορφανούς χρήστες Auth (χωρίς claim `orgId`, χωρίς `signupRequests/{uid}`, παλαιότερους της 1 ώρας) και `signupAttempts` > 24 ωρών.
+  **Ποτέ** δεν αγγίζει χρήστη με claim `orgId` ή `accessCodes` σε οποιονδήποτε οργανισμό (ούτε την αίτησή του): τον τυπώνει ως «ΠΑΡΑΛΕΙΦΘΗΚΑΝ».
 **Κωδικοί: ποτέ από εμάς, ποτέ ανάκτηση** (απόφαση του χρήστη, 4/11/2026, και ισχύει με το email). Τον κωδικό τον κρατά μόνο
 το Firebase Auth: ούτε hash, ούτε salt, ούτε κωδικός σε έγγραφο ή σε απάντηση callable. Δεν υπάρχει «μάτι». Ξεχασμένος
 κωδικός → «Ξέχασα τον κωδικό μου» στην οθόνη σύνδεσης (`sendPasswordResetEmail`, ουδέτερη απάντηση) ή «Νέος κωδικός» /
@@ -146,7 +177,15 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 `userPrefs/{uid}` (`{ favorites: string[] }`): κάθε χρήστης διαβάζει/γράφει **μόνο το δικό του**
 (rules), με `arrayUnion`/`arrayRemove`. Σβήνεται μαζί με τον κωδικό (`deleteAccessCode`).
 
-Η οθόνη εκτός σύνδεσης ανοίγει **πάντα** στη σύνδεση. **Καμία δημόσια εγγραφή**: ο οργανισμός και ο πρώτος του Διαχειριστής
+Η οθόνη εκτός σύνδεσης ανοίγει **πάντα** στη σύνδεση. **Καμία δημόσια εγγραφή οργανισμού, μόνο δημόσια ΑΙΤΗΣΗ**: η callable `requestSignup` (`functions/src/signup.ts`, χωρίς σύνδεση,
+`{ orgName, name, email, password }`, όριο 5 αιτήσεις/ώρα ανά IP από την τελευταία τιμή του `X-Forwarded-For`, `signupAttempts`)
+φτιάχνει λογαριασμό Auth **χωρίς claims** και `signupRequests/{uid}` σε `pending` (rollback του λογαριασμού αν αποτύχει η
+εγγραφή). Οργανισμός δημιουργείται **μόνο** με έγκριση της αίτησης από το script `signup-requests approve` (βλ. παρακάτω) ή με το script
+`create-organization`· η αίτηση από μόνη της δεν δίνει οργανισμό ούτε πρόσβαση. Δεν υπάρχει super-admin στην εφαρμογή. **Κανένας λογαριασμός χωρίς claim `orgId` δεν βλέπει δεδομένα οργανισμού**
+(`inOrg` στα rules, `requireMember` στις functions). Οι `signupAttempts`/`signupRequests` είναι στο root και τις γράφει μόνο ο server:
+το `signupRequests/{uid}` **διαβάζεται μόνο από τον ίδιο τον χρήστη** (`request.auth.uid == uid`), το `signupAttempts` από
+κανέναν, και **κανένας client δεν γράφει** σε καμία (`allow write: if false`· τα ελέγχουν το `paths.test.ts` και το
+σενάριο `signup`). Ο οργανισμός και ο πρώτος του Διαχειριστής
 γίνονται **μόνο** με το script `npm run create-organization --prefix functions -- --org "<όνομα οργανισμού>" --name "<όνομα
 Διαχειριστή>" --email <email> [--password …] [--dry-run]`. Χωρίς `--password` ο κωδικός ζητείται από το πληκτρολόγιο χωρίς echo
 (προτιμήστε το: το `--password` μένει στο ιστορικό του shell)· δεν τυπώνεται ποτέ, ούτε γράφεται σε αρχείο ή log. Το `orgId`
@@ -156,7 +195,12 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 τίποτα· βλ. το σχόλιό του) και τη χρησιμοποιούν και τα e2e (`tests/e2e/orgs.mjs`): **μην** στήσεις οργανισμό αλλιώς. Οι
 υπόλοιποι χρήστες προστίθενται από τη σελίδα «Χρήστες» (`createAccessCode`: `{ label, email, password, role }`, προεπιλογή
 Εργάτης· `setAccessCodeEmail` για αλλαγή email). Ένας Διαχειριστής δεν υποβαθμίζει ούτε διαγράφει τον εαυτό του. Η οθόνη
-σύνδεσης γράφει μόνο «Δεν έχεις λογαριασμό; Ζήτησε από τον Διαχειριστή να σε προσθέσει.» (σενάρια `org-login`, `create-org`).
+σύνδεσης έχει το checkbox «Να παραμείνω συνδεδεμένος» (ΟΝ από προεπιλογή, μετά η τελευταία επιλογή· σενάριο `remember-me`), το μήνυμα «Δεν
+έχεις λογαριασμό; Ζήτησε από τον Διαχειριστή να σε προσθέσει.» (για χρήστες υπάρχοντος οργανισμού) και τον σύνδεσμο «Νέος οργανισμός;
+Δημιουργία λογαριασμού» προς τη `SignupScreen` (όνομα εταιρείας, ονοματεπώνυμο, email, κωδικός + επιβεβαίωση· χωρίς όρους, γιατί δεν
+υπάρχει σελίδα όρων· χωρίς router, η επιλογή είναι state του `MainContent`). Σειρά ελέγχων στο `MainContent`: συνδεδεμένος χωρίς
+οργανισμό (`signupStatus`) → `PendingApprovalScreen` («εξετάζεται» / «δεν εγκρίθηκε» + λόγος, κουμπί «Αποσύνδεση»)· όχι σύνδεση →
+σύνδεση/αίτηση· αλλιώς η εφαρμογή. Το `loading` μένει true μέχρι την πρώτη απάντηση για την αίτηση (σενάρια `org-login`, `create-org`).
 Παλιοί χρήστες χωρίς email: `migrate-emails` (κρατά το ίδιο uid, άρα όλα τα δεδομένα· βλ. `docs/USER_REGISTRATION.md`).
 Οι functions έχουν δικό τους `package.json` (TypeScript 5, Node 22) και region `europe-west1`,
 που πρέπει να ταιριάζει με το `FUNCTIONS_REGION` στο `lib/firebase.ts`.
@@ -201,7 +245,8 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
   ειδοποιήσεων **και** τον χρήστη Auth (ακυρώνει τα refresh tokens). Κάθε αίτημα του
   διαγραμμένου απορρίπτεται αμέσως (`isMember`), και κάθε ανοιχτή συσκευή του αποσυνδέεται
   μόνη της (listener στο δικό του `accessCodes/{uid}` στο `AuthContext`).
-- Καμία εγγραφή από την οθόνη σύνδεσης: ο πρώτος Διαχειριστής έρχεται από το `create-organization`.
+- Καμία δημιουργία οργανισμού από την οθόνη σύνδεσης: ο πρώτος Διαχειριστής έρχεται από το `create-organization` ή από την έγκριση
+  μιας αίτησης `requestSignup` (`signup-requests approve`, παρακάτω).
 - Αλλαγή ρόλου και από γραμμή εντολών (π.χ. αν χαθεί κάθε Διαχειριστής):
   `npm run set-role --prefix functions -- --org "<id οργανισμού>" "<όνομα>" admin`.
 
@@ -354,8 +399,8 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 6. **Δεν υπάρχει local mode** (απόφαση του χρήστη, 10/11/2026). Η εφαρμογή χρειάζεται πάντα Firebase, και τοπικά τρέχει με
    τους emulators (`Εκκίνηση Monteil Depot.cmd`). Χωρίς ρυθμίσεις δείχνει μόνο μήνυμα (`firebaseReady`, `App.tsx`). Στη συσκευή
    μένουν **μόνο προτιμήσεις και πρόχειρα**: `stocktracer_last_name`, `stocktracer_pwa_banner_seen`, `stocktracer_push_token_v1`,
-   `stocktracer_job_draft_v2_*`, `stocktracer_job_project_v1_*`, `stocktracer_job_checkin_v2_*`, `stocktracer_job_sizes_v1` και το
-   IndexedDB `stocktracer_job_photos`. Νέο κλειδί μπαίνει ρητά στη λίστα του `tests/paths.test.ts`, ποτέ για δεδομένα.
+   `stocktracer_job_draft_v2_*`, `stocktracer_job_project_v1_*`, `stocktracer_job_checkin_v2_*`, `stocktracer_job_sizes_v1`, το
+   `rememberMe` (true/false, «Να παραμείνω συνδεδεμένος») και το IndexedDB `stocktracer_job_photos`. Νέο κλειδί μπαίνει ρητά στη λίστα του `tests/paths.test.ts`, ποτέ για δεδομένα.
 6α. **Αναζήτηση και «Συχνά»** (`lib/search.ts`): η αναζήτηση («Αναζήτηση είδους») ψάχνει
    **μόνο στο όνομα** — όχι στην τοποθεσία (απόφαση του χρήστη, 4/11/2026) — και αγνοεί
    τόνους, πεζά/κεφαλαία και ς/σ (`normalizeSearch`, `matchesSearch`)· μη γράψεις ξανά

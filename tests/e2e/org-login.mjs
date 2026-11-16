@@ -19,6 +19,7 @@ const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json
 const WRONG = 'Λάθος email ή κωδικός.';
 const RESET_NOTICE = 'Αν υπάρχει λογαριασμός με αυτό το email, στάλθηκε σύνδεσμος επαναφοράς.';
 const AGAIN = 'Συνδέσου ξανά';
+const NO_ACCESS = 'Ο λογαριασμός δεν έχει πρόσβαση';
 const ADMIN_TABS = 'Απόθεμα,Εργασίες,Παραγγελία,Βλάβες,Ιστορικό';
 
 const results = [];
@@ -103,25 +104,53 @@ const notice = (page) => page.locator('[data-session-notice]');
 const emailField = (page) => page.locator('#login-email');
 const tabs = async (page) => (await page.locator('nav button').allInnerTexts()).map((t) => t.replace(/\s*\d+$/, '').trim()).join(',');
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-const small = (page) => page.evaluate(() => [...document.querySelectorAll('button, input')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height < 44; }).map((b) => (b.textContent || b.id).trim().slice(0, 24)));
+// Το checkbox είναι 16px, αλλά η περιοχή πατήματος είναι ολόκληρο το label (≥ 44px): μετρά το label.
+const small = (page) => page.evaluate(() => [...document.querySelectorAll('button, input')].filter((b) => { const box = b.type === 'checkbox' ? b.closest('label') ?? b : b; const r = box.getBoundingClientRect(); return r.width > 0 && r.height < 44; }).map((b) => (b.textContent || b.id).trim().slice(0, 24)));
 const logout = async (page, name) => {
   await page.locator('header button', { hasText: name }).first().click();
   await page.locator('header .animate-fade button', { hasText: 'Αποσύνδεση' }).click();
   await emailField(page).waitFor({ timeout: 10000 });
 };
 
-// 6α. Χωρίς claim: «Συνδέσου ξανά», μένει στη σύνδεση.
+// 6α. Χωρίς claim και χωρίς αίτηση εγγραφής: «Ο λογαριασμός δεν έχει πρόσβαση», μένει στη σύνδεση.
 const device = await phone();
 await device.goto(APP);
 await emailField(device).waitFor({ timeout: 15000 });
 await fillLogin(device, 'Μαρία', '1111');
-check('6. Παλιά συνεδρία (λογαριασμός χωρίς claim): γυρίζει στη σύνδεση με «Συνδέσου ξανά»', await notice(device).waitFor({ timeout: 15000 }).then(() => true, () => false) && (await notice(device).innerText()).includes(AGAIN));
+check('6. Λογαριασμός χωρίς claim και χωρίς αίτηση: γυρίζει στη σύνδεση με «Ο λογαριασμός δεν έχει πρόσβαση»', await notice(device).waitFor({ timeout: 15000 }).then(() => true, () => false) && (await notice(device).innerText()).includes(NO_ACCESS));
 check('…δεν μπαίνει στην εφαρμογή', (await nav(device).count()) === 0 && (await emailField(device).count()) === 1);
 await device.waitForTimeout(300);
 await device.screenshot({ path: path.join(OUT, '950-session-notice.png') });
 await device.reload();
 await emailField(device).waitFor({ timeout: 15000 });
 check('Η αποσύνδεση κράτησε, το μήνυμα δεν ξαναβγαίνει', (await nav(device).count()) === 0 && (await notice(device).count()) === 0);
+
+// 6α2. Αίτηση εγγραφής σε αναμονή: μένει έξω από την εφαρμογή και δεν διαβάζει τίποτα από τον οργανισμό· μετά την
+// έγκριση (claim + έγγραφο χρήστη + status approved) το token ανανεώνεται μόνο του και μπαίνει.
+const applicantAccount = await call('requestSignup', { orgName: 'Νέα Εταιρεία', name: 'Αιτών', email: emailFor('Αιτών'), password: passwordFor('5555') });
+check('6α2. requestSignup φτιάχνει λογαριασμό σε αναμονή', applicantAccount.result?.ok === true, JSON.stringify(applicantAccount));
+const applicant = await phone();
+const seen = { orgPaths: [], signupPaths: [] };
+applicant.on('request', (r) => {
+  const text = decodeURIComponent(`${r.url()} ${r.postData() ?? ''}`);
+  if (text.includes('organizations/') && text.includes('firestore')) seen.orgPaths.push(r.url());
+  if (text.includes('signupRequests/')) seen.signupPaths.push(r.url());
+});
+await applicant.goto(APP);
+await emailField(applicant).waitFor({ timeout: 15000 });
+await fillLogin(applicant, 'Αιτών', '5555');
+await waitFor(async () => seen.signupPaths.length > 0, 10000);
+await applicant.waitForTimeout(1500);
+check('…συνδέεται αλλά δεν μπαίνει στην εφαρμογή και δεν βγαίνει μήνυμα', (await nav(applicant).count()) === 0 && (await notice(applicant).count()) === 0);
+check('…ακούει μόνο το δικό της signupRequests', seen.signupPaths.length > 0, String(seen.signupPaths.length));
+check('…καμία ανάγνωση ή listener σε organizations/ όσο δεν υπάρχει orgId', seen.orgPaths.length === 0, seen.orgPaths.join(' | '));
+const applicantUid = (await signInWithPassword(emailFor('Αιτών'), passwordFor('5555'))).localId;
+const ownerPatch = (url, fields) => fetch(url, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields }) });
+await ownerPatch(`${FS}/accessCodes/${applicantUid}`, { label: { stringValue: 'Αιτών' }, email: { stringValue: emailFor('Αιτών') }, role: { stringValue: 'worker' }, createdAt: { integerValue: String(Date.now()) }, orgId: { stringValue: ORG_ID } });
+await setClaims(applicantUid, { orgId: ORG_ID });
+await ownerPatch(`${DB}/signupRequests/${applicantUid}`, { status: { stringValue: 'approved' } });
+check('Μετά την έγκριση: ανανεώνει το token και μπαίνει στην εφαρμογή', await nav(applicant).waitFor({ timeout: 20000 }).then(() => true, () => false) && (await notice(applicant).count()) === 0);
+await applicant.context().close();
 
 // 6β. Χωρίς δίκτυο η ανανέωση αποτυγχάνει: η συσκευή δεν αποσυνδέεται.
 const offline = await phone();
