@@ -64,10 +64,14 @@ export interface CreatedOrganization extends OrganizationPlan {
 
 // Ίδιο αλφάβητο με τα αυτόματα id της Firestore.
 const ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-const randomId = () => Array.from({ length: 20 }, () => ID_ALPHABET[randomInt(ID_ALPHABET.length)]).join('');
+/** Νέο id οργανισμού (20 τυχαίοι χαρακτήρες). Το χρησιμοποιεί και η έγκριση αίτησης (approve-signup.ts). */
+export const newOrgId = () => Array.from({ length: 20 }, () => ID_ALPHABET[randomInt(ID_ALPHABET.length)]).join('');
 
-/** Οι δύο εγγραφές. Όλες οι διαδρομές έρχονται από το paths.ts (το ελέγχει το tests/paths.test.ts). */
-const organizationWrites = (plan: Omit<OrganizationPlan, 'writes'>, uid: string, createdAt: number): Write[] => [
+/**
+ * Οι δύο εγγραφές (ο οργανισμός και ο πρώτος Διαχειριστής μέσα του). Όλες οι διαδρομές έρχονται από το paths.ts (το
+ * ελέγχει το tests/paths.test.ts). Τις χρησιμοποιεί και η έγκριση αίτησης: ίδιο σχήμα, μία μόνο πηγή.
+ */
+export const organizationWrites = (plan: Omit<OrganizationPlan, 'writes'>, uid: string, createdAt: number): Write[] => [
   { path: globalDocPath('organizations', plan.orgId), data: { name: plan.name, active: true, createdAt } },
   {
     path: orgDocPath(plan.orgId, 'accessCodes', uid),
@@ -89,7 +93,7 @@ export const planOrganization = (input: Omit<NewOrganization, 'adminPassword'> &
     throw new Error(`Ο κωδικός του Διαχειριστή χρειάζεται τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`);
   }
 
-  const orgId = fixed.orgId ?? randomId();
+  const orgId = fixed.orgId ?? newOrgId();
   if (!isValidOrgId(orgId)) throw new Error(`Άκυρο id οργανισμού: «${orgId}»`);
 
   const base = { orgId, name, adminLabel, adminEmail };

@@ -483,6 +483,17 @@ service cloud.firestore {
       // notificationLog: μόνο server (καμία πρόσβαση από τον client). Το παλιό nameIndex δεν έχει match: ό,τι έμεινε το σβήνει το cleanup-legacy.
     }
 
+    // Αίτηση εγγραφής (callable requestSignup): την αίτηση τη διαβάζει μόνο ο ίδιος ο χρήστης, κανένας client δεν γράφει.
+    match /signupRequests/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Όριο αιτήσεων ανά IP: μόνο server.
+    match /signupAttempts/{id} {
+      allow read, write: if false;
+    }
+
     // Κάθε άλλη διαδρομή του root (και τα παλιά orgCodes, loginAttempts): καμία πρόσβαση.
   }
 }

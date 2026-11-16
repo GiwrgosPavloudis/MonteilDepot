@@ -21,7 +21,7 @@ const READY_TIMEOUT_MS = 120_000;
 // rootFixtures: συλλογές του root που γράφει το ίδιο το σενάριο ως owner (για να ελέγξει ότι κανείς δεν τις διαβάζει).
 const SUITES = [
   { name: 'create-org' },
-  { name: 'org-login' },
+  { name: 'org-login', rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'migrate-emails' },
   { name: 'job-costs' },
   { name: 'measure-modes' },
@@ -37,6 +37,10 @@ const SUITES = [
   { name: 'notify-devices', clear: true },
   { name: 'org-isolation', clear: true, rootFixtures: ['accessCodes', 'itemPrices', 'items', 'jobConsumables', 'jobCosts', 'jobs', 'locationStats', 'locations', 'movements', 'notificationSettings', 'userPrefs'] },
   { name: 'org-functions', clear: true },
+  { name: 'remember-me', clear: true },
+  { name: 'signup-screen', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
+  { name: 'signup', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
+  { name: 'signup-approve', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'delete-org', clear: true, rootFixtures: ['orgCodes', 'loginAttempts'] },
   { name: 'cleanup-legacy', clear: true, rootFixtures: ['orgCodes', 'loginAttempts'] },
 ];

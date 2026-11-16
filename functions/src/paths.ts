@@ -21,10 +21,11 @@ export const DATA_COLLECTIONS = [
 export type DataCollection = (typeof DATA_COLLECTIONS)[number];
 
 /**
- * Η μόνη συλλογή του root που αγγίζει ο server: ο οργανισμός. Όλα τα υπόλοιπα είναι μέσα στους οργανισμούς (το
+ * Οι συλλογές του root που αγγίζει ο server: ο οργανισμός, και η αίτηση εγγραφής (`signupAttempts`, `signupRequests`,
+ * μόνο από το requestSignup· τα rules δεν τις ανοίγουν σε κανέναν client). Όλα τα υπόλοιπα είναι μέσα στους οργανισμούς (το
  * ελέγχει το tests/paths.test.ts).
  */
-export const GLOBAL_COLLECTIONS = ['organizations'] as const;
+export const GLOBAL_COLLECTIONS = ['organizations', 'signupAttempts', 'signupRequests'] as const;
 
 export type GlobalCollection = (typeof GLOBAL_COLLECTIONS)[number];
 

@@ -1,22 +1,33 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FirebaseError } from 'firebase/app';
 import {
+  browserSessionPersistence,
+  indexedDBLocalPersistence,
   onAuthStateChanged,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth';
 import type { User } from 'firebase/auth';
-import { onSnapshot } from 'firebase/firestore';
-import { dataCollection, dataDoc, isValidOrgId } from '../lib/firestorePaths';
+import { clearIndexedDbPersistence, onSnapshot, terminate, waitForPendingWrites } from 'firebase/firestore';
+import { dataCollection, dataDoc, isValidOrgId, signupRequestDoc } from '../lib/firestorePaths';
 import { httpsCallable } from 'firebase/functions';
 
 import { auth, db, functions } from '../lib/firebase';
 import { describeAuthError, INVALID_EMAIL_MESSAGE } from '../lib/authErrors';
 import { parseRole } from '../lib/roles';
-import type { AccessCode, Role, SessionUser } from '../types';
+import type { AccessCode, Role, SessionUser, SignupStatus } from '../types';
 
 type Result = { success: boolean; message?: string };
+
+export interface SignupInput {
+  orgName: string;
+  name: string;
+  email: string;
+  password: string;
+  remember: boolean;
+}
 
 interface AuthContextType {
   currentUser: SessionUser | null;
@@ -25,7 +36,21 @@ interface AuthContextType {
   /** Όλοι οι κωδικοί — μόνο για Διαχειριστή. Για Εργάτη είναι κενή λίστα. */
   codes: AccessCode[];
   loading: boolean;
-  login: (email: string, password: string) => Promise<Result>;
+  /** `remember` (προεπιλογή true): η συνεδρία μένει στη συσκευή (local) ή κλείνει με το tab (session). */
+  login: (email: string, password: string, remember?: boolean) => Promise<Result>;
+  /** Αίτηση εγγραφής (`requestSignup`) και μετά σύνδεση με την ίδια ροή του login. */
+  signup: (input: SignupInput) => Promise<Result>;
+  /** Η τελευταία επιλογή «Να παραμείνω συνδεδεμένος» (για το checkbox). Μόνο true/false, ποτέ email ή κωδικός. */
+  rememberMe: boolean;
+  /**
+   * Συνδεδεμένος λογαριασμός χωρίς οργανισμό (claim `orgId`): η κατάσταση της αίτησής του. `null` όταν υπάρχει
+   * οργανισμός, όταν δεν έχει συνδεθεί κανείς, ή όσο δεν έχει έρθει ακόμη η αίτηση από τον server.
+   */
+  signupStatus: SignupStatus | null;
+  /** Ο λόγος απόρριψης (μόνο με `signupStatus === 'rejected'`), αλλιώς κενό. */
+  rejectReason: string;
+  /** Το όνομα του οργανισμού της αίτησης (για την οθόνη αναμονής). */
+  signupOrgName: string;
   /** Στέλνει email επαναφοράς κωδικού (Firebase Auth). */
   resetPassword: (email: string) => Promise<Result>;
   /** Γιατί γύρισε ο χρήστης στη σύνδεση (π.χ. παλιά συνεδρία). */
@@ -45,7 +70,70 @@ interface AuthContextType {
 }
 
 const OWN_CODE_WAIT_MS = 10_000;
-const SESSION_EXPIRED = 'Η συνεδρία σου δεν ισχύει πια. Συνδέσου ξανά.';
+const NO_ACCESS = 'Ο λογαριασμός δεν έχει πρόσβαση';
+// Μετά την έγκριση το claim μπορεί να αργήσει λίγο να φανεί στο token: λίγες επαναλήψεις πριν την αποσύνδεση.
+const ACTIVATE_ATTEMPTS = 4;
+const ACTIVATE_RETRY_MS = 2_000;
+// Πόσο περιμένουμε τις εκκρεμείς εγγραφές πριν την αποσύνδεση χωρίς «Να παραμείνω συνδεδεμένος».
+const FLUSH_BEFORE_LOGOUT_MS = 3_000;
+
+const REMEMBER_KEY = 'rememberMe';
+// Το email της τελευταίας σύνδεσης, για να το προσυμπληρώνει η LoginScreen. Γράφεται ΜΟΝΟ με remember = true· με
+// remember = false (ή στην αποσύνδεση ενός τέτοιου χρήστη) σβήνεται. Το κλειδί είναι το παλιό (πριν γραφόταν το όνομα).
+const LAST_EMAIL_KEY = 'stocktracer_last_name';
+
+const storeLastEmail = (email: string | null) => {
+  try {
+    if (email) localStorage.setItem(LAST_EMAIL_KEY, email);
+    else localStorage.removeItem(LAST_EMAIL_KEY);
+  } catch {
+    // Χωρίς storage απλώς δεν θυμόμαστε το email.
+  }
+};
+
+// Μόνο η επιλογή (true/false), ποτέ email ή κωδικός. Χωρίς localStorage (ιδιωτικό παράθυρο κ.λπ.) μένει το
+// προεπιλεγμένο: η συνεδρία μένει.
+const readRemember = (): boolean => {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+};
+
+const writeRemember = (remember: boolean) => {
+  try {
+    localStorage.setItem(REMEMBER_KEY, remember ? 'true' : 'false');
+  } catch {
+    // Η προτίμηση δεν αποθηκεύεται· η σύνδεση συνεχίζει κανονικά.
+  }
+};
+
+const parseSignupStatus = (value: unknown): SignupStatus => (value === 'approved' || value === 'rejected' ? value : 'pending');
+
+/** Περιμένει να σταλούν οι εκκρεμείς εγγραφές (μέχρι το όριο). false = δεν στάλθηκαν. */
+const flushPendingWrites = async (): Promise<boolean> =>
+  Promise.race([
+    waitForPendingWrites(db).then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), FLUSH_BEFORE_LOGOUT_MS)),
+  ]).catch(() => false);
+
+/**
+ * Σβήνει την τοπική cache της Firestore (IndexedDB) μετά την αποσύνδεση. Η Firestore πρέπει πρώτα να τερματιστεί,
+ * άρα μετά χρειάζεται επαναφόρτωση της σελίδας.
+ */
+const wipeLocalCache = async () => {
+  let terminated = false;
+  try {
+    await terminate(db);
+    terminated = true;
+    await clearIndexedDbPersistence(db);
+  } catch (err) {
+    console.warn('Local cache wipe failed:', err);
+  }
+  if (terminated) window.location.reload();
+};
+
 
 // Η σύνδεση γίνεται απευθείας με Firebase Auth (email + κωδικός)· οι callables του server (functions/src/index.ts) είναι
 // μόνο για τη διαχείριση χρηστών από τον Διαχειριστή. Η συνεδρία μένει στο IndexedDB της συσκευής χωρίς λήξη, μέχρι
@@ -59,6 +147,8 @@ const callables = {
   setRole: callable<{ id: string; role: Role }, { id: string; role: Role }>('setAccessCodeRole'),
   reset: callable<{ uid: string; password: string }, { ok: boolean }>('resetAccessCode'),
   setEmail: callable<{ uid: string; email: string }, { id: string; email: string }>('setAccessCodeEmail'),
+  // Χωρίς σύνδεση: φτιάχνει λογαριασμό Auth χωρίς claims και αίτηση σε αναμονή (functions/src/signup.ts).
+  signup: callable<{ orgName: string; name: string; email: string; password: string }, { ok: boolean }>('requestSignup'),
 };
 
 // Οι Cloud Functions στέλνουν ήδη ελληνικά μηνύματα για τα αναμενόμενα σφάλματα.
@@ -152,6 +242,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Online: ο χρήστης δεν θεωρείται συνδεδεμένος μέχρι το πρώτο snapshot του δικού του accessCodes/{uid}, ώστε να
   // μη φανεί ποτέ προσωρινά «Χρήστης»/Εργάτης. Offline δεν περιμένουμε: μένουν τα στοιχεία του token της συσκευής.
   const [ownCodePending, setOwnCodePending] = useState(false);
+  const [rememberMe, setRememberMe] = useState(readRemember);
+  // Λογαριασμός συνδεδεμένος χωρίς claim orgId: το uid του, ώστε να παρακολουθούμε την αίτησή του (signupRequests).
+  const [signupUid, setSignupUid] = useState<string | null>(null);
+  const [signupStatus, setSignupStatus] = useState<SignupStatus | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [signupOrgName, setSignupOrgName] = useState('');
+  // Η `resolve` του πρώτου effect, για να ξαναδιαβάσει τα claims μετά την έγκριση.
+  const resolveRef = useRef<((user: User) => Promise<void>) | null>(null);
 
   // Όνομα και ρόλος από τον κωδικό (Firestore cache). Ο ρόλος στο token μένει μόνο ως αρχική
   // τιμή μέχρι να φορτώσει το έγγραφο.
@@ -161,7 +259,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [sessionUser, ownCode]);
 
   const isAdmin = currentUser?.role === 'admin';
-  const loading = !authResolved || ownCodePending;
+  // Λογαριασμός χωρίς οργανισμό: περιμένουμε την πρώτη απάντηση για την αίτησή του (αλλιώς θα έβγαινε στιγμιαία η σύνδεση).
+  const loading = !authResolved || ownCodePending || (signupUid !== null && signupStatus === null);
 
   // Η συνεδρία είναι ο χρήστης του Firebase Auth. Όλα τα δεδομένα είναι μέσα στον οργανισμό του
   // token: χωρίς οργανισμό δεν υπάρχει συνεδρία.
@@ -179,8 +278,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Συσκευή από πριν τους οργανισμούς: ίσως το claim έχει μπει στο μεταξύ στον λογαριασμό.
         if (!isValidOrgId(claims.orgId)) claims = (await user.getIdTokenResult(true)).claims;
         if (!isValidOrgId(claims.orgId)) {
-          setSessionNotice(SESSION_EXPIRED);
-          await signOut(auth);
+          // Λογαριασμός χωρίς οργανισμό: είτε αίτηση εγγραφής σε αναμονή είτε χωρίς πρόσβαση (το κρίνει ο listener
+          // του signupRequests). Καμία συνεδρία οργανισμού, άρα κανένας listener σε organizations/.
+          setSessionUser(null);
+          setOwnCode(null);
+          setOwnCodePending(false);
+          setSignupUid(user.uid);
+          setAuthResolved(true);
           return;
         }
       } catch {
@@ -205,6 +309,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       // Στην ίδια παρτίδα με το setSessionUser: κανένα render χωρίς αναμονή.
+      setSignupUid(null);
+      setSignupStatus(null);
+      setRejectReason('');
+      setSignupOrgName('');
       setOwnCodePending(navigator.onLine);
       setSessionUser({
         id: user.uid,
@@ -215,12 +323,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthResolved(true);
     };
 
+    resolveRef.current = resolve;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       stopRetry();
       if (!user) {
         setSessionUser(null);
         setOwnCode(null);
         setOwnCodePending(false);
+        setSignupUid(null);
+        setSignupStatus(null);
+        setRejectReason('');
+        setSignupOrgName('');
         setAuthResolved(true);
         return;
       }
@@ -229,8 +342,71 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       stopRetry();
       unsubscribe();
+      resolveRef.current = null;
     };
   }, []);
+
+  // Λογαριασμός χωρίς οργανισμό: παρακολουθούμε ΜΟΝΟ τη δική του αίτηση (signupRequests/{uid}). Όταν εγκριθεί,
+  // ανανεώνουμε το token ώστε να έρθει το claim orgId και να φορτώσει κανονικά η εφαρμογή. Χωρίς αίτηση δεν
+  // έχει πρόσβαση πουθενά: αποσύνδεση.
+  useEffect(() => {
+    if (!signupUid) return;
+    let cancelled = false;
+    let activating = false;
+
+    const activate = async () => {
+      if (activating) return;
+      activating = true;
+      for (let attempt = 0; attempt < ACTIVATE_ATTEMPTS && !cancelled; attempt += 1) {
+        const user = auth.currentUser;
+        if (!user || user.uid !== signupUid) return;
+        try {
+          const { claims } = await user.getIdTokenResult(true);
+          if (isValidOrgId(claims.orgId)) {
+            await resolveRef.current?.(user);
+            return;
+          }
+        } catch (err) {
+          console.warn('Token refresh after approval failed:', err);
+        }
+        await new Promise((resolve) => setTimeout(resolve, ACTIVATE_RETRY_MS));
+      }
+      if (!cancelled) {
+        setSessionNotice('Η αίτησή σου εγκρίθηκε, αλλά η πρόσβαση δεν είναι έτοιμη ακόμη. Συνδέσου ξανά.');
+        void signOut(auth);
+      }
+    };
+
+    const unsubscribe = onSnapshot(
+      signupRequestDoc(db, signupUid),
+      (snap) => {
+        if (!snap.exists()) {
+          // Από την cache δεν ξέρουμε ακόμη· περιμένουμε τον server.
+          if (snap.metadata.fromCache) return;
+          setSessionNotice(NO_ACCESS);
+          void signOut(auth);
+          return;
+        }
+        const data = snap.data();
+        const status = parseSignupStatus(data.status);
+        setSignupStatus(status);
+        setSignupOrgName(typeof data.orgName === 'string' ? data.orgName : '');
+        setRejectReason(status === 'rejected' && typeof data.rejectReason === 'string' ? data.rejectReason : '');
+        if (status === 'approved') void activate();
+      },
+      (err) => {
+        console.warn('Signup request sync error:', err);
+        if (err.code === 'permission-denied') {
+          setSessionNotice(NO_ACCESS);
+          void signOut(auth);
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [signupUid]);
 
   // Το δικό μας έγγραφο κωδικού — ρόλος, όνομα, και αποσύνδεση αν διαγραφεί.
   const orgId = sessionUser?.orgId ?? null;
@@ -279,17 +455,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   }, [sessionUser?.id, orgId, isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const login = async (email: string, password: string): Promise<Result> => {
+  const login = async (email: string, password: string, remember = true): Promise<Result> => {
     const address = cleanEmail(email);
     if (!address || !password) return { success: false, message: 'Εισάγετε email και κωδικό.' };
     setSessionNotice('');
 
     try {
+      // ΠΡΙΝ τη σύνδεση: ο τρόπος αποθήκευσης της συνεδρίας ισχύει για αυτή τη σύνδεση. Με remember = false η
+      // συνεδρία (και το token με τα claims που διαβάζει το cachedClaims) μένει στο sessionStorage και χάνεται με
+      // το tab· η εφαρμογή δεν γράφει η ίδια claims πουθενά.
+      await setPersistence(auth, remember ? indexedDBLocalPersistence : browserSessionPersistence);
+      writeRemember(remember);
+      setRememberMe(remember);
       await signInWithEmailAndPassword(auth, address, password);
+      storeLastEmail(remember ? address : null);
       return { success: true };
     } catch (err) {
       return { success: false, message: describeAuthError(err) };
     }
+  };
+
+  const signup = async ({ orgName, name, email, password, remember }: SignupInput): Promise<Result> => {
+    const company = cleanLabel(orgName);
+    const person = cleanLabel(name);
+    const address = cleanEmail(email);
+    if (company.length < 2 || company.length > 80) return { success: false, message: 'Το όνομα της εταιρείας πρέπει να έχει από 2 έως 80 χαρακτήρες.' };
+    if (person.length < 2 || person.length > 60) return { success: false, message: 'Το όνομα πρέπει να έχει από 2 έως 60 χαρακτήρες.' };
+    if (!EMAIL_PATTERN.test(address)) return { success: false, message: 'Εισάγετε έγκυρο email.' };
+    const weak = passwordError(password);
+    if (weak) return { success: false, message: weak };
+    setSessionNotice('');
+
+    try {
+      await callables.signup({ orgName: company, name: person, email: address, password });
+    } catch (err) {
+      return { success: false, message: describeError(err) };
+    }
+
+    // Ο λογαριασμός υπάρχει πια: σύνδεση με την ίδια ροή του login.
+    const result = await login(address, password, remember);
+    return result.success ? result : { success: false, message: `Η αίτηση στάλθηκε, αλλά η σύνδεση απέτυχε. ${result.message ?? ''}`.trim() };
   };
 
   const resetPassword = async (email: string): Promise<Result> => {
@@ -308,7 +513,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
-    void signOut(auth);
+    if (!rememberMe) storeLastEmail(null);
+    void (async () => {
+      // Χωρίς «Να παραμείνω συνδεδεμένος» η συσκευή δεν κρατά δεδομένα οργανισμού μετά την αποσύνδεση: σβήνεται η
+      // cache της Firestore. Πρώτα στέλνονται οι εκκρεμείς εγγραφές (μετά την αποσύνδεση θα απορρίπτονταν)· αν δεν
+      // προλάβουν (χωρίς δίκτυο) η cache μένει, γιατί προέχει να μη χαθούν αναφορές που δεν στάλθηκαν.
+      const wipe = !rememberMe && sessionUser !== null;
+      const flushed = wipe ? await flushPendingWrites() : false;
+      await signOut(auth);
+      if (wipe && flushed) await wipeLocalCache();
+    })();
   };
 
   const addCode = async (
@@ -401,6 +615,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setEmail,
         loading,
         login,
+        signup,
+        rememberMe,
+        signupStatus,
+        rejectReason,
+        signupOrgName,
         resetPassword,
         sessionNotice,
         logout,

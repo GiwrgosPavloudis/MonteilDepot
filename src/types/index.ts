@@ -237,6 +237,9 @@ export interface AccessCode {
   createdAt: number;
 }
 
+/** Η κατάσταση της αίτησης εγγραφής (`signupRequests/{uid}.status`). */
+export type SignupStatus = 'pending' | 'rejected' | 'approved';
+
 /** Η ενεργή συνεδρία — μόνο ό,τι χρειάζεται το UI. */
 export interface SessionUser {
   id: string;

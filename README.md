@@ -382,12 +382,41 @@ npm run dev:emulator              # τερματικό 2: εφαρμογή στ�
 
 ### Scripts διαχείρισης
 
-Όλα τα scripts του `functions/scripts/` (`create-organization`, `set-role`, `seed-products`, `delete-organization`, `migrate-emails`, `cleanup-legacy`) θέλουν
+Όλα τα scripts του `functions/scripts/` (`create-organization`, `set-role`, `seed-products`, `delete-organization`, `migrate-emails`, `cleanup-legacy`, `signup-requests`) θέλουν
 **Node ≥ 22.18**, γιατί διαβάζουν απευθείας αρχεία `.ts`. Το ελέγχουν στην αρχή και, με παλιότερη έκδοση, σταματούν με
 κατανοητό μήνυμα χωρίς να αγγίξουν τη βάση. Όσα γράφουν σε υπάρχοντα οργανισμό (`set-role`, `seed-products`,
 `delete-organization`) θέλουν `--org <id οργανισμού>` (το τυπώνει το `create-organization`) και δεν τρέχουν χωρίς αυτό. Όλα τυπώνουν πρώτα πού γράφουν και
 αρνούνται ασαφή προορισμό: emulator μόνο με `FIRESTORE_EMULATOR_HOST` **και** `FIREBASE_AUTH_EMULATOR_HOST`, παραγωγή μόνο
 με ρητό `GCLOUD_PROJECT`.
+
+**Αιτήσεις εγγραφής** (`signup-requests`): όποιος πατήσει «Νέος οργανισμός; Δημιουργία λογαριασμού» στέλνει μια **αίτηση** (`pending`)
+και βλέπει την οθόνη αναμονής· δεν παίρνει οργανισμό ούτε πρόσβαση μέχρι να την εγκρίνεις. Ό,τι αλλάζει κάτι δέχεται `--dry-run`.
+Στην παραγωγή χρειάζονται `GOOGLE_APPLICATION_CREDENTIALS` και `GCLOUD_PROJECT` (όπως στο `create-organization`).
+
+```powershell
+npm run signup-requests --prefix functions -- list                                   # εκκρεμείς, από την παλαιότερη
+npm run signup-requests --prefix functions -- list --status all                      # pending | approved | rejected | all
+npm run signup-requests --prefix functions -- approve <uid> --dry-run                # τι θα γραφτεί, με τη σειρά
+npm run signup-requests --prefix functions -- approve <uid>
+npm run signup-requests --prefix functions -- approve <uid> --org-name "Καθαρότητα ΑΕ"   # άλλο όνομα οργανισμού
+npm run signup-requests --prefix functions -- reject <uid> --reason "Ελλιπή στοιχεία"
+npm run signup-requests --prefix functions -- cleanup --dry-run                      # τι θα σβηστεί (προεπιλογή --days 30)
+npm run signup-requests --prefix functions -- cleanup --days 60
+```
+
+- **approve:** ελέγχει ότι η αίτηση είναι `pending` και ο χρήστης δεν έχει ήδη οργανισμό. Φτιάχνει τον οργανισμό και κάνει τον αιτούντα
+  Διαχειριστή του (ίδιο σχήμα με το `create-organization`), και **στο τέλος** γράφει `approved`: η οθόνη αναμονής του χρήστη
+  αλλάζει μόνη της σε εφαρμογή, χωρίς reload. Αν αποτύχει κάποιο βήμα, αναιρούνται όσα έγιναν και η αίτηση μένει `pending`.
+  Δεύτερο `approve` στην ίδια αίτηση δεν αλλάζει τίποτα («Έχει ήδη εγκριθεί (orgId …)»).
+- **reject:** μόνο για `pending`. Ο λογαριασμός Auth **μένει**, ώστε ο χρήστης να δει «Η αίτηση δεν εγκρίθηκε» και τον λόγο.
+- **cleanup:** σβήνει τις απορριφθείσες αιτήσεις παλαιότερες από `--days` και τους χρήστες τους, τους ορφανούς χρήστες Auth (χωρίς
+  οργανισμό και χωρίς αίτηση, > 1 ώρα) και τα `signupAttempts` > 24 ωρών. Τις εκκρεμείς παλαιότερες από `--days` **μόνο τις τυπώνει**.
+  Ποτέ δεν αγγίζει χρήστη που ανήκει σε οργανισμό. Στην παραγωγή ζητά να πληκτρολογηθεί το id του project.
+- **Email στον χρήστη:** στέλνεται με το Resend μόνο αν ορίσεις `RESEND_API_KEY` (και `EMAIL_FROM`) στο περιβάλλον του script:
+  `$env:RESEND_API_KEY='…'; $env:EMAIL_FROM='Monteil Depot <noreply@το-domain-σου.gr>'`. Χωρίς αυτά τυπώνει προειδοποίηση· η αποτυχία του
+  email δεν ακυρώνει την ενέργεια. Στον emulator δεν στέλνει ποτέ.
+
+Λογική στο `functions/src/approve-signup.ts` (δοκιμές: `tests/approve-signup.test.ts`, σενάριο browser `signup-approve`).
 
 **Διαγραφή οργανισμού** (π.χ. του δοκιμαστικού, πριν δοθεί η εφαρμογή σε εταιρεία). Δεν αναιρείται:
 
@@ -505,7 +534,8 @@ gcloud storage buckets update gs://<bucket> --cors-file=cors.json
 
 **4. Οργανισμός και πρώτος Διαχειριστής**
 
-Η εφαρμογή δεν έχει δημόσια εγγραφή: κάθε οργανισμός (εταιρεία) γίνεται με το script `create-organization`, που φτιάχνει
+Η εφαρμογή δεν έχει δημόσια εγγραφή οργανισμού: κάθε οργανισμός (εταιρεία) γίνεται είτε εγκρίνοντας μια αίτηση (`signup-requests approve`,
+βλ. «Scripts διαχείρισης») είτε με το script `create-organization`, που φτιάχνει
 μαζί τον οργανισμό και τον πρώτο Διαχειριστή (email + κωδικός). Σε νέο τερματικό, **χωρίς** `FIRESTORE_EMULATOR_HOST` και
 `FIREBASE_AUTH_EMULATOR_HOST`:
 
@@ -558,6 +588,7 @@ functions/src/index.ts       Cloud Functions: έλεγχος κωδικών, ό�
 functions/src/create-org.ts  δημιουργία οργανισμού (script create-organization και e2e)
 functions/src/delete-org.ts  διαγραφή οργανισμού (script delete-organization και e2e)
 functions/src/cleanup-legacy.ts  καθαρισμός παλιών δεδομένων σύνδεσης (script cleanup-legacy και e2e)
+functions/src/approve-signup.ts  έγκριση/απόρριψη/καθαρισμός αιτήσεων εγγραφής (script signup-requests)
 scripts/preflight.mjs        έλεγχος πριν το deploy, μόνο ανάγνωση (npm run preflight)
 docs/DEPLOY_CHECKLIST.md     τα βήματα του deploy, με έλεγχο σε κάθε βήμα
 cors.json                    CORS του κάδου Storage (monteil-depot, μόνο GET)
