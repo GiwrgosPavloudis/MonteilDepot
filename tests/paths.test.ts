@@ -251,12 +251,12 @@ describe('κεντρικές διαδρομές Firestore', () => {
       assert.ok(!creators.some((file) => file.endsWith('signup.ts') || file.endsWith('signup-logic.ts')), creators.join(', '));
     });
 
-    it('κάθε trigger ακούει organizations/{orgId}/… μέσω orgTriggerPath', () => {
+    it('κάθε trigger ακούει organizations/{orgId}/… μέσω orgTriggerPath (εκτός από το globalTriggerPath του signupRequests)', () => {
       for (const file of serverFiles) {
         const text = readFileSync(path.join(ROOT, file), 'utf8');
         for (const m of text.matchAll(/\bonDocument(?:Created|Updated|Written|Deleted)\s*\(/g)) {
           const call = text.slice(m.index, m.index + 200);
-          assert.match(call, /orgTriggerPath\(/, `${file}: ${call.slice(0, 80)}`);
+          assert.match(call, /orgTriggerPath\(|globalTriggerPath\('signupRequests'/,`${file}: ${call.slice(0, 80)}`);
         }
       }
     });

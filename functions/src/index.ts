@@ -31,6 +31,8 @@ export * from './notifications.js';
 export * from './jobs.js';
 // Αίτηση εγγραφής χωρίς σύνδεση (signupRequests, όριο ανά IP).
 export * from './signup.js';
+// Email στον ιδιοκτήτη για κάθε νέα αίτηση εγγραφής.
+export * from './signup-notify.js';
 
 const cleanEmail = (value: unknown) => {
   const email = normalizeEmail(value);

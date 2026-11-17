@@ -80,6 +80,8 @@ functions/scripts/target.mjs  # πού γράφει ένα script (emulator ή �
 functions/scripts/set-role.mjs # αλλαγή ρόλου χρήστη (--org <id οργανισμού>, emulator ή παραγωγή)
 tests/e2e/orgs.mjs           # οι οργανισμοί των σεναρίων, με τη λογική του create-org.ts
 functions/scripts/seed-products.mjs # αρχικά προϊόντα εργασιών σε έναν οργανισμό (--org <id>, μόνο χειροκίνητα)
+functions/src/email.ts       # ο ΜΟΝΑΔΙΚΟΣ αποστολέας email (Resend): ειδοποιήσεις, νέα αίτηση, script εγκρίσεων· μην φτιάξεις άλλον
+functions/src/signup-notify.ts # email στον ιδιοκτήτη σε κάθε νέο signupRequests/{uid} (OWNER_NOTIFY_EMAIL, λογική στο signup-notify-logic.ts, ποτέ σφάλμα)
 functions/src/delete-org.ts  # διαγραφή οργανισμού (η μόνη): δέντρο εγγράφων, Auth, Storage
 functions/scripts/delete-organization.mjs # διαγραφή οργανισμού (--org <id>, --dry-run· στην παραγωγή επιβεβαίωση με το όνομα)
 scripts/preflight.mjs        # έλεγχος πριν το deploy, ΜΟΝΟ ανάγνωση: branch, firebase use, .env, dist/, functions/lib

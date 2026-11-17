@@ -9,7 +9,7 @@
  *   1. `organizations/{orgId}`  2. claims του χρήστη  3. `accessCodes/{uid}`  4. η αίτηση γίνεται `approved` — ΤΕΛΕΥΤΑΙΟ.
  * Αν αποτύχει κάποιο βήμα, αναιρούνται όσα έγιναν (η αίτηση μένει `pending`). Ο κωδικός δεν περνά ποτέ από εδώ.
  */
-import { normalizeEmail } from './org-logic.ts';
+import type { EmailOutcome, SendEmail } from './email.ts';
 import { newOrgId, organizationWrites, planOrganization } from './create-org.ts';
 import type { Write } from './create-org.ts';
 import { orgDocPath } from './paths.ts';
@@ -53,57 +53,8 @@ export interface AuthUserInfo {
   createdAt: number | null;
 }
 
-export interface EmailOutcome {
-  status: 'sent' | 'skipped-no-key' | 'skipped-emulator' | 'skipped-no-address' | 'error';
-  detail?: string;
-}
-export type SendEmail = (to: string, subject: string, text: string) => Promise<EmailOutcome>;
-
-// ── Email (Resend, ίδιο API με τις ειδοποιήσεις) ──
-
-export interface EmailSenderOptions {
-  env: Record<string, string | undefined>;
-  fetchFn: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number }>;
-  /** Στον emulator δεν στέλνεται ποτέ τίποτα, ακόμη κι αν υπάρχει κλειδί. */
-  emulator: boolean;
-}
-
-/** Ίδιος αποστολέας με το functions/src/notifications.ts. Χωρίς `RESEND_API_KEY` δεν στέλνει και το λέει. */
-export const createEmailSender =
-  ({ env, fetchFn, emulator }: EmailSenderOptions): SendEmail =>
-  async (to, subject, text) => {
-    if (emulator) return { status: 'skipped-emulator' };
-    if (!normalizeEmail(to)) return { status: 'skipped-no-address' };
-    const apiKey = env.RESEND_API_KEY?.trim();
-    if (!apiKey) return { status: 'skipped-no-key' };
-    try {
-      const res = await fetchFn('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: env.EMAIL_FROM?.trim() || 'Monteil Depot <onboarding@resend.dev>', to: [to], subject, text }),
-      });
-      return res.ok ? { status: 'sent', detail: to } : { status: 'error', detail: `HTTP ${res.status}` };
-    } catch (err) {
-      // Μόνο το είδος του σφάλματος: ποτέ το κλειδί ή το αίτημα.
-      return { status: 'error', detail: err instanceof Error ? err.name : 'άγνωστο' };
-    }
-  };
-
-/** Μήνυμα προς τον χρήστη για ένα αποτέλεσμα email: null αν στάλθηκε, αλλιώς προειδοποίηση. */
-export const emailWarning = (outcome: EmailOutcome): string | null => {
-  switch (outcome.status) {
-    case 'sent':
-      return null;
-    case 'skipped-emulator':
-      return 'Δεν στάλθηκε email (emulator).';
-    case 'skipped-no-key':
-      return 'ΠΡΟΣΟΧΗ: δεν στάλθηκε email, λείπει το RESEND_API_KEY. Ενημέρωσε τον χρήστη με άλλο τρόπο.';
-    case 'skipped-no-address':
-      return 'ΠΡΟΣΟΧΗ: δεν στάλθηκε email, η αίτηση δεν έχει έγκυρο email.';
-    default:
-      return `ΠΡΟΣΟΧΗ: το email δεν στάλθηκε (${outcome.detail ?? 'άγνωστο σφάλμα'}). Η ενέργεια ολοκληρώθηκε κανονικά.`;
-  }
-};
+export { createEmailSender, emailWarning } from './email.ts';
+export type { EmailOutcome, EmailSenderOptions, SendEmail } from './email.ts';
 
 // ── Λίστα ──
 
