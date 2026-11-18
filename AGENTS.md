@@ -179,6 +179,8 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 `userPrefs/{uid}` (`{ favorites: string[] }`): κάθε χρήστης διαβάζει/γράφει **μόνο το δικό του**
 (rules), με `arrayUnion`/`arrayRemove`. Σβήνεται μαζί με τον κωδικό (`deleteAccessCode`).
 
+**Blocking function `beforeUserCreated`** (`functions/src/block-signup.ts`, λογική στο `block-signup-logic.ts`): απορρίπτει ΚΑΘΕ δημιουργία χρήστη από client με `permission-denied` «Η εγγραφή γίνεται μόνο μέσω αίτησης»· ο Admin SDK (`requestSignup`, `createAccessCode`, scripts, create-org) δεν περνά από blocking functions. **Απαιτεί Identity Platform**· μετά το deploy έλεγχος στο Console (Authentication → Settings → Blocking functions) ότι είναι καταχωρημένη, και στο Sign-in method μένει ενεργό **μόνο** το Email/Password. Υποχρεωτικό export στο preflight. Ο client δεν καλεί ποτέ `createUserWithEmailAndPassword` ή `signInAnonymously` (το ελέγχει grep)· **μην τα προσθέσεις**. Ο Auth emulator δεν τρέχει τη function στο ανώνυμο signUp (σενάριο `block-signup`).
+
 Η οθόνη εκτός σύνδεσης ανοίγει **πάντα** στη σύνδεση. **Καμία δημόσια εγγραφή οργανισμού, μόνο δημόσια ΑΙΤΗΣΗ**: η callable `requestSignup` (`functions/src/signup.ts`, χωρίς σύνδεση,
 `{ orgName, name, email, password }`, όριο 5 αιτήσεις/ώρα ανά IP από την τελευταία τιμή του `X-Forwarded-For`, `signupAttempts`)
 φτιάχνει λογαριασμό Auth **χωρίς claims** και `signupRequests/{uid}` σε `pending` (rollback του λογαριασμού αν αποτύχει η

@@ -37,8 +37,10 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 
 ## 2. Blocking functions
 
-✗ Δεν υπάρχει `beforeUserCreated` / `beforeUserSignedIn` (grep σε `functions/src`, `src`: κανένα αποτέλεσμα).
-Συνέπεια: ένας λογαριασμός Auth μπορεί να δημιουργηθεί και εκτός της `requestSignup` αν ανοίξει το public sign-up του Auth (Identity Platform). **? Άγνωστο** αν είναι απενεργοποιημένο στο Console.
+✓ `beforeUserCreated` (`functions/src/block-signup.ts`, εξάγεται από το `index.ts`): απορρίπτει κάθε δημιουργία χρήστη από client με `permission-denied` «Η εγγραφή γίνεται μόνο μέσω αίτησης». Υποχρεωτικό export στο `scripts/preflight.mjs`. Ο client δεν καλεί `createUserWithEmailAndPassword` ούτε `signInAnonymously` (grep στο `src`: κανένα αποτέλεσμα).
+Έλεγχοι: unit `tests/block-signup.test.ts`, e2e `block-signup` (email signUp → `BLOCKING_FUNCTION_ERROR_RESPONSE`· `requestSignup` και `createAccessCode` δουλεύουν). **Περιορισμός emulator:** το ανώνυμο `accounts:signUp` δεν περνά από τη blocking function στον emulator (στην παραγωγή περνά)· καταγράφεται ως σημείωση.
+`beforeUserSignedIn`: δεν υπάρχει (δεν ζητήθηκε).
+**Εκκρεμεί (Console, δεν φαίνεται από το repo):** upgrade σε Identity Platform πριν το deploy· μετά, έλεγχος ότι η function είναι καταχωρημένη (Authentication → Settings → Blocking functions) και ότι στο Sign-in method είναι ενεργό **μόνο** το Email/Password.
 
 ## 3. App Check
 

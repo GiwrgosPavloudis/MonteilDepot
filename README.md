@@ -337,6 +337,17 @@ Functions στο [`functions/src/index.ts`](./functions/src/index.ts), region `e
 `nameIndex`) που δεν τα διαβάζει κανείς: τα σβήνει το `cleanup-legacy` (βλ. «Scripts διαχείρισης» και
 [docs/DEPLOY_CHECKLIST.md](./docs/DEPLOY_CHECKLIST.md), ενότητα Ι).
 
+### Blocking function εγγραφής (`beforeUserCreated`)
+
+Η `beforeUserCreated` ([`functions/src/block-signup.ts`](./functions/src/block-signup.ts)) απορρίπτει **κάθε** δημιουργία
+χρήστη από client («Η εγγραφή γίνεται μόνο μέσω αίτησης»), ώστε λογαριασμός να γεννιέται μόνο από την `requestSignup`, το
+`createAccessCode` και τα scripts (Admin SDK, που δεν περνά από blocking functions). **Απαιτεί Identity Platform**: στο Console,
+Authentication → Settings → «Upgrade to Identity Platform» πριν το deploy (αλλιώς το deploy της function αποτυγχάνει).
+Μετά το deploy: Authentication → Settings → **Blocking functions** → η `beforeUserCreated` πρέπει να φαίνεται
+καταχωρημένη στο «Before account creation». Στο Authentication → **Sign-in method** να μείνει ενεργό **μόνο** το
+Email/Password (όχι Anonymous, Google, Phone κ.λπ.). Ο Auth emulator τρέχει τη function για email αλλά **όχι** για το ανώνυμο
+signUp (περιορισμός του emulator)· το σενάριο `block-signup` το γράφει ρητά.
+
 ### Πρώτη εγκατάσταση (μία φορά)
 
 1. Firebase Console → νέο project (ή το `monteil-depot` του `.firebaserc`).

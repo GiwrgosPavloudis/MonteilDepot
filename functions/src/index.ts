@@ -35,6 +35,8 @@ export * from './signup.js';
 export * from './signup-notify.js';
 // Email επαναφοράς κωδικού με δικό μας σύνδεσμο (/auth/action), χωρίς σύνδεση.
 export * from './password-reset.js';
+// Blocking function: καμία δημιουργία χρήστη από client (μόνο μέσω αίτησης).
+export * from './block-signup.js';
 
 const cleanEmail = (value: unknown) => {
   const email = normalizeEmail(value);

@@ -9,7 +9,7 @@
     "emulators": "npm run build --prefix functions && firebase emulators:start --project demo-stocktracer",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts tests/org.test.ts tests/create-org.test.ts tests/preflight.test.ts tests/delete-org.test.ts tests/signup.test.ts tests/approve-signup.test.ts tests/signup-notify.test.ts tests/password-reset.test.ts",
+    "test": "node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts tests/org.test.ts tests/create-org.test.ts tests/preflight.test.ts tests/delete-org.test.ts tests/signup.test.ts tests/approve-signup.test.ts tests/signup-notify.test.ts tests/password-reset.test.ts tests/block-signup.test.ts",
     "test:e2e": "node tests/e2e/run-all.mjs",
     "preview": "vite preview",
     "preflight": "node scripts/preflight.mjs"
