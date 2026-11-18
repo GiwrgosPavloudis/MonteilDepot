@@ -279,7 +279,8 @@ service cloud.firestore {
 
     // Ο εργάτης της εργασίας, και μόνο μέχρι την υποβολή:
     //   ξεκίνημα (assigned → in_progress), φωτογραφία, υποβολή (in_progress → submitted).
-    // Μετά την υποβολή αλλάζει μόνο η φωτογραφία που περίμενε να ανέβει. Τα σύνολα και την
+    // Μετά την υποβολή επιτρέπεται μόνο η αλλαγή photoPending true → false (η φωτογραφία που περίμενε να
+    // ανέβει)· ο Εργάτης δεν μπορεί να ξαναβάλει true. Την πρώτη δημιουργία του αρχείου τη ελέγχουν τα storage.rules. Τα σύνολα και την
     // ένδειξη ανωμαλίας τα γράφει μόνο ο server.
     function isJobCheckin() {
       return resource.data.status == 'assigned'
@@ -293,7 +294,8 @@ service cloud.firestore {
     function isJobPhotoUpdate(org, jobId) {
       let path = request.resource.data.get('checkoutPhotoPath', null);
       return (resource.data.status == 'in_progress'
-          || (resource.data.status == 'submitted' && resource.data.get('photoPending', false) == true))
+          || (resource.data.status == 'submitted' && resource.data.get('photoPending', false) == true
+            && request.resource.data.get('photoPending', null) == false))
         && changesOnly(['photoPending', 'checkoutPhotoPath', 'updatedAt'])
         && (path == null
           || path == 'organizations/' + org + '/jobPhotos/' + request.auth.uid + '/' + jobId + '/checkout.jpg');

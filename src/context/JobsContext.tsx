@@ -10,12 +10,13 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  waitForPendingWrites,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import type { DocumentData, DocumentSnapshot } from 'firebase/firestore';
 import { dataCollection, dataDoc, jobPhotoPath, jobPhotoRef } from '../lib/firestorePaths';
-import { uploadBytes } from 'firebase/storage';
+import { getMetadata, uploadBytes } from 'firebase/storage';
 
 import { db, storage } from '../lib/firebase';
 import { consumedFor, rejectedBottlesMessage } from '../lib/consumption';
@@ -399,6 +400,8 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Ανέβασμα από τη συσκευή. Αν αποτύχει, η φωτογραφία μένει τοπικά και ξαναδοκιμάζει.
+  // Μετά την υποβολή τα Storage rules δέχονται μόνο ΜΙΑ πρώτη δημιουργία, και μόνο όσο το photoPending
+  // είναι true. Σε storage/unauthorized δεν υπάρχει νόημα να ξαναδοκιμάσει.
   const uploading = useRef<Set<string>>(new Set());
   const uploadPhoto = useCallback(async (jobId: string, ownerId: string) => {
     if (uploading.current.has(jobId) || !navigator.onLine) return;
@@ -406,9 +409,28 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const photo = await loadLocalPhoto(jobId);
       if (!photo) return;
+      // Τα Storage rules διαβάζουν την εργασία από τον server (υπάρχει, δική του, photoPending, submitted):
+      // πρώτα φεύγουν οι εγγραφές που περιμένουν στη συσκευή (έργο, εργασία, photoPending, υποβολή).
+      await waitForPendingWrites(db);
       // Κρατιέται η διαδρομή, όχι download URL: η φωτογραφία διαβάζεται μόνο μέσω των Storage rules.
       const path = jobPhotoPath(orgId, ownerId, jobId);
-      await uploadBytes(jobPhotoRef(storage, orgId, path), photo, { contentType: photo.type || 'image/jpeg' });
+      const photoRef = jobPhotoRef(storage, orgId, path);
+      try {
+        await uploadBytes(photoRef, photo, { contentType: 'image/jpeg' });
+      } catch (err) {
+        if ((err as { code?: string })?.code !== 'storage/unauthorized') throw err;
+        // Το αρχείο μπορεί να ανέβηκε ήδη σε προηγούμενη προσπάθεια (έπεσε η σύνδεση πριν γραφτεί η
+        // εργασία): τότε μόνο ολοκληρώνεται η εργασία, αλλιώς εγκαταλείπεται η φωτογραφία.
+        const exists = await getMetadata(photoRef).then(() => true, () => false);
+        console.warn('Photo upload rejected by Storage rules, giving up:', err);
+        await deleteLocalPhoto(jobId);
+        await updateDoc(dataDoc(db, orgId, 'jobs', jobId), {
+          ...(exists ? { checkoutPhotoPath: path } : {}),
+          photoPending: false,
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      }
       await updateDoc(dataDoc(db, orgId, 'jobs', jobId), { checkoutPhotoPath: path, photoPending: false, updatedAt: serverTimestamp() });
       await deleteLocalPhoto(jobId);
     } catch (err) {

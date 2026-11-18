@@ -2,7 +2,7 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     // Φωτογραφία-απόδειξη εργασίας, ανά οργανισμό: ο εργάτης γράφει και διαβάζει μόνο στον δικό
-    // του φάκελο, μόνο εικόνες έως 10 MB. Ο Διαχειριστής διαβάζει όλο τον οργανισμό του. Κανείς δεν
+    // του φάκελο, μόνο jpeg/png/webp έως 5 MB, με όνομα checkout.jpg, και μόνο σε δική του εργασία. Ο Διαχειριστής διαβάζει όλο τον οργανισμό του. Κανείς δεν
     // σβήνει. Μέλος και ρόλος διαβάζονται από τη Firestore (cross-service rules), όπως στα
     // firestore.rules: ο διαγραμμένος χρήστης χάνει αμέσως την πρόσβαση, και ο ρόλος δεν έρχεται
     // ποτέ από το token.
@@ -23,10 +23,34 @@ service firebase.storage {
       }
 
       allow read: if inOrg() && (request.auth.uid == uid || isOrgAdmin());
-      allow create, update: if inOrg()
-        && request.auth.uid == uid
-        && request.resource.size < 10 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+      function jobPath() {
+        return /databases/(default)/documents/organizations/$(orgId)/jobs/$(jobId);
+      }
+
+      // Μόνο η φωτογραφία check-out της δικής του εργασίας, μόνο εικόνα jpeg/png/webp κάτω από 5 MB.
+      function validUpload() {
+        return inOrg()
+          && request.auth.uid == uid
+          && file == 'checkout.jpg'
+          && request.resource.size < 5 * 1024 * 1024
+          && request.resource.contentType.matches('image/(jpeg|png|webp)')
+          && firestore.exists(jobPath())
+          && firestore.get(jobPath()).data.get('workerId', '') == request.auth.uid;
+      }
+
+      function jobStatus() {
+        return firestore.get(jobPath()).data.get('status', '');
+      }
+
+      // Πριν την υποβολή: δημιουργία και αντικατάσταση. Μετά την υποβολή: ΜΟΝΟ πρώτη δημιουργία,
+      // και μόνο αν η φωτογραφία περίμενε στη συσκευή (photoPending, από την υποβολή χωρίς σύνδεση).
+      // Αντικατάσταση υποβληθείσας εργασίας: ποτέ.
+      // `resource == null` = δεν υπάρχει ακόμη αρχείο (ο emulator αξιολογεί και την αντικατάσταση ως create,
+      // γι' αυτό ο έλεγχος είναι μέσα στον κλάδο της υποβολής και όχι γενικός).
+      allow create: if validUpload()
+        && (jobStatus() != 'submitted'
+          || (resource == null && firestore.get(jobPath()).data.get('photoPending', false) == true));
+      allow update: if validUpload() && jobStatus() != 'submitted';
     }
 
     // Κάθε άλλη διαδρομή (και το παλιό jobPhotos/{uid}/… του root): καμία πρόσβαση.

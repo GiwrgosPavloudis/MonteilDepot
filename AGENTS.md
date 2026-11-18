@@ -495,7 +495,8 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
      το πρόχειρο του check-in στο `stocktracer_job_checkin_v2_<userId>_<projectId>`, η φωτογραφία στο IndexedDB
      (`lib/jobPhotos.ts`, συμπιεσμένη) μέχρι να ανέβει (`photoPending`). Ανεβαίνει μόνη της με το
      άνοιγμα της εφαρμογής και με το `online`, και μετά την υποβολή.
-   - **Storage:** `storage.rules` — μόνο ο ίδιος γράφει στο `organizations/{orgId}/jobPhotos/{uid}/…`, εικόνες έως 10 MB·
+     Μετά την υποβολή η φωτογραφία ανεβαίνει **μόνο μία φορά** και **μόνο αν περίμενε στη συσκευή** (`photoPending`): τα Storage rules δέχονται create σε submitted εργασία μόνο με `photoPending: true`, ποτέ αντικατάσταση, και τα rules της Firestore δεν αφήνουν τον Εργάτη να ξαναβάλει `photoPending: true` μετά το submitted. Το `uploadPhoto` περιμένει `waitForPendingWrites` και σε `storage/unauthorized` εγκαταλείπει τη φωτογραφία (όχι retry). Το `compressPhoto` δεν επιστρέφει ποτέ το αρχικό αρχείο (jpeg < 4,5 MB, αλλιώς toast «τράβηξε νέα»). Το `submitJob` **δεν** περιμένει το ανέβασμα.
+   - **Storage:** `storage.rules` — μόνο ο ίδιος γράφει στο `organizations/{orgId}/jobPhotos/{uid}/…`, jpeg/png/webp έως 5 MB, μόνο `checkout.jpg`, μόνο σε δική του εργασία·
      διαβάζουν ο ίδιος και οι Διαχειριστές του οργανισμού. Η εργασία κρατά τη **διαδρομή** (`checkoutPhotoPath`, τα rules
      δέχονται μόνο τη δική της), **ποτέ download URL**, και η εικόνα κατεβαίνει με `getBlob` (`JobPhoto`, `jobPhotoRef`), ώστε
      κάθε λήψη να περνά από τα rules. Στην παραγωγή το `getBlob` θέλει CORS στον κάδο (βήματα deploy). Emulator: θύρα 9190.

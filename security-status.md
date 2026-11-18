@@ -7,7 +7,7 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 
 ## Σύνοψη κινδύνων (κατά προτεραιότητα)
 
-1. ✗ **Storage:** καμία κλειδαριά μετά το `submitted`, και `image/.*` δέχεται και `image/svg+xml` (§5).
+1. ✓ **Storage:** **ΚΛΕΙΣΤΟ** (`security: storage rules — κλείδωμα φωτογραφίας μετά την υποβολή, τύπος και μέγεθος`): μετά το `submitted` μόνο πρώτη δημιουργία με `photoPending`, `image/(jpeg|png|webp)`, < 5 MB, μόνο `checkout.jpg` σε δική του εργασία (§5).
 2. ✓ **Firestore movements/jobs/jobConsumables:** **ΚΛΕΙΣΤΟ** (SEC4, `security: firestore rules — σχήμα και όρια στις κινήσεις Εργάτη`): `hasOnly`, `userDisplayName == myLabel`, `note ≤ 200`, αριθμητικά πεδία, `timestamp == request.time`, όρια κειμένου σε jobs/jobConsumables (§4).
 3. ✗ **Καθόλου App Check, καθόλου blocking functions.** Η `requestSignup` (δημόσια) προστατεύεται μόνο με rate limit ανά IP (§2, §3).
 4. ✗ **Hosting χωρίς security headers** (CSP, HSTS, X-Content-Type-Options, frame-ancestors, Referrer-Policy) (§6).
@@ -76,13 +76,17 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 
 ## 5. storage.rules
 
-- ✓ Διαδρομή με orgId: `organizations/{orgId}/jobPhotos/{uid}/{jobId}/{file}` (`storage.rules:9`).
-- ✓ Μέλος + ρόλος από τη Firestore (`:10-23`), όχι από το token. Ανάγνωση: ο ίδιος ή Διαχειριστής (`:25`).
-- ✓ `request.resource.size < 10 MB` (`:28`).
-- ⚠ `contentType.matches('image/.*')` (`:29`): ✓ υπάρχει έλεγχος, ✗ αλλά δέχεται κάθε `image/*` (π.χ. `image/svg+xml`). Ο client εμφανίζει με `getBlob` (όχι ως ανεξάρτητη σελίδα), άρα ο κίνδυνος είναι μικρός· ένα στενότερο `image/(jpeg|png|webp)` θα ήταν πιο σφιχτό.
-- ✗ **Κλείδωμα μετά το `submitted`: δεν υπάρχει.** Το `allow create, update` (`:26`) δεν κοιτά την κατάσταση της εργασίας· ο εργάτης μπορεί να αντικαταστήσει τη φωτογραφία μετά την υποβολή (το Firestore rule `isJobPhotoUpdate` ελέγχει μόνο το πεδίο, όχι το αρχείο). Επίσης ✗ δεν ελέγχεται ότι `{jobId}` είναι δική του εργασία και ✗ το `{file}` δεν περιορίζεται στο `checkout.jpg`.
+**ΚΛΕΙΣΤΟ** (commit «security: storage rules — κλείδωμα φωτογραφίας μετά την υποβολή, τύπος και μέγεθος»).
+
+- ✓ Διαδρομή με orgId: `organizations/{orgId}/jobPhotos/{uid}/{jobId}/{file}`. Μέλος + ρόλος από τη Firestore, όχι από το token. Ανάγνωση: ο ίδιος ή Διαχειριστής (όπως πριν).
+- ✓ Εγγραφή: `request.auth.uid == uid`, `file == 'checkout.jpg'`, `size < 5 MB`, `contentType` `image/(jpeg|png|webp)` (όχι svg/heic/gif), και `firestore.get` της εργασίας: υπάρχει και `workerId == auth.uid`.
+- ✓ Κατάσταση εργασίας: `status != 'submitted'` → create και update (ξανατράβηγμα πριν την υποβολή). `status == 'submitted'` → **μόνο create** (`resource == null`) **και** `photoPending == true`· update/αντικατάσταση → 403.
+- ✓ Firestore (`isJobPhotoUpdate`): σε submitted εργασία ο Εργάτης αλλάζει μόνο `photoPending` true → false (με τη διαδρομή). Δεν ξαναβάζει `true` ούτε από false ούτε χωρίς πεδίο.
 - ✓ Delete: δεν υπάρχει `allow delete` ⇒ απορρίπτεται.
-- Client: ✓ `getBlob(jobPhotoRef(...))` (`src/components/JobPhoto.tsx:18`)· ✓ ούτε `getDownloadURL` πουθενά στο `src` (η εργασία κρατά διαδρομή, `firestore.rules:276`).
+- ✓ Client: `compressPhoto` δεν πέφτει ποτέ πίσω στο αρχικό αρχείο — jpeg < 4,5 MB (δεύτερο πέρασμα 1200px/0,7), αλλιώς toast «Η φωτογραφία δεν μπορεί να χρησιμοποιηθεί, τράβηξε νέα». Το `contentType` είναι πάντα `image/jpeg`. Το `uploadPhoto` περιμένει `waitForPendingWrites` (ώστε τα rules να βλέπουν την εργασία στον server) και σε `storage/unauthorized` σταματά: σβήνει το τοπικό αντίγραφο και το `photoPending` (αν το αρχείο υπάρχει ήδη, κρατά και τη διαδρομή). Το `submitJob` δεν περιμένει το ανέβασμα (υποβολή χωρίς σύνδεση).
+- ✓ Έλεγχος: `org-isolation` («Storage: φωτογραφία εργασίας»: 403 σε αντικατάσταση σε submitted, create με photoPending false, ξένο jobId/uid, svg, heic, gif, άλλο όνομα, 6 MB· OK σε κανονική ροή και σε ροή offline· 403 στη Firestore για photoPending true) και `jobs-steps` (offline στον browser).
+- Σημείωση emulator: αξιολογεί και την αντικατάσταση ως `create`, γι' αυτό το `resource == null` είναι μέσα στον κλάδο του submitted.
+- Client: ✓ `getBlob(jobPhotoRef(...))` (`src/components/JobPhoto.tsx:18`)· ✓ ούτε `getDownloadURL` πουθενά στο `src`.
 
 ## 6. firebase.json — headers στο hosting
 

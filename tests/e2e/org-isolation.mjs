@@ -273,6 +273,74 @@ check('Εργασία: όχι διαδρομή άλλης εργασίας', (aw
 check('Εργασία: όχι παλιά διαδρομή στο root', (await update(aWorker, jobUrl, { checkoutPhotoPath: S(`jobPhotos/${aWorker.uid}/${A_JOB}/checkout.jpg`) })) === 403);
 check('Εργασία: όχι download URL', (await update(aWorker, jobUrl, { checkoutPhotoUrl: S('https://example.com/x.jpg') })) === 403);
 check('Εργασία: η δική της διαδρομή', (await update(aWorker, jobUrl, { checkoutPhotoPath: S(aPhoto), photoPending: { booleanValue: false } })) === 200);
+// Φωτογραφία και υποβολή: κλείδωμα μετά το submitted, τύπος, μέγεθος, όνομα, ξένη εργασία.
+section('Storage: φωτογραφία εργασίας');
+const uploadWith = async (user, p, { type = 'image/jpeg', body = JPEG } = {}) =>
+  (await fetch(`${STORAGE}?name=${encodeURIComponent(p)}`, { method: 'POST', headers: { ...storageAuth(user), 'Content-Type': type }, body })).status;
+const ownerPhoto = async (p) =>
+  (await fetch(`${STORAGE}?name=${encodeURIComponent(p)}`, { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'image/jpeg' }, body: JPEG })).status;
+const newJob = async (status, extra = {}, worker = aWorker) => {
+  const id = `a-photo-${rand()}`;
+  await ownerPut(`${orgFs(A)}/jobs/${id}`, { locationId: S(A_LOC), locationName: S('Έργο Α'), locationAddress: S(''), workerId: S(worker.uid), workerName: S(worker.label), status: S(status), ...extra });
+  return id;
+};
+const photoOf = (id, uid = aWorker.uid, file = 'checkout.jpg') => jobPhotoPath(A, uid, id, file);
+const FALSE = { booleanValue: false };
+const TRUE = { booleanValue: true };
+const big = (mb) => Buffer.alloc(mb * 1024 * 1024, 1);
+
+{
+  // Κανονική ροή: in_progress → πρώτο ανέβασμα, αντικατάσταση (ξανατράβηγμα) πριν την υποβολή.
+  const live = await newJob('in_progress');
+  check('Κανονική ροή: create σε in_progress → OK', (await uploadWith(aWorker, photoOf(live))) === 200);
+  check('Κανονική ροή: αντικατάσταση πριν την υποβολή → OK', (await uploadWith(aWorker, photoOf(live), { type: 'image/png' })) === 200);
+  check('Κανονική ροή: webp → OK', (await uploadWith(aWorker, photoOf(live), { type: 'image/webp' })) === 200);
+
+  // Αντικατάσταση σε υποβληθείσα εργασία που έχει ήδη φωτογραφία → 403, ακόμη και με photoPending true.
+  const done = await newJob('submitted', { photoPending: FALSE, checkoutPhotoPath: S(photoOf('x')) });
+  check('Setup: υπάρχουσα φωτογραφία σε submitted', (await ownerPhoto(photoOf(done))) === 200);
+  check('submitted: αντικατάσταση υπάρχουσας φωτογραφίας → 403', (await uploadWith(aWorker, photoOf(done))) === 403);
+  const doneTrue = await newJob('submitted', { photoPending: TRUE });
+  check('Setup: υπάρχουσα φωτογραφία σε submitted με photoPending', (await ownerPhoto(photoOf(doneTrue))) === 200);
+  check('submitted + photoPending true: αντικατάσταση υπάρχουσας → 403', (await uploadWith(aWorker, photoOf(doneTrue))) === 403);
+
+  // create σε submitted χωρίς photoPending → 403.
+  const noPending = await newJob('submitted', { photoPending: FALSE });
+  check('submitted, photoPending false: create → 403', (await uploadWith(aWorker, photoOf(noPending))) === 403);
+  const noField = await newJob('submitted');
+  check('submitted, χωρίς photoPending: create → 403', (await uploadWith(aWorker, photoOf(noField))) === 403);
+
+  // Υποβολή χωρίς σύνδεση: photoPending true → submitted → πρώτο upload → photoPending false.
+  const offline = await newJob('in_progress', { photoPending: TRUE });
+  const offlineUrl = `${orgFs(A)}/jobs/${offline}`;
+  await ownerPut(offlineUrl, { locationId: S(A_LOC), locationName: S('Έργο Α'), locationAddress: S(''), workerId: S(aWorker.uid), workerName: S(aWorker.label), status: S('submitted'), photoPending: TRUE });
+  check('Offline: πρώτο upload μετά το submitted → OK', (await uploadWith(aWorker, photoOf(offline))) === 200);
+  check('Offline: η εργασία κρατά τη διαδρομή και photoPending false', (await update(aWorker, offlineUrl, { checkoutPhotoPath: S(photoOf(offline)), photoPending: FALSE, updatedAt: NOW })) === 200);
+  check('Offline: δεύτερο upload (αντικατάσταση) → 403', (await uploadWith(aWorker, photoOf(offline))) === 403);
+  check('Offline: ο Εργάτης δεν ξαναβάζει photoPending true → 403 (Firestore)', (await update(aWorker, offlineUrl, { photoPending: TRUE, updatedAt: NOW })) === 403);
+
+  // Firestore: Εργάτης βάζει photoPending true σε submitted εργασία που δεν περίμενε φωτογραφία.
+  check('Firestore: photoPending true σε submitted (από false) → 403', (await update(aWorker, `${orgFs(A)}/jobs/${noPending}`, { photoPending: TRUE, updatedAt: NOW })) === 403);
+  check('Firestore: photoPending true σε submitted (χωρίς πεδίο) → 403', (await update(aWorker, `${orgFs(A)}/jobs/${noField}`, { photoPending: TRUE, updatedAt: NOW })) === 403);
+  check('Firestore: submitted με photoPending true: μόνο true → false (όχι αλλαγή διαδρομής με true)', (await update(aWorker, `${orgFs(A)}/jobs/${doneTrue}`, { checkoutPhotoPath: S(photoOf(doneTrue)), updatedAt: NOW })) === 403);
+  check('Firestore: submitted με photoPending true → false → OK', (await update(aWorker, `${orgFs(A)}/jobs/${doneTrue}`, { photoPending: FALSE, checkoutPhotoPath: S(photoOf(doneTrue)), updatedAt: NOW })) === 200);
+
+  // Κάθε άλλη επίθεση, σε εργασία που δέχεται φωτογραφία.
+  const open = await newJob('in_progress');
+  check('Ξένο jobId (δεν υπάρχει εργασία) → 403', (await uploadWith(aWorker, photoOf(`nope-${rand()}`))) === 403);
+  const others = await newJob('in_progress', {}, aAdmin);
+  check('Εργασία άλλου χρήστη, δικός του φάκελος → 403', (await uploadWith(aWorker, photoOf(others))) === 403);
+  check('Εργασία άλλου χρήστη, φάκελος του άλλου → 403', (await uploadWith(aWorker, photoOf(others, aAdmin.uid))) === 403);
+  check('Ξένος uid στη διαδρομή → 403', (await uploadWith(aWorker, photoOf(open, aAdmin.uid))) === 403);
+  check('Εργασία του Β από τον Α → 403', (await uploadWith(aWorker, jobPhotoPath(B, aWorker.uid, B_JOB, 'checkout.jpg'))) === 403);
+  check('image/svg+xml → 403', (await uploadWith(aWorker, photoOf(open), { type: 'image/svg+xml', body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') })) === 403);
+  check('image/heic → 403', (await uploadWith(aWorker, photoOf(open), { type: 'image/heic' })) === 403);
+  check('image/gif → 403', (await uploadWith(aWorker, photoOf(open), { type: 'image/gif' })) === 403);
+  check('Άλλο όνομα αρχείου → 403', (await uploadWith(aWorker, photoOf(open, aWorker.uid, 'other.jpg'))) === 403);
+  check('6 MB → 403', (await uploadWith(aWorker, photoOf(open), { body: big(6) })) === 403);
+  check('Κάτω από 5 MB (4 MB) → OK', (await uploadWith(aWorker, photoOf(open), { body: big(4) })) === 200);
+  check('Χωρίς σύνδεση (token) → 403', (await uploadWith(null, photoOf(open))) === 403);
+}
 for (const [who, user] of attackers) {
   const statuses = {
     get: await download(user, bPhoto),
