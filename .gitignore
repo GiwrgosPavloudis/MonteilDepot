@@ -48,3 +48,10 @@ functions/reset-links*.csv
 
 # Προσωρινοί φάκελοι export των emulators (αν κοπεί ένα export)
 firebase-export-*
+
+# Κλειδιά υπηρεσίας / πιστοποιητικά (ποτέ στο repo)
+service-account*.json
+serviceAccount*.json
+*-adminsdk-*.json
+*.pem
+*.p12

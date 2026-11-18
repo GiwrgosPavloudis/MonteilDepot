@@ -124,25 +124,36 @@ _Αρχικό εύρημα:_
 - ✓ `.env*` (με εξαιρέσεις `.env.example`, `.env.emulator`), `functions/.env*` (εξαίρεση `functions/.env.example`)
 - ✓ `functions/.secret.local`, `*.local` (άρα και `functions/.env.local`)
 - ✓ `*.log`, `firebase-debug.log`, `firestore-debug.log`, `ui-debug.log`, `debug.png`
-- ✗ **`service-account*.json` δεν καλύπτεται** (ούτε `*-adminsdk-*.json`, `*.pem`, `serviceAccount*.json`).
+- ✓ **ΚΛΕΙΣΤΟ (18/11/2026):** προστέθηκαν `service-account*.json`, `serviceAccount*.json`, `*-adminsdk-*.json`, `*.pem`, `*.p12`.
 
 Tracked αρχεία με ευαίσθητο όνομα: μόνο `.env.emulator`, `.env.example`, `functions/.env.example` (πρότυπα/ψεύτικες τιμές emulator· δεν διάβασα το περιεχόμενό τους εδώ).
 - ✓ Δεν υπάρχει `debug.png`, `firestore-debug.log` ή άλλο `*.log` στο git (ούτε στο ιστορικό: `git log --all --name-only` δεν δείχνει τέτοια).
 - ✓ `git log --all -S "private_key"` → κανένα commit.
 - ✓ `git log --all -S "re_"` (εκτός lockfiles) → κανένα commit με κλειδί Resend.
-- ⚠ Υπάρχει ανεπίσημο αρχείο `functions/functions/.env` (ignored, untracked, **δεν** το άνοιξα). Η διαδρομή φαίνεται λάθος (οι functions διαβάζουν `functions/.env`)· ελέγξτε αν περιέχει μυστικά που δεν φορτώνονται πουθενά, και αν ναι διαγράψτε το.
+- ✓ **ΚΛΕΙΣΤΟ:** το `functions/functions/.env` είχε μόνο `OWNER_NOTIFY_EMAIL`, `EMAIL_FROM`, `APP_URL`· και οι τρεις υπάρχουν στο `functions/.env` και στο `functions/.env.example` (κενές τιμές). Διαβάζονται στα `params.ts`/`signup-notify.ts`, `password-reset.ts` και `email.ts`· αν λείπουν: καμία ειδοποίηση νέας αίτησης (warn), κανένα email επαναφοράς με δικό μας link (warn), και αποστολέας `onboarding@resend.dev`. Το αρχείο σβήστηκε.
 
 ## 11. npm audit
 
-| | high | critical | moderate | low |
-|---|---|---|---|---|
-| **root** (όλα) | **15** | 0 | 2 | 0 |
-| root `--omit=dev` | **4** | 0 | 0 | 0 |
-| **functions** (όλα) | 0 | 0 | 9 | 1 |
-| functions `--omit=dev` | 0 | 0 | 9 | 1 |
+**Ενημέρωση 18/11/2026** (χωρίς `--force`): `firebase` 13.4.0, `vite` 8.3.8, `@vitejs/plugin-react` 6.3.0, functions `npm update` + `audit fix`, και στο root `"overrides": { "@grpc/grpc-js": "^1.14.7" }` (`npm ls`: μόνο 1.14.7, κάτω από `@firebase/firestore`).
 
-Root high — direct: `firebase`, `vite`, `vite-plugin-pwa`, `@vitejs/plugin-react`. Έμμεσα: `@firebase/firestore`, `@firebase/firestore-compat`, `@grpc/grpc-js` (αυτά τα τρία + `firebase` = τα 4 του prod), και στο build-toolchain: `workbox-build`, `@rollup/plugin-*`, `fdir`, `picomatch`, `tinyglobby`.
-Το `npm audit` προτείνει `fix --force` (breaking)· δεν εφαρμόστηκε τίποτα. Functions: `@google-cloud/storage`, `retry-request`, `teeny-request` (moderate/low).
+| | high | moderate | low | σύνολο |
+|---|---|---|---|---|
+| root (όλα) — αρχικά | 15 | 2 | 0 | 17 |
+| root (όλα) — **μετά** | 11 | 2 | 0 | 13 |
+| root `--omit=dev` — αρχικά | 4 | 0 | 0 | 4 |
+| root `--omit=dev` — **μετά** | 0 | 0 | 0 | **0** |
+| functions — αρχικά | 0 | 8 | 1 | 9 |
+| functions — μετά | 0 | 8 | 0 | 8 |
+
+**Αποδεκτό:** τα υπόλοιπα 13 του root είναι μόνο build-time/dev (`picomatch` — advisory ReDoS σε όλες τις εκδόσεις, χωρίς διόρθωση — και ό,τι εξαρτάται: `fdir`, `tinyglobby`, `vite`, `@vitejs/plugin-react`, `@rollup/*`, `workbox-build`, `vite-plugin-pwa`, `glob`, `minimatch`). Δεν μπαίνουν στο bundle· το `--omit=dev` είναι 0. Το `audit fix --force` προτείνει υποβαθμίσεις, δεν εφαρμόζεται.
+
+**Αργότερα, ξεχωριστό βήμα:** functions — 8 moderate που θέλουν major `firebase-admin` 14 / `firebase-functions` 7 (πιθανά σπασίματα σε API/engines, δοκιμή όλων των callables/triggers).
+
+**Dependabot:** `.github/dependabot.yml` (root + `functions/`, εβδομαδιαία, ομάδα `firebase*`).
+
+**Έλεγχοι:** lint, build app και functions, `npm test` 252/252, e2e: βλ. τελική αναφορά.
+
+---
 
 ## 12. Callables — validation εισόδου
 
