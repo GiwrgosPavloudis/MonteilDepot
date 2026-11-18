@@ -33,6 +33,8 @@ export * from './jobs.js';
 export * from './signup.js';
 // Email στον ιδιοκτήτη για κάθε νέα αίτηση εγγραφής.
 export * from './signup-notify.js';
+// Email επαναφοράς κωδικού με δικό μας σύνδεσμο (/auth/action), χωρίς σύνδεση.
+export * from './password-reset.js';
 
 const cleanEmail = (value: unknown) => {
   const email = normalizeEmail(value);
