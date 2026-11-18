@@ -170,6 +170,12 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 **Σειρά:** 53 → 54 χωρίς παύση ανάμεσα (αν μείνει παλιός client ανοιχτός, δεν μπορεί να συνδεθεί: η `loginWithCode` λείπει).
 Το 56–57 μπορεί να γίνει οποιαδήποτε στιγμή μετά το 54 (ο καινούργιος κώδικας δεν διαβάζει τα παλιά δεδομένα).
 
+## Ιστορικό deploy
+
+| Ημερομηνία | Commit | Τι ανέβηκε | Σημειώσεις |
+|---|---|---|---|
+| 2026-11-19 | `edeee35` (main) | functions (14, με νέα την `beforeUserCreated`), `firestore:rules`, `storage`, hosting `https://monteil-depot.web.app` | Περιλαμβάνει App Check (`APP_CHECK_ENFORCE=false`, χωρίς enforce) και πολιτική κωδικού (8–128, κεφαλαίο A–Z, σύμβολο). Το Console → Authentication → Settings → Blocking functions και η ενεργή μέθοδος μόνο Email/Password επιβεβαιώνονται από το Console. |
+
 ## Αν κάτι πάει στραβά
 
 Επαναφορά της προηγούμενης έκδοσης από Hosting και Firestore Rules στην Console: [README → Deploy](../README.md#deploy).
