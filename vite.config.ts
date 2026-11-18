@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // Μεταβλητές που πρέπει να υπάρχουν σε production build: αλλιώς η εφαρμογή θα ξεκινούσε χωρίς Firebase.
-// Το VITE_RECAPTCHA_SITE_KEY προστίθεται εδώ μόλις μπει App Check στον client.
+// Το VITE_RECAPTCHA_SITE_KEY είναι το κλειδί reCAPTCHA Enterprise του App Check.
 const REQUIRED_PRODUCTION_ENV = [
   'VITE_FIREBASE_API_KEY',
   'VITE_FIREBASE_AUTH_DOMAIN',
@@ -12,6 +12,7 @@ const REQUIRED_PRODUCTION_ENV = [
   'VITE_FIREBASE_STORAGE_BUCKET',
   'VITE_FIREBASE_MESSAGING_SENDER_ID',
   'VITE_FIREBASE_APP_ID',
+  'VITE_RECAPTCHA_SITE_KEY',
 ];
 
 // https://vite.dev/config/

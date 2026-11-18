@@ -626,6 +626,25 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 - Μην προσθέτεις dependencies χωρίς λόγο.
 - Μην αγγίζεις το `dist/` — είναι build artifact (gitignored).
 
+## App Check (reCAPTCHA Enterprise)
+
+- **Client** (`src/lib/firebase.ts`): `initializeAppCheck` με `ReCaptchaEnterpriseProvider(VITE_RECAPTCHA_SITE_KEY)` και
+  `isTokenAutoRefreshEnabled`, **πριν** από Firestore/Storage/Functions. Αποτυχία = `console.warn`, ποτέ crash. Στους emulators
+  ο provider είναι `CustomProvider` με ανυπόγραφο δοκιμαστικό token (debug token δεν ανταλλάσσεται χωρίς backend)· σε dev απέναντι
+  σε πραγματικό project debug token μόνο με ρητό `VITE_APPCHECK_DEBUG_TOKEN`, ποτέ σε production build.
+  Το `VITE_RECAPTCHA_SITE_KEY` είναι υποχρεωτικό στο production build (`vite.config.ts`) και στο `preflight`.
+- **Functions:** κάθε παραγωγική callable ορίζεται με `onAppCheckedCall(name, options, handler)` (`shared.ts`), **ποτέ** με
+  σκέτο `onCall` (το ελέγχει `tests/app-check.test.ts`· εξαίρεση μόνο οι `e2e*` των emulators). Το `enforceAppCheck` έρχεται από
+  `APP_CHECK_ENFORCE` (`functions/.env`, προεπιλογή `false`· το SDK δέχεται μόνο boolean, όχι `defineBoolean`). Με enforce κλειστό
+  γράφεται μία γραμμή `appcheck` ανά αίτημα (`{function, valid, enforced:false}`, χωρίς προσωπικά δεδομένα).
+- **Μην ανοίξεις το enforce** χωρίς τη διαδικασία της `docs/DEPLOY_CHECKLIST.md`, Η3 (metrics 2–3 μέρες· πρώτα Functions, μετά
+  Firestore και Storage από το Console).
+- **CSP:** τα reCAPTCHA domains είναι στενά, με path (`script-src https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`,
+  `frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`, `connect-src` στα
+  `recaptchaenterprise`/`content-firebaseappcheck.googleapis.com` και `https://www.google.com/recaptcha/`). Το σενάριο `csp` τρέχει
+  σε emulator mode, άρα **δεν** φορτώνει το πραγματικό reCAPTCHA: τα domains επιβεβαιώνονται στην παραγωγή (Η2/Η3).
+- **e2e:** `tests/e2e/app-check.mjs` (δικό του emulator Functions στη θύρα 5301, `firebase.appcheck.json`).
+
 ## Security headers και CSP
 
 - Ορίζονται στο `firebase.json` (`hosting.headers`, source `**`): `Content-Security-Policy-Report-Only`, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (`camera=(self)`: η φωτογραφία εργασίας), COOP `same-origin-allow-popups`. **Μην αλλάξεις τα `Cache-Control`** (το ελέγχει το `tests/headers.test.ts`).
@@ -637,7 +656,7 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 ## Γνωστά θέματα (γνωστά, όχι προς «διόρθωση» χωρίς συζήτηση)
 
 - Οι κωδικοί είναι του Firebase Auth (email + κωδικός ≥ 8 χαρακτήρες, password policy στο Console): τα όρια προσπαθειών τα
-  βάζει το ίδιο το Auth (`auth/too-many-requests`). Δεν έχουμε δικό μας rate limit. Επόμενο βήμα: Firebase App Check.
+  βάζει το ίδιο το Auth (`auth/too-many-requests`). Δεν έχουμε δικό μας rate limit. App Check: υλοποιημένο χωρίς enforce (βλ. «App Check» παραπάνω).
 - Ανενεργός οργανισμός: η νέα σύνδεση απορρίπτεται, αλλά οι ανοιχτές συνεδρίες συνεχίζουν. Η λύση (έλεγχος στο
   `requireMember` και script απενεργοποίησης με ακύρωση των refresh tokens) είναι στο «Σε αναμονή» του πλάνου.
 - Τα unit tests (`npm test`) καλύπτουν κατανάλωση, εισαγωγή αρχείων, διαδρομές και οργανισμούς· δεν υπάρχει πλήρες test

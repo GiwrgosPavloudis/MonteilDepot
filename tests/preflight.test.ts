@@ -19,6 +19,7 @@ const GOOD = {
   VITE_FIREBASE_MESSAGING_SENDER_ID: '418273645012',
   VITE_FIREBASE_APP_ID: '1:418273645012:web:7f3e9c1a2b4d6e8f',
   VITE_FIREBASE_VAPID_KEY: SECRET_VAPID,
+  VITE_RECAPTCHA_SITE_KEY: '6LcTestSiteKeyForPreflight_abcdefghijklmnop',
 };
 const failed = (results: Result[]) => results.filter((result) => !result.ok).map((result) => result.label);
 const noSecrets = (results: Result[]) => {

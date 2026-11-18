@@ -9,7 +9,7 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 
 1. ✓ **Storage:** **ΚΛΕΙΣΤΟ** (`security: storage rules — κλείδωμα φωτογραφίας μετά την υποβολή, τύπος και μέγεθος`): μετά το `submitted` μόνο πρώτη δημιουργία με `photoPending`, `image/(jpeg|png|webp)`, < 5 MB, μόνο `checkout.jpg` σε δική του εργασία (§5).
 2. ✓ **Firestore movements/jobs/jobConsumables:** **ΚΛΕΙΣΤΟ** (SEC4, `security: firestore rules — σχήμα και όρια στις κινήσεις Εργάτη`): `hasOnly`, `userDisplayName == myLabel`, `note ≤ 200`, αριθμητικά πεδία, `timestamp == request.time`, όρια κειμένου σε jobs/jobConsumables (§4).
-3. ✗ **Καθόλου App Check, καθόλου blocking functions.** Η `requestSignup` (δημόσια) προστατεύεται μόνο με rate limit ανά IP (§2, §3).
+3. ◐ **App Check:** υλοποιημένο **χωρίς enforce** (`security: App Check (reCAPTCHA Enterprise), χωρίς enforce στην αρχή`)· μένουν τα βήματα του Console και το enforce μετά από 2–3 μέρες metrics (§3, Η3). Blocking function: ✓ (§2). Η `requestSignup` προστατεύεται προς το παρόν μόνο με rate limit ανά IP.
 4. ✓ **Hosting security headers:** **ΚΛΕΙΣΤΟ με επιφύλαξη** (`security: security headers στο hosting (CSP σε report-only)`): όλα τα headers, CSP σε Report-Only με μηδέν παραβιάσεις στο σενάριο `csp` (η Inter είναι πλέον self-hosted). Μένει: 1–2 μέρες Report-Only στην παραγωγή και μετά enforcing (§6).
 5. ✗ **SW `notificationclick`:** το `url` δεν ελέγχεται ότι είναι ίδιου origin (§7).
 6. ✗ **npm audit root:** 15 high (4 στο prod: firebase / @firebase/firestore / @grpc/grpc-js) (§11).
@@ -44,10 +44,15 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 
 ## 3. App Check
 
-- Client: ✗ δεν υπάρχει `initializeAppCheck` (`src/lib/firebase.ts`, χωρίς αναφορά σε `appCheck` πουθενά στο `src`).
-- Callables: ✗ κανένα `enforceAppCheck` στις 12 `onCall`: `functions/src/index.ts:60,103,129,155,184`, `notifications.ts:262,269`, `signup.ts:19`, `password-reset.ts:39`, και οι emulator-only (`jobs.ts:119`, `notifications.ts:249`).
-- Το ίδιο το `AGENTS.md` το αναφέρει ως «επόμενο βήμα».
-- Ειδικά ανοιχτές χωρίς σύνδεση: `requestSignup`, `requestPasswordReset` (rate limit ανά IP/email μόνο).
+**ΥΛΟΠΟΙΗΜΕΝΟ, ΧΩΡΙΣ ENFORCE ΑΚΟΜΗ** (`security: App Check (reCAPTCHA Enterprise), χωρίς enforce στην αρχή`).
+
+- Client: ✓ `initializeAppCheck` με `ReCaptchaEnterpriseProvider(VITE_RECAPTCHA_SITE_KEY)`, `isTokenAutoRefreshEnabled`, πριν από Firestore/Storage/Functions (`src/lib/firebase.ts`). Αποτυχία → `console.warn`, όχι crash. Το `VITE_RECAPTCHA_SITE_KEY` είναι υποχρεωτικό στο production build (`vite.config.ts`) και στο `preflight`.
+- Callables: ✓ οι 9 παραγωγικές (`createAccessCode`, `resetAccessCode`, `setAccessCodeRole`, `setAccessCodeEmail`, `deleteAccessCode`, `requestSignup`, `requestPasswordReset`, `sendSummaryNow`, `sendTestNotification`) ορίζονται με `onAppCheckedCall` (`functions/src/shared.ts`), που βάζει `enforceAppCheck: APP_CHECK_ENFORCE` (env, προεπιλογή `false`). Οι δύο `e2e*` (μόνο emulator) μένουν με σκέτο `onCall`. Το `tests/app-check.test.ts` αποτυγχάνει για παραγωγική callable με σκέτο `onCall`.
+- Παρακολούθηση: ✓ με enforce κλειστό, μία γραμμή ανά αίτημα `{"message":"appcheck","function":…,"valid":bool,"enforced":false}` (χωρίς uid/email/IP/δεδομένα).
+- CSP: ✓ στενά reCAPTCHA domains με path (script/frame/connect), `csp` e2e στο μηδέν. **Δεν** έχει δοκιμαστεί με το πραγματικό reCAPTCHA (τα e2e τρέχουν σε emulator mode): επιβεβαίωση στην παραγωγή, `docs/DEPLOY_CHECKLIST.md` Η3.
+- e2e: ✓ `app-check` (δικό του emulator Functions): με enforce ανοιχτό και χωρίς token → `UNAUTHENTICATED`, με token περνά, με enforce κλειστό περνά και γράφεται η γραμμή. Περιορισμός: ο emulator δεν επαληθεύει υπογραφή token (λειτουργία `skipTokenVerification`) και δεν δέχεται ανώνυμο «άκυρο» token.
+- ✗ **Μένουν (χειροκίνητα, Console):** κλειδί reCAPTCHA Enterprise, καταχώρηση στο App Check, deploy, 2–3 μέρες metrics, και μετά enforce: πρώτα Functions, μετά Firestore και Storage (Η3).
+- Ειδικά ανοιχτές χωρίς σύνδεση: `requestSignup`, `requestPasswordReset` — προστατεύονται και με rate limit ανά IP/email· το App Check τις καλύπτει μόνο μετά το enforce.
 
 ## 4. firestore.rules — εγγραφές Εργάτη
 
@@ -131,7 +136,7 @@ _Αρχικό εύρημα:_
 
 ## 9. Production build χωρίς Firebase
 
-**ΚΛΕΙΣΤΟ:** (α) `useEmulators = VITE_FIREBASE_EMULATORS === 'true' && !import.meta.env.PROD` (`src/lib/firebase.ts`)· τα e2e τρέχουν με `vite --mode emulator` (dev), άρα δεν χρειάστηκε `VITE_ALLOW_EMULATORS_IN_PROD`. (β) Το production build αποτυγχάνει αν λείπει κάποιο `VITE_FIREBASE_*` (`vite.config.ts`). (γ) `ErrorBoundary` γύρω από το `MainContent`. Το `VITE_RECAPTCHA_SITE_KEY` δεν απαιτείται ακόμη (δεν υπάρχει App Check).
+**ΚΛΕΙΣΤΟ:** (α) `useEmulators = VITE_FIREBASE_EMULATORS === 'true' && !import.meta.env.PROD` (`src/lib/firebase.ts`)· τα e2e τρέχουν με `vite --mode emulator` (dev), άρα δεν χρειάστηκε `VITE_ALLOW_EMULATORS_IN_PROD`. (β) Το production build αποτυγχάνει αν λείπει κάποιο `VITE_FIREBASE_*` (`vite.config.ts`). (γ) `ErrorBoundary` γύρω από το `MainContent`. Το `VITE_RECAPTCHA_SITE_KEY` απαιτείται πλέον κι αυτό (§3).
 
 _Αρχικό εύρημα:_
 
@@ -189,7 +194,7 @@ _Αρχικός πίνακας:_
 | `setAccessCodeRole` (`:129`) | ✓ | ✓ id ≤128 | ✓ |
 | `setAccessCodeEmail` (`:155`) | ✓ | ✓ email ≤254 + regex | ✓ |
 | `deleteAccessCode` (`:184`) | ✓ | ✓ id ≤128 | ✓ |
-| `requestSignup` (`signup.ts:19`) | ✓ `processSignup` ελέγχει τύπους | ✓ εταιρεία 2–80, όνομα ≤60, email normalized | ✗ κωδικός: μόνο ελάχιστο (`signup-logic.ts:50`)· χωρίς σύνδεση, χωρίς App Check |
+| `requestSignup` (`signup.ts:19`) | ✓ `processSignup` ελέγχει τύπους | ✓ εταιρεία 2–80, όνομα ≤60, email normalized | ✗ κωδικός: μόνο ελάχιστο (`signup-logic.ts:50`)· χωρίς σύνδεση· App Check χωρίς enforce ακόμη (§3) |
 | `requestPasswordReset` (`password-reset.ts:39`) | ✓ `processPasswordReset` | ✓ (μέσω `normalizeEmail`) | ✓ rate limit ανά IP και email |
 | `sendSummaryNow` (`notifications.ts:262`) | — δεν δέχεται input | — | ✓ μόνο Διαχειριστής |
 | `sendTestNotification` (`:269`) | — δεν δέχεται input | — | ✓ μόνο Διαχειριστής |

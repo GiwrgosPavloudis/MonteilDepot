@@ -237,14 +237,14 @@ describe('κεντρικές διαδρομές Firestore', () => {
 
       // Η αίτηση: ο λογαριασμός Auth φτιάχνεται χωρίς claims, η αίτηση γράφεται pending, ποτέ οργανισμός ή accessCode.
       const signup = readFileSync(path.join(ROOT, 'functions/src/signup.ts'), 'utf8');
-      assert.match(signup, /onCall\(/);
+      assert.match(signup, /onAppCheckedCall\(/);
       assert.doesNotMatch(signup, /requireMember|requireAdmin/);
       assert.doesNotMatch(signup, /setCustomUserClaims|customClaims|claims\s*:/);
       assert.match(signup, /globalDoc\('signupRequests'/);
       assert.match(signup, /status: 'pending'/);
       assert.doesNotMatch(signup, /globalDoc\('organizations'|accessCodes|orgStore|createOrganization/);
       // Μόνο η requestSignup είναι callable χωρίς σύνδεση: καμία άλλη callable στο signup.ts.
-      assert.equal(signup.match(/\bonCall\(/g)?.length, 1);
+      assert.equal(signup.match(/\b(onCall|onAppCheckedCall)\(/g)?.length, 1);
 
       // Οργανισμός δημιουργείται μόνο από το create-org.ts (script, και μελλοντικά η έγκριση)· ποτέ από callable χωρίς σύνδεση.
       const creators = serverFiles.filter((file) => /globalDoc\('organizations'/.test(readFileSync(path.join(ROOT, file), 'utf8')));

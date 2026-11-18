@@ -43,6 +43,7 @@ const SUITES = [
   { name: 'signup', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'signup-approve', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'block-signup', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
+  { name: 'app-check' },
   { name: 'delete-org', clear: true, rootFixtures: ['orgCodes', 'loginAttempts'] },
   { name: 'cleanup-legacy', clear: true, rootFixtures: ['orgCodes', 'loginAttempts'] },
 ];

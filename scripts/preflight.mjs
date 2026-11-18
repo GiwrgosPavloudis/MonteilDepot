@@ -20,6 +20,7 @@ export const REQUIRED_ENV = [
   'VITE_FIREBASE_MESSAGING_SENDER_ID',
   'VITE_FIREBASE_APP_ID',
   'VITE_FIREBASE_VAPID_KEY',
+  'VITE_RECAPTCHA_SITE_KEY',
 ];
 
 /** Στο build του client δεν πρέπει να υπάρχει τίποτα από τους emulators. */

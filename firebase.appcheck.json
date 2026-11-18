@@ -1,0 +1,9 @@
+{
+  "functions": [{ "source": "functions", "codebase": "default", "ignore": ["node_modules", "src", "scripts", "*.log"] }],
+  "emulators": {
+    "functions": { "port": 5301 },
+    "hub": { "port": 4411 },
+    "logging": { "port": 4511 },
+    "ui": { "enabled": false }
+  }
+}

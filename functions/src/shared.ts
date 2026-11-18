@@ -10,9 +10,11 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import type { CollectionReference, DocumentReference, DocumentSnapshot } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
-import { HttpsError } from 'firebase-functions/v2/https';
-import type { CallableRequest } from 'firebase-functions/v2/https';
+import { logger } from 'firebase-functions/v2';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import type { CallableOptions, CallableRequest } from 'firebase-functions/v2/https';
 
+import { appCheckLogEntry, isAppCheckEnforced } from './app-check-logic.js';
 import { isValidOrgId } from './org-logic.js';
 import { globalCollectionPath, globalDocPath, orgCollectionPath, orgDocPath } from './paths.js';
 import type { DataCollection, GlobalCollection } from './paths.js';
@@ -22,6 +24,24 @@ initializeApp();
 setGlobalOptions({ region: 'europe-west1', maxInstances: 5 });
 
 export const db = getFirestore();
+
+/** App Check στις callables. Κλειστό από προεπιλογή: ανοίγει με `APP_CHECK_ENFORCE=true` (functions/.env) και deploy. */
+export const APP_CHECK_ENFORCE = isAppCheckEnforced(process.env.APP_CHECK_ENFORCE);
+
+/**
+ * Ο ΜΟΝΑΔΙΚΟΣ τρόπος να οριστεί παραγωγική callable: βάζει τα κοινά options (`enforceAppCheck`) και, όσο το enforcement
+ * είναι κλειστό, γράφει μία γραμμή ανά αίτημα με το αν είχε έγκυρο token (`request.app` υπάρχει μόνο όταν το token επαληθεύτηκε).
+ * Οι callables που υπάρχουν μόνο στους emulators (`e2e*`) μένουν με σκέτο `onCall`.
+ */
+export const onAppCheckedCall = <Data = any, Result = any>(
+  name: string,
+  options: CallableOptions,
+  handler: (request: CallableRequest<Data>) => Result
+) =>
+  onCall<Data, Result>({ ...options, enforceAppCheck: APP_CHECK_ENFORCE }, (request) => {
+    if (!APP_CHECK_ENFORCE) logger.info(appCheckLogEntry(name, Boolean(request.app)));
+    return handler(request);
+  });
 
 export const globalDoc = (name: GlobalCollection, id: string) => db.doc(globalDocPath(name, id));
 

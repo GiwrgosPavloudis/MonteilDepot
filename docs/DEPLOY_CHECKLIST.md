@@ -42,7 +42,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 
 | # | Ποιος | Τι | Έλεγχος |
 |---|---|---|---|
-| 17 | Εντολή | `Copy-Item .env.example .env`, και στο `.env` οι 6 τιμές `VITE_FIREBASE_*` από το βήμα 13 και το `VITE_FIREBASE_VAPID_KEY` από το βήμα 14. Καμία γραμμή `VITE_FIREBASE_EMULATORS` | `git status` **δεν** δείχνει το `.env` (gitignored). Το ελέγχει και το preflight (βήμα 23) |
+| 17 | Εντολή | `Copy-Item .env.example .env`, και στο `.env` οι 6 τιμές `VITE_FIREBASE_*` από το βήμα 13 και το `VITE_FIREBASE_VAPID_KEY` από το βήμα 14, και το `VITE_RECAPTCHA_SITE_KEY` (βήμα α της ενότητας Η3· το build και το preflight το απαιτούν, άρα κάνε τα α–β πριν από το πρώτο deploy). Καμία γραμμή `VITE_FIREBASE_EMULATORS` | `git status` **δεν** δείχνει το `.env` (gitignored). Το ελέγχει και το preflight (βήμα 23) |
 | 18 | Εντολή | Σε **νέο** τερματικό (χωρίς μεταβλητές των emulators): `firebase functions:secrets:set RESEND_API_KEY`. Αν ρωτήσει να ενεργοποιήσει το Secret Manager: ναι. Τιμή: το κλειδί του Resend· αν δεν θέλεις ακόμη email, οποιαδήποτε τιμή (π.χ. `none`) — χωρίς το secret το deploy των functions αποτυγχάνει | `firebase functions:secrets:get RESEND_API_KEY` δείχνει μία έκδοση `ENABLED` (όχι την τιμή) |
 | 19 | Εντολή | **Μόνο** αν έχεις επιβεβαιωμένο domain στο Resend: `functions/.env` με μία γραμμή `EMAIL_FROM=Monteil Depot <noreply@το-domain-σου>`. Αλλιώς παράλειψέ το (προεπιλογή `onboarding@resend.dev`, μόνο για δοκιμή) | `git status` δεν δείχνει το `functions/.env` |
 | 20 | Εντολή | Έλεγχος ότι δεν έχει μείνει τίποτα από τους emulators στο τερματικό: `Get-ChildItem Env: \| Where-Object Name -Match 'EMULATOR'` | Δεν τυπώνει τίποτα. Αλλιώς κλείσε το τερματικό και άνοιξε νέο |
@@ -111,6 +111,24 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 4. Αλλιώς: κάθε παραβίαση λέει `blockedURI` και `effectiveDirective`· προστίθεται η στενότερη δυνατή πηγή (και στο `tests/e2e/csp.mjs`), και ξαναρχίζει η αναμονή.
 
 **Πώς να βλέπεις τις παραβιάσεις (πρόταση, δεν υλοποιείται):** (α) χειροκίνητα στην κονσόλα, όπως παραπάνω· (β) `report-uri`/`report-to` στο CSP προς μια δική μας callable (`cspReport`, χωρίς σύνδεση, μόνο logging με `logger.warn`, όριο μεγέθους) και έλεγχος με `firebase functions:log --only cspReport`. Το (β) είναι νέα δημόσια επιφάνεια: θέλει rate limit όπως η `requestSignup`.
+
+## Η3. App Check (reCAPTCHA Enterprise): ενεργοποίηση σε φάσεις
+
+Ο κώδικας ανεβαίνει με `APP_CHECK_ENFORCE=false`: δεν απορρίπτεται τίποτα, μόνο μετριέται. Το enforcement ανοίγει αφού φανεί ότι
+η εφαρμογή στέλνει έγκυρο token. Αλλιώς κλειδώνεις έξω τους πραγματικούς χρήστες.
+
+| # | Ποιος | Τι | Έλεγχος |
+|---|---|---|---|
+| α | Console | Google Cloud → **Security → reCAPTCHA Enterprise** (ενεργοποίησε το API αν ζητηθεί) → **Create key**: τύπος **Website**, domains: `monteil-depot.web.app`, `monteil-depot.firebaseapp.com` και το δικό σου, χωρίς checkbox challenge. Αντίγραψε το **key id** | Το key φαίνεται στη λίστα. Βάλ' το στο `.env` ως `VITE_RECAPTCHA_SITE_KEY=…` (το `npm run preflight` το απαιτεί) |
+| β | Console | **Firebase → App Check → Apps** → η web app → **reCAPTCHA Enterprise** → το ίδιο key → Save. **Μην πατήσεις Enforce** | Η web app φαίνεται registered |
+| γ | Εντολή | Στο `functions/.env`: `APP_CHECK_ENFORCE=false` (ή καμία γραμμή). `npm run preflight`, μετά `firebase deploy --only functions` και `firebase deploy --only hosting` | «Deploy complete!». Στο `curl -sI https://monteil-depot.web.app/` το CSP έχει `https://www.google.com/recaptcha/` |
+| γ2 | Κινητό/PC | Άνοιξε την εφαρμογή (παλιά PWA: κλείσ' την και άνοιξέ την ξανά για να πάρει τον νέο client), σύνδεση, μία αναφορά | Στην κονσόλα (DevTools) **καμία** παραβίαση CSP για reCAPTCHA και κανένα «App Check: δεν δόθηκε token». Στο Logs Explorer: `jsonPayload.message="appcheck"` → `valid:true` |
+| γ3 | Console | **2–3 μέρες κανονικής χρήσης**, μετά App Check → **APIs** → Cloud Firestore και Cloud Storage (αιτήματα με/χωρίς έγκυρο token), και στα logs των functions: `jsonPayload.message="appcheck" AND jsonPayload.valid=false` | Τα αιτήματα χωρίς token είναι ≈ 0 (μόνο παλιές PWA που δεν ανανεώθηκαν ή scripts). Αν είναι πολλά: μην προχωρήσεις· βρες την αιτία (adblocker, domain του key) |
+| δ1 | Εντολή | **Πρώτα Functions:** `APP_CHECK_ENFORCE=true` στο `functions/.env`, `firebase deploy --only functions` | Σύνδεση, «Χρήστες» → προσθήκη χρήστη και «Ξέχασα τον κωδικό μου» δουλεύουν. Κλήση callable χωρίς token → `UNAUTHENTICATED` |
+| δ2 | Console | **Μετά Firestore και Storage:** App Check → APIs → Cloud Firestore → **Enforce**, και Cloud Storage → **Enforce** (ισχύει σε ~15 λεπτά) | Η εφαρμογή δουλεύει (αναφορά, εργασία με φωτογραφία). Αν σπάσει: **Unenforce** στο Console |
+| ε | Εντολή | **Debug token για τοπική ανάπτυξη απέναντι στο πραγματικό project** (όχι emulators): στο `.env.local` `VITE_APPCHECK_DEBUG_TOKEN=true`, `npm run dev`, άνοιξε την κονσόλα του browser → «App Check debug token: <UUID>». Console → App Check → Apps → η web app → ⋮ → **Manage debug tokens** → Add (όνομα π.χ. «dev») → Save | Μετά την καταχώρηση το `npm run dev` δουλεύει και με enforce. Σβήσε το token από το Console όταν δεν χρειάζεται. **Ποτέ commit** του UUID |
+
+**Επαναφορά:** `APP_CHECK_ENFORCE=false` + `firebase deploy --only functions`, και «Unenforce» στο Console για Firestore/Storage.
 
 ## Θ. Διαγραφή του δοκιμαστικού οργανισμού (πριν δοθεί σε πραγματική εταιρεία)
 
