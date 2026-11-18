@@ -37,8 +37,10 @@ const reportWrites = (u, itemId, status, before, overrides = {}) => {
   const movId = overrides.movId ?? newId('rep');
   const itemFields = { status: S(status), statusBy: S(overrides.statusBy ?? u.label), statusReportId: S(movId), updatedBy: S(u.label) };
   const mov = {
-    itemId: S(itemId), itemName: S('x'), type: S('αναφορά'), status: S(status), previousStatus: S(before.status?.stringValue ?? 'none'),
-    userId: S(overrides.userId ?? u.uid), userDisplayName: S(u.label),
+    itemId: S(itemId), itemName: S('x'), type: S('αναφορά'), amount: { integerValue: '0' }, quantityBefore: { integerValue: '3' }, quantityAfter: { integerValue: '3' }, status: S(status), previousStatus: S(before.status?.stringValue ?? 'none'),
+    userId: S(overrides.userId ?? u.uid), userDisplayName: S(overrides.userDisplayName ?? u.label),
+    ...(overrides.extraMov ?? {}),
+    ...(overrides.note !== undefined ? { note: overrides.note } : {}),
     ...(before.statusBy ? { previousStatusBy: before.statusBy } : {}),
     ...(before.statusReportId ? { previousReportId: before.statusReportId } : {}),
   };
@@ -47,8 +49,8 @@ const reportWrites = (u, itemId, status, before, overrides = {}) => {
     writes: [
       { update: { name: `${DOCS}/items/${itemId}`, fields: itemFields }, updateMask: { fieldPaths: [...Object.keys(itemFields)] },
         updateTransforms: [{ fieldPath: 'statusAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
-      { update: { name: `${DOCS}/movements/${movId}`, fields: mov }, currentDocument: { exists: false },
-        updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
+      { update: { name: `${DOCS}/movements/${movId}`, fields: overrides.clientTimestamp ? { ...mov, timestamp: { timestampValue: overrides.clientTimestamp } } : mov }, currentDocument: { exists: false },
+        updateTransforms: overrides.clientTimestamp ? [] : [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
     ],
   };
 };
@@ -114,6 +116,17 @@ check('Αλλαγή κατάστασης χωρίς κίνηση στο Ιστο
 let workerReport;
 {
   const before = await getDoc(`items/${itemA}`);
+  // Σχήμα και όρια κίνησης Εργάτη (SEC4 §4): κάθε παραβίαση → 403, χωρίς να αλλάξει το είδος.
+  const bad = (name, overrides) => commit(worker, reportWrites(worker, itemA, 'out', before, overrides).writes).then((st) => check(name, st === 403, String(st)));
+  await bad('Κίνηση αναφοράς με επιπλέον πεδίο', { extraMov: { isAdmin: { booleanValue: true } } });
+  await bad('Κίνηση αναφοράς με πλαστό userDisplayName', { userDisplayName: 'Νίκος' });
+  await bad('Κίνηση αναφοράς με note 5000 χαρακτήρων', { note: S('x'.repeat(5000)) });
+  await bad('Κίνηση αναφοράς με amount string', { extraMov: { amount: S('5') } });
+  await bad('Κίνηση αναφοράς με amount ≠ 0', { extraMov: { amount: { integerValue: '5' } } });
+  await bad('Κίνηση αναφοράς με quantityBefore string', { extraMov: { quantityBefore: S('3') } });
+  await bad('Κίνηση αναφοράς με quantityAfter εκτός εύρους', { extraMov: { quantityAfter: { integerValue: '2000000' } } });
+  await bad('Κίνηση αναφοράς με ώρα συσκευής αντί για ώρα server', { clientTimestamp: new Date(Date.now() - 3600_000).toISOString() });
+  check('…το είδος δεν άλλαξε από τις απορριφθείσες αναφορές', (await getDoc(`items/${itemA}`)).status?.stringValue === 'none');
   workerReport = reportWrites(worker, itemA, 'out', before);
   check('Κανονική αναφορά «Τελείωσε» (είδος + κίνηση)', (await commit(worker, workerReport.writes)) === 200);
 }
@@ -151,14 +164,22 @@ section('Εργάτης: αναίρεση μόνο της δικής του, μ�
 section('Εργάτης: βλάβη μόνο με κίνηση');
 check('Βλάβη χωρίς κίνηση', (await patch(worker, `items/${machine}`, { faultDescription: S('Δεν ανάβει'), faultBy: S('Μαρία') })) === 403);
 {
-  const movId = newId('fault');
-  check('Κανονική βλάβη (είδος + κίνηση)', (await commit(worker, [
-    { update: { name: `${DOCS}/items/${machine}`, fields: { faultDescription: S('Δεν ανάβει'), faultBy: S('Μαρία'), faultReportId: S(movId), updatedBy: S('Μαρία') } },
+  const NUM = { amount: { integerValue: '0' }, quantityBefore: { integerValue: '3' }, quantityAfter: { integerValue: '3' } };
+  const faultWrites = (movId, desc, mov = {}) => [
+    { update: { name: `${DOCS}/items/${machine}`, fields: { faultDescription: S(desc), faultBy: S('Μαρία'), faultReportId: S(movId), updatedBy: S('Μαρία') } },
       updateMask: { fieldPaths: ['faultDescription', 'faultBy', 'faultReportId', 'updatedBy'] },
       updateTransforms: [{ fieldPath: 'faultAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
-    { update: { name: `${DOCS}/movements/${movId}`, fields: { itemId: S(machine), itemName: S('x'), type: S('βλάβη'), note: S('Δεν ανάβει'), userId: S(worker.uid) } },
-      currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
-  ])) === 200);
+    { update: { name: `${DOCS}/movements/${movId}`, fields: { itemId: S(machine), itemName: S('x'), type: S('βλάβη'), ...NUM, note: S(desc), userId: S(worker.uid), userDisplayName: S(worker.label), ...mov } },
+      currentDocument: { exists: false }, updateTransforms: mov.timestamp ? [] : [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
+  ];
+  const badFault = async (name, desc, mov) => check(name, (await commit(worker, faultWrites(newId('fault'), desc, mov))) === 403);
+  await badFault('Κίνηση βλάβης με επιπλέον πεδίο', 'Δεν ανάβει', { isAdmin: { booleanValue: true } });
+  await badFault('Κίνηση βλάβης με πλαστό userDisplayName', 'Δεν ανάβει', { userDisplayName: S('Νίκος') });
+  await badFault('Κίνηση βλάβης με note 5000 χαρακτήρων', 'x'.repeat(5000));
+  await badFault('Κίνηση βλάβης με amount string', 'Δεν ανάβει', { amount: S('5') });
+  await badFault('Κίνηση βλάβης με quantityAfter string', 'Δεν ανάβει', { quantityAfter: S('3') });
+  await badFault('Κίνηση βλάβης με ώρα συσκευής', 'Δεν ανάβει', { timestamp: { timestampValue: new Date(Date.now() - 3600_000).toISOString() } });
+  check('Κανονική βλάβη (είδος + κίνηση)', (await commit(worker, faultWrites(newId('fault'), 'Δεν ανάβει'))) === 200);
   check('«Επισκευάστηκε» από Εργάτη', (await patch(worker, `items/${machine}`, { faultAt: { nullValue: null } })) === 403);
 }
 

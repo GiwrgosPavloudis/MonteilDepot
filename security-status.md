@@ -8,7 +8,7 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 ## Σύνοψη κινδύνων (κατά προτεραιότητα)
 
 1. ✗ **Storage:** καμία κλειδαριά μετά το `submitted`, και `image/.*` δέχεται και `image/svg+xml` (§5).
-2. ✗ **Firestore movements:** ο Εργάτης μπορεί να γράψει τυχαία επιπλέον πεδία και απεριόριστο `note`/`userDisplayName` (§4).
+2. ✓ **Firestore movements/jobs/jobConsumables:** **ΚΛΕΙΣΤΟ** (SEC4, `security: firestore rules — σχήμα και όρια στις κινήσεις Εργάτη`): `hasOnly`, `userDisplayName == myLabel`, `note ≤ 200`, αριθμητικά πεδία, `timestamp == request.time`, όρια κειμένου σε jobs/jobConsumables (§4).
 3. ✗ **Καθόλου App Check, καθόλου blocking functions.** Η `requestSignup` (δημόσια) προστατεύεται μόνο με rate limit ανά IP (§2, §3).
 4. ✗ **Hosting χωρίς security headers** (CSP, HSTS, X-Content-Type-Options, frame-ancestors, Referrer-Policy) (§6).
 5. ✗ **SW `notificationclick`:** το `url` δεν ελέγχεται ότι είναι ίδιου origin (§7).
@@ -54,11 +54,11 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 | Συλλογή / ενέργεια | `hasOnly` | userId == auth.uid | Όνομα | Μεγέθη |
 |---|---|---|---|---|
 | `items` update (Εργάτης) | ✓ `changesOnly` (`:162`, `:171`) | ✓ μέσω κίνησης `m.userId` (`:119`, `:131`, `:153`) | ✓ `statusBy == myLabel` (`:115`), `faultBy == myLabel` (`:148`) | ✓ `faultDescription` 3–200 (`:83`) |
-| `movements` create (Εργάτης) | ✗ **κανένα** `keys().hasOnly` | ✓ `userId == auth.uid` για `αναφορά`/`βλάβη` (`:203`, `:208`) | ✗ **`userDisplayName` δεν ελέγχεται** (ο client το γράφει, ο server όχι) | ✗ `note` ελέγχεται μόνο στη `βλάβη` (≤200)· στην `αναφορά` απεριόριστο, όπως και κάθε επιπλέον πεδίο |
+| `movements` create (Εργάτης) | ✓ `keys().hasOnly` ανά τύπο (`αναφορά`: 13 πεδία, `βλάβη`: 10 με `note`) — `canCreateMovement` | ✓ `userId == auth.uid` | ✓ `userDisplayName == myLabel` (`isWorkerMovementShape`) | ✓ `note` string ≤ 200 για **όλους** τους ρόλους/τύπους (`isValidMovementNote`)· `amount == 0`, `quantityBefore/After` number 0..1e6, `timestamp == request.time` |
 | `movements` update (Εργάτης) | ✓ `changesOnly(['undone'])` (`:219`) | ✓ `resource.data.userId == auth.uid` (`:217`) | — | — |
-| `jobs` create (Εργάτης) | ✓ `keys().hasOnly` (`:247`) | ✓ `workerId == auth.uid` (`:248`) | ✓ `workerName == myLabel` (`:249`) | ✗ `locationName` δεν έχει όριο μήκους (μόνο ισότητα με το έργο, όριο 80 στο έργο `:232`) |
+| `jobs` create (Εργάτης/Διαχειριστής) | ✓ `keys().hasOnly` (`isOwnNewJob`) | ✓ `workerId == auth.uid` | ✓ `workerName == myLabel` | ✓ `locationName` string ≤ 80, `locationAddress` string ≤ 200 (`hasValidJobLocationText`) |
 | `jobs` update (Εργάτης) | ✓ `changesOnly` (`isJobCheckin/PhotoUpdate/Submit`, `:262-285`) | ✓ `resource.data.workerId == auth.uid` (`:301`) | — | ✓ `workerNote` ≤1000 (`:283`) |
-| `jobConsumables` create | ✓ `keys().hasOnly` (`:329`) | ✓ `workerId == auth.uid` (`:330`) | ✗ `productName` όχι έλεγχος τύπου/μήκους | ✗ `productName` string χωρίς όριο |
+| `jobConsumables` create | ✓ `keys().hasOnly` | ✓ `workerId == auth.uid` | ✓ `productName is string` | ✓ `productName.size() <= 120` |
 | `jobConsumables` update | ✓ `changesOnly` | ✓ (`:337`) | — | ✓ τιμές από σύνολο |
 | `locations` create (Εργάτης) | ✓ `keys().hasOnly` (`:229`) | ✓ `createdBy == auth.uid` | — | ✓ `name` 1–80 |
 | `userPrefs` | ✓ `keys().hasOnly(['favorites'])` (`:371`) | ✓ `uid` | — | ✓ `favorites.size() <= 500` (`:373`)· ✗ δεν ελέγχεται ότι τα στοιχεία είναι strings ούτε το μήκος τους |
@@ -67,7 +67,12 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 | `items` create/update (Διαχειριστής) | ✗ χωρίς σχήμα/όρια (`:415`, `:416` → `isOrgAdmin`) | — | — | ✗ κανένα `size()` σε name/category κ.λπ. (εμπιστευόμενος ρόλος) |
 
 Λοιπά: ✓ `movements`/`accessCodes`/`jobCosts`/`locationStats` δεν γράφονται από client· ✓ deny by default στο root (`:493-497`).
-✗ Κίνηση `αναφορά` Εργάτη: οι τιμές `amount`, `quantityBefore/After`, `userDisplayName`, `note` είναι ελεύθερες (το Ιστορικό το βλέπει ο Διαχειριστής, άρα ψεύτικο όνομα/κείμενο εμφανίζεται εκεί).
+**ΚΛΕΙΣΤΟ (SEC4):** οι κινήσεις Εργάτη (`αναφορά`, `βλάβη` — οι μόνες που δημιουργεί· η αναίρεση είναι `update` μόνο του `undone`, ήδη `changesOnly`) έχουν πλέον σχήμα και όρια. Αποφάσεις:
+- Τα επιτρεπόμενα πεδία είναι ακριβώς όσα γράφουν `reportStatus`/`reportFault` στο `StockContext` (αναφορά: `itemId, itemName, type, amount, quantityBefore, quantityAfter, status, previousStatus, previousStatusBy, previousReportId, userId, userDisplayName, timestamp`· βλάβη: τα ίδια χωρίς τα `status/previous*`, με `note`). Η αναφορά **δεν** δέχεται `note`.
+- `amount == 0` (ο client το γράφει πάντα 0 σε αυτούς τους τύπους). Τα `quantityBefore/After` ελέγχονται **μόνο** ως αριθμοί 0..1e6, **όχι** ίσα με την ποσότητα του είδους: μια συσκευή εκτός δικτύου έχει παλιά ποσότητα (ο Διαχειριστής μπορεί να την άλλαξε στο μεταξύ) και η αναφορά θα απορριπτόταν ως «Έχει ήδη δηλωθεί». Το είδος δεν αλλάζει ποσότητα από Εργάτη (`changesOnly`), άρα δεν υπάρχει κέρδος για επιτιθέμενο.
+- `timestamp == request.time`: ο client γράφει `serverTimestamp()`, που η Firestore λύνει στην άφιξη — και μετά από offline. Ώρα συσκευής → 403. Το e2e `org-functions` που έστελνε ώρα συσκευής από Εργάτη άλλαξε: τώρα ελέγχει 403 για ώρα συσκευής, 200 για serverTimestamp μετά από «offline», και ότι το trigger ειδοποιεί σε κίνηση με παλιό `timestamp` (γραμμένη από owner, ώστε να μένει καλυμμένο το `isFreshEvent`).
+- Το όριο `note ≤ 200` ισχύει και για τον Διαχειριστή (όλοι οι τύποι)· το `hasOnly`/`timestamp` μόνο για τον Εργάτη (ο Διαχειριστής γράφει κι άλλους τύπους με άλλα πεδία — ανοιχτό για μελλοντικό σφίξιμο).
+- Δοκιμές: `roles-api` (extra πεδίο, πλαστό `userDisplayName`, note 5000, amount string/≠0, quantity string/εκτός εύρους, ώρα συσκευής — για αναφορά και βλάβη → 403· κανονική αναφορά, αναίρεση, βλάβη → 200), `org-functions` (offline→online), `org-isolation` (locationName 81, locationAddress 201, productName 121 / όχι string → 403).
 
 ## 5. storage.rules
 

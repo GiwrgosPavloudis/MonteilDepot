@@ -187,7 +187,7 @@ check('Εργάτης: αναφορά «Τελείωσε» (είδος + κίν�
   { update: { name: itemName, fields: { status: S('out'), statusBy: S(aWorker.label), statusReportId: S(movId), updatedBy: S(aWorker.label) } },
     updateMask: { fieldPaths: ['status', 'statusBy', 'statusReportId', 'updatedBy'] },
     updateTransforms: [{ fieldPath: 'statusAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
-  { update: { name: `${orgDocs(A)}/movements/${movId}`, fields: { itemId: S(A_ITEM), itemName: S('Υγρό Α'), type: S('αναφορά'), status: S('out'), previousStatus: S('none'), userId: S(aWorker.uid), userDisplayName: S(aWorker.label) } },
+  { update: { name: `${orgDocs(A)}/movements/${movId}`, fields: { itemId: S(A_ITEM), itemName: S('Υγρό Α'), type: S('αναφορά'), amount: { integerValue: '0' }, quantityBefore: { integerValue: '1' }, quantityAfter: { integerValue: '1' }, status: S('out'), previousStatus: S('none'), userId: S(aWorker.uid), userDisplayName: S(aWorker.label) } },
     currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
 ])) === 200);
 check('Εργάτης: αναφορά με «Το δήλωσε» άλλου → 403', (await commit(aWorker, [
@@ -206,6 +206,21 @@ const A_LOC = `a-loc-${rand()}`;
 const A_JOB = `a-job-${rand()}`;
 const A_BOTTLE = `a-bottle-${rand()}`;
 check('Εργάτης: νέο έργο μόνο με όνομα', (await create(aWorker, orgFs(A), 'locations', A_LOC, { name: S('Έργο Α'), address: S(''), active: { booleanValue: true }, createdBy: S(aWorker.uid) })) === 200);
+{
+  // Όρια κειμένων (SEC4 §4): όνομα έργου ≤ 80, διεύθυνση ≤ 200, productName ≤ 120 και string.
+  const jobAndBottle = (jobId, bottleId, { locationName = 'Έργο Α', locationAddress = S(''), productName = S('Υγρό Α') } = {}) => [
+    { update: { name: `${orgDocs(A)}/jobs/${jobId}`, fields: { locationId: S(A_LOC), locationName: S(locationName), locationAddress, workerId: S(aWorker.uid), workerName: S(aWorker.label), status: S('in_progress') } },
+      currentDocument: { exists: false },
+      updateTransforms: ['createdAt', 'checkinAt', 'updatedAt'].map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })) },
+    { update: { name: `${orgDocs(A)}/jobConsumables/${bottleId}`, fields: { jobId: S(jobId), workerId: S(aWorker.uid), locationId: S(A_LOC), productId: S(A_ITEM), productName, packageSizeSnapshot: I(750), remainingFraction: NULL, consumedAmount: NULL } },
+      currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }] },
+  ];
+  const n = rand();
+  check('jobs: locationName 81 χαρακτήρες → 403', (await commit(aWorker, jobAndBottle(`neg-job-1-${n}`, `neg-b-1-${n}`, { locationName: 'x'.repeat(81) }))) === 403);
+  check('jobs: locationAddress 201 χαρακτήρες → 403', (await commit(aWorker, jobAndBottle(`neg-job-2-${n}`, `neg-b-2-${n}`, { locationAddress: S('x'.repeat(201)) }))) === 403);
+  check('jobConsumables: productName 121 χαρακτήρες → 403', (await commit(aWorker, jobAndBottle(`neg-job-3-${n}`, `neg-b-3-${n}`, { productName: S('x'.repeat(121)) }))) === 403);
+  check('jobConsumables: productName όχι string → 403', (await commit(aWorker, jobAndBottle(`neg-job-4-${n}`, `neg-b-4-${n}`, { productName: I(5) }))) === 403);
+}
 check('Εργάτης: εργασία στο όνομά του + μπουκάλι, σε ένα batch', (await commit(aWorker, [
   { update: { name: `${orgDocs(A)}/jobs/${A_JOB}`, fields: { locationId: S(A_LOC), locationName: S('Έργο Α'), locationAddress: S(''), workerId: S(aWorker.uid), workerName: S(aWorker.label), status: S('in_progress') } },
     currentDocument: { exists: false },
