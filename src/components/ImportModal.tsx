@@ -30,6 +30,9 @@ const SOURCE_LABEL: Record<ImportSource['kind'], string> = {
   docx: 'Word · ',
 };
 
+/** Όριο μεγέθους αρχείου εισαγωγής (PDF, Word, CSV, JSON). */
+const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
+
 const isPdfFile = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 
 const isDocxFile = (file: File) =>
@@ -92,6 +95,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
       setFileError(
         'Τα παλιά αρχεία Word (.doc) δεν υποστηρίζονται. Ανοίξτε το στο Word και επιλέξτε «Αποθήκευση ως» → .docx.'
       );
+      return;
+    }
+
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setFileError('Το αρχείο είναι πολύ μεγάλο (έως 10 MB).');
       return;
     }
 

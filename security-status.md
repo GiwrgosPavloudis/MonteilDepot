@@ -1,0 +1,167 @@
+# security-status.md — Έλεγχος ασφάλειας (18/11/2026)
+
+**Ενημέρωση:** οι §7, §8, §9 (emulators) και §12 (κωδικοί) είναι **κλειστές** με αλλαγές κώδικα· βλ. τις σημειώσεις «ΚΛΕΙΣΤΟ» παρακάτω. Τα υπόλοιπα ευρήματα (§1–§6, §10–§11) παραμένουν όπως καταγράφηκαν στον αρχικό έλεγχο. Έλεγχοι: `npm run build`, build functions, `npm test` (252), και όλα τα e2e (23 σενάρια, 0 αποτυχίες).
+
+(Αρχικός έλεγχος, μόνο ανάγνωση:) Κανένας κώδικας δεν άλλαξε. Σύμβολα: ✓ ικανοποιείται · ✗ δεν ικανοποιείται / κενό · ? Άγνωστο.
+Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ενδεικτικά (από την ώρα του ελέγχου).
+
+## Σύνοψη κινδύνων (κατά προτεραιότητα)
+
+1. ✗ **Storage:** καμία κλειδαριά μετά το `submitted`, και `image/.*` δέχεται και `image/svg+xml` (§5).
+2. ✗ **Firestore movements:** ο Εργάτης μπορεί να γράψει τυχαία επιπλέον πεδία και απεριόριστο `note`/`userDisplayName` (§4).
+3. ✗ **Καθόλου App Check, καθόλου blocking functions.** Η `requestSignup` (δημόσια) προστατεύεται μόνο με rate limit ανά IP (§2, §3).
+4. ✗ **Hosting χωρίς security headers** (CSP, HSTS, X-Content-Type-Options, frame-ancestors, Referrer-Policy) (§6).
+5. ✗ **SW `notificationclick`:** το `url` δεν ελέγχεται ότι είναι ίδιου origin (§7).
+6. ✗ **npm audit root:** 15 high (4 στο prod: firebase / @firebase/firestore / @grpc/grpc-js) (§11).
+7. ? Τα prompts A–H του πλάνου Firebase Auth δεν βρέθηκαν στο repo (§1).
+
+---
+
+## 1. Παλιά σύνδεση με κωδικό οργανισμού
+
+| Στοιχείο | Κατάσταση | Που |
+|---|---|---|
+| `loginWithCode` | ✓ δεν υπάρχει (μόνο σχόλιο ιστορικού) | `functions/scripts/migrate-emails.mjs:22` |
+| `codes.ts` | ✓ δεν υπάρχει | `src/lib/`, `functions/src/` |
+| `nameIndex` | ✓ μόνο ως `LEGACY_*` για καθαρισμό | `functions/src/paths.ts:38`, `cleanup-legacy.ts` |
+| `orgCodes`, `loginAttempts` | ✓ μόνο ως `LEGACY_*`· καμία πρόσβαση στα rules (deny by default) | `functions/src/paths.ts:37`, `firestore.rules:483-497` |
+| Σύνδεση με email+κωδικό | ✓ `signInWithEmailAndPassword` | `src/context/AuthContext.tsx:8`, `:468` |
+
+Το `cleanup-legacy` υπάρχει, αλλά **? Άγνωστο** αν έτρεξε στην παραγωγή (δεν φαίνεται από το repo).
+
+**Prompts A–H του πλάνου Firebase Auth: ? Άγνωστο.** Στα `docs/*.md` και στη ρίζα δεν υπάρχει κείμενο με τέτοια αρίθμηση
+(`docs/` έχει μόνο `DEPLOY_CHECKLIST.md`, `ORGANIZATIONS_PLAN.md`, `USER_REGISTRATION.md`). Μπορώ να πω μόνο τι **φαίνεται** υλοποιημένο:
+σύνδεση με email (✓), κανένα hash/κωδικός σε έγγραφο (✓), αίτηση εγγραφής `requestSignup` + έγκριση με script (✓ `functions/src/signup.ts`),
+επαναφορά κωδικού με δική μας σελίδα (✓ `functions/src/password-reset.ts`, commits `66371cd`, `df870cb`), οργανισμοί με claim `orgId` (✓).
+Δώσε το κείμενο του πλάνου για αντιστοίχιση ανά γράμμα.
+
+## 2. Blocking functions
+
+✗ Δεν υπάρχει `beforeUserCreated` / `beforeUserSignedIn` (grep σε `functions/src`, `src`: κανένα αποτέλεσμα).
+Συνέπεια: ένας λογαριασμός Auth μπορεί να δημιουργηθεί και εκτός της `requestSignup` αν ανοίξει το public sign-up του Auth (Identity Platform). **? Άγνωστο** αν είναι απενεργοποιημένο στο Console.
+
+## 3. App Check
+
+- Client: ✗ δεν υπάρχει `initializeAppCheck` (`src/lib/firebase.ts`, χωρίς αναφορά σε `appCheck` πουθενά στο `src`).
+- Callables: ✗ κανένα `enforceAppCheck` στις 12 `onCall`: `functions/src/index.ts:60,103,129,155,184`, `notifications.ts:262,269`, `signup.ts:19`, `password-reset.ts:39`, και οι emulator-only (`jobs.ts:119`, `notifications.ts:249`).
+- Το ίδιο το `AGENTS.md` το αναφέρει ως «επόμενο βήμα».
+- Ειδικά ανοιχτές χωρίς σύνδεση: `requestSignup`, `requestPasswordReset` (rate limit ανά IP/email μόνο).
+
+## 4. firestore.rules — εγγραφές Εργάτη
+
+Κεντρικός βοηθός: `changesOnly(keys)` = `diff().affectedKeys().hasOnly(keys)` (`firestore.rules:57-58`).
+
+| Συλλογή / ενέργεια | `hasOnly` | userId == auth.uid | Όνομα | Μεγέθη |
+|---|---|---|---|---|
+| `items` update (Εργάτης) | ✓ `changesOnly` (`:162`, `:171`) | ✓ μέσω κίνησης `m.userId` (`:119`, `:131`, `:153`) | ✓ `statusBy == myLabel` (`:115`), `faultBy == myLabel` (`:148`) | ✓ `faultDescription` 3–200 (`:83`) |
+| `movements` create (Εργάτης) | ✗ **κανένα** `keys().hasOnly` | ✓ `userId == auth.uid` για `αναφορά`/`βλάβη` (`:203`, `:208`) | ✗ **`userDisplayName` δεν ελέγχεται** (ο client το γράφει, ο server όχι) | ✗ `note` ελέγχεται μόνο στη `βλάβη` (≤200)· στην `αναφορά` απεριόριστο, όπως και κάθε επιπλέον πεδίο |
+| `movements` update (Εργάτης) | ✓ `changesOnly(['undone'])` (`:219`) | ✓ `resource.data.userId == auth.uid` (`:217`) | — | — |
+| `jobs` create (Εργάτης) | ✓ `keys().hasOnly` (`:247`) | ✓ `workerId == auth.uid` (`:248`) | ✓ `workerName == myLabel` (`:249`) | ✗ `locationName` δεν έχει όριο μήκους (μόνο ισότητα με το έργο, όριο 80 στο έργο `:232`) |
+| `jobs` update (Εργάτης) | ✓ `changesOnly` (`isJobCheckin/PhotoUpdate/Submit`, `:262-285`) | ✓ `resource.data.workerId == auth.uid` (`:301`) | — | ✓ `workerNote` ≤1000 (`:283`) |
+| `jobConsumables` create | ✓ `keys().hasOnly` (`:329`) | ✓ `workerId == auth.uid` (`:330`) | ✗ `productName` όχι έλεγχος τύπου/μήκους | ✗ `productName` string χωρίς όριο |
+| `jobConsumables` update | ✓ `changesOnly` | ✓ (`:337`) | — | ✓ τιμές από σύνολο |
+| `locations` create (Εργάτης) | ✓ `keys().hasOnly` (`:229`) | ✓ `createdBy == auth.uid` | — | ✓ `name` 1–80 |
+| `userPrefs` | ✓ `keys().hasOnly(['favorites'])` (`:371`) | ✓ `uid` | — | ✓ `favorites.size() <= 500` (`:373`)· ✗ δεν ελέγχεται ότι τα στοιχεία είναι strings ούτε το μήκος τους |
+| `notificationSettings` (Διαχειριστής) | ✓ (`:389`, `:396`) | ✓ | — | ✓ `tokens.size() <= 20`, `email ≤ 200` (`:380-381`)· ✗ τα tokens δεν ελέγχονται ως strings/μήκος |
+| `itemPrices` (Διαχειριστής) | ✓ (`:360`) | — | — | ✓ `0 < price < 1e6` |
+| `items` create/update (Διαχειριστής) | ✗ χωρίς σχήμα/όρια (`:415`, `:416` → `isOrgAdmin`) | — | — | ✗ κανένα `size()` σε name/category κ.λπ. (εμπιστευόμενος ρόλος) |
+
+Λοιπά: ✓ `movements`/`accessCodes`/`jobCosts`/`locationStats` δεν γράφονται από client· ✓ deny by default στο root (`:493-497`).
+✗ Κίνηση `αναφορά` Εργάτη: οι τιμές `amount`, `quantityBefore/After`, `userDisplayName`, `note` είναι ελεύθερες (το Ιστορικό το βλέπει ο Διαχειριστής, άρα ψεύτικο όνομα/κείμενο εμφανίζεται εκεί).
+
+## 5. storage.rules
+
+- ✓ Διαδρομή με orgId: `organizations/{orgId}/jobPhotos/{uid}/{jobId}/{file}` (`storage.rules:9`).
+- ✓ Μέλος + ρόλος από τη Firestore (`:10-23`), όχι από το token. Ανάγνωση: ο ίδιος ή Διαχειριστής (`:25`).
+- ✓ `request.resource.size < 10 MB` (`:28`).
+- ⚠ `contentType.matches('image/.*')` (`:29`): ✓ υπάρχει έλεγχος, ✗ αλλά δέχεται κάθε `image/*` (π.χ. `image/svg+xml`). Ο client εμφανίζει με `getBlob` (όχι ως ανεξάρτητη σελίδα), άρα ο κίνδυνος είναι μικρός· ένα στενότερο `image/(jpeg|png|webp)` θα ήταν πιο σφιχτό.
+- ✗ **Κλείδωμα μετά το `submitted`: δεν υπάρχει.** Το `allow create, update` (`:26`) δεν κοιτά την κατάσταση της εργασίας· ο εργάτης μπορεί να αντικαταστήσει τη φωτογραφία μετά την υποβολή (το Firestore rule `isJobPhotoUpdate` ελέγχει μόνο το πεδίο, όχι το αρχείο). Επίσης ✗ δεν ελέγχεται ότι `{jobId}` είναι δική του εργασία και ✗ το `{file}` δεν περιορίζεται στο `checkout.jpg`.
+- ✓ Delete: δεν υπάρχει `allow delete` ⇒ απορρίπτεται.
+- Client: ✓ `getBlob(jobPhotoRef(...))` (`src/components/JobPhoto.tsx:18`)· ✓ ούτε `getDownloadURL` πουθενά στο `src` (η εργασία κρατά διαδρομή, `firestore.rules:276`).
+
+## 6. firebase.json — headers στο hosting
+
+Ορίζονται **μόνο** `Cache-Control` (`firebase.json`, `hosting.headers`):
+- `/assets/**` → `public, max-age=31536000, immutable`
+- `/`, `index.html`, `sw.js`, `registerSW.js`, `manifest.webmanifest` → `no-cache`
+- `**/!(*.*)` → `no-cache`
+
+✗ Δεν υπάρχουν: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options` / `frame-ancestors`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`. Ούτε CSP `<meta>` στο `index.html`.
+
+## 7. sw/sw.ts — notificationclick / open-url
+
+**ΚΛΕΙΣΤΟ:** `sw/sw.ts` δέχεται μόνο URL του ίδιου origin (αλλιώς `/`). Στο `MainContent.tsx` το `tabFromUrl` απορρίπτει URL άλλου origin και το μήνυμα `open-url` γίνεται δεκτό μόνο αν `event.source instanceof ServiceWorker` με `scriptURL` ίδιου origin (όχι `navigator.serviceWorker.controller`, που είναι null στην πρώτη φόρτωση και αλλάζει μετά από ενημέρωση). Δεν δοκίμασα χειροκίνητα πάτημα ειδοποίησης με ανοιχτή εφαρμογή σε πραγματικό browser· το e2e `notify-devices` πέρασε.
+
+_Αρχικό εύρημα:_
+
+- ✗ `sw/sw.ts:60`: `new URL(data.url || '/', self.location.origin).href` — αν το `data.url` είναι **απόλυτο URL άλλου origin**, το `new URL` το κρατά ως έχει και το `openWindow(url)` (`:70`) το ανοίγει· κανένας έλεγχος ότι `url.origin === self.location.origin`.
+- ✓ Για το υπάρχον παράθυρο ελέγχεται το origin των clients (`:64`), αλλά αυτό δεν καλύπτει το `url`.
+- Ελαφρυντικό: το `url` έρχεται από push που στέλνει μόνο ο server (`functions/src/notifications.ts:97-98`, σήμερα πάντα σχετικό `/?tab=…`/`/`).
+- Δεύτερο άκρο: `MainContent.tsx:210-212` δέχεται `message` event και περνά το `url` στο `tabFromUrl` (μόνο επιλογή καρτέλας, όχι πλοήγηση) ✓ χαμηλός κίνδυνος· δεν ελέγχεται όμως `event.source`/origin του μηνύματος.
+
+## 8. pdfjs
+
+**ΚΛΕΙΣΤΟ:** `disableFontFace: true` στο `getDocument`· το `isEvalSupported` δεν υπάρχει στο pdfjs 6.4.299 (χωρίς eval). Όριο 10 MB σε PDF/Word/CSV/JSON (`ImportModal.tsx`) και όριο 20 MB αποσυμπιεσμένου `document.xml` στο `docx.ts` (zip bomb).
+
+_Αρχικό εύρημα:_
+
+- Έκδοση: ✓ `pdfjs-dist` **6.4.299** (`package.json`, εγκατεστημένη ίδια).
+- ✗ `isEvalSupported: false` **δεν** ορίζεται: `src/lib/pdf.ts:86` → `pdfjs.getDocument({ data, useSystemFonts: true })`. (Στις νέες εκδόσεις το CVE-2024-4367 είναι διορθωμένο και η προεπιλογή `isEvalSupported` είναι true· η ρητή απενεργοποίηση είναι defense in depth.)
+
+## 9. Production build χωρίς Firebase
+
+**ΚΛΕΙΣΤΟ:** (α) `useEmulators = VITE_FIREBASE_EMULATORS === 'true' && !import.meta.env.PROD` (`src/lib/firebase.ts`)· τα e2e τρέχουν με `vite --mode emulator` (dev), άρα δεν χρειάστηκε `VITE_ALLOW_EMULATORS_IN_PROD`. (β) Το production build αποτυγχάνει αν λείπει κάποιο `VITE_FIREBASE_*` (`vite.config.ts`). (γ) `ErrorBoundary` γύρω από το `MainContent`. Το `VITE_RECAPTCHA_SITE_KEY` δεν απαιτείται ακόμη (δεν υπάρχει App Check).
+
+_Αρχικό εύρημα:_
+
+- ✓ Δεν υπάρχει local mode. Χωρίς ρυθμίσεις: `isFirebaseConfigured` (`src/lib/firebase.ts:29`) → `firebaseReady = false` → `App.tsx:25` δείχνει `FirebaseMissing` (μήνυμα, όχι εφαρμογή). Το ίδιο και στο `AuthActionScreen.tsx:91`.
+- ⚠ Αποτυχία του `initializeApp` δεν είναι «σιωπηλή» αλλά **μόνο `console.warn`** (`firebase.ts:93-95`) και πάλι `firebaseReady = false` ⇒ ο χρήστης βλέπει το μήνυμα (όχι εφαρμογή). ✓ αποδεκτό.
+- ⚠ `useEmulators = VITE_FIREBASE_EMULATORS === 'true'` (`:39`) δεν εξαρτάται από `import.meta.env.PROD`: ένα production build με αυτό το env θα έδειχνε στο localhost. Το `.env.emulator` είναι tracked αλλά φορτώνεται μόνο με `--mode emulator`. ✓ χαμηλός κίνδυνος.
+
+## 10. .gitignore και ιστορικό git
+
+`.gitignore` καλύπτει:
+- ✓ `.env*` (με εξαιρέσεις `.env.example`, `.env.emulator`), `functions/.env*` (εξαίρεση `functions/.env.example`)
+- ✓ `functions/.secret.local`, `*.local` (άρα και `functions/.env.local`)
+- ✓ `*.log`, `firebase-debug.log`, `firestore-debug.log`, `ui-debug.log`, `debug.png`
+- ✗ **`service-account*.json` δεν καλύπτεται** (ούτε `*-adminsdk-*.json`, `*.pem`, `serviceAccount*.json`).
+
+Tracked αρχεία με ευαίσθητο όνομα: μόνο `.env.emulator`, `.env.example`, `functions/.env.example` (πρότυπα/ψεύτικες τιμές emulator· δεν διάβασα το περιεχόμενό τους εδώ).
+- ✓ Δεν υπάρχει `debug.png`, `firestore-debug.log` ή άλλο `*.log` στο git (ούτε στο ιστορικό: `git log --all --name-only` δεν δείχνει τέτοια).
+- ✓ `git log --all -S "private_key"` → κανένα commit.
+- ✓ `git log --all -S "re_"` (εκτός lockfiles) → κανένα commit με κλειδί Resend.
+- ⚠ Υπάρχει ανεπίσημο αρχείο `functions/functions/.env` (ignored, untracked, **δεν** το άνοιξα). Η διαδρομή φαίνεται λάθος (οι functions διαβάζουν `functions/.env`)· ελέγξτε αν περιέχει μυστικά που δεν φορτώνονται πουθενά, και αν ναι διαγράψτε το.
+
+## 11. npm audit
+
+| | high | critical | moderate | low |
+|---|---|---|---|---|
+| **root** (όλα) | **15** | 0 | 2 | 0 |
+| root `--omit=dev` | **4** | 0 | 0 | 0 |
+| **functions** (όλα) | 0 | 0 | 9 | 1 |
+| functions `--omit=dev` | 0 | 0 | 9 | 1 |
+
+Root high — direct: `firebase`, `vite`, `vite-plugin-pwa`, `@vitejs/plugin-react`. Έμμεσα: `@firebase/firestore`, `@firebase/firestore-compat`, `@grpc/grpc-js` (αυτά τα τρία + `firebase` = τα 4 του prod), και στο build-toolchain: `workbox-build`, `@rollup/plugin-*`, `fdir`, `picomatch`, `tinyglobby`.
+Το `npm audit` προτείνει `fix --force` (breaking)· δεν εφαρμόστηκε τίποτα. Functions: `@google-cloud/storage`, `retry-request`, `teeny-request` (moderate/low).
+
+## 12. Callables — validation εισόδου
+
+**ΚΛΕΙΣΤΟ (κωδικοί):** μέγιστο 128 χαρακτήρες μέσω `passwordLengthProblem` (`functions/src/org-logic.ts`) σε `createAccessCode`, `resetAccessCode`, `requestSignup` και στο script `create-org`· `maxLength` και έλεγχος και στον client (`AccessCodesView`, `SignupScreen`, `AuthActionScreen`, `AuthContext`). Η επαναφορά κωδικού μέσω email γίνεται στο Firebase Auth (`AuthActionScreen`: `maxLength` 128 στα πεδία). Unit tests: `tests/org.test.ts`, `tests/signup.test.ts`. Οι ✗ στη στήλη «Σχόλιο» για τον κωδικό παραπάνω δεν ισχύουν πια.
+
+_Αρχικός πίνακας:_
+
+| Callable | Τύποι | Μήκη | Σχόλιο |
+|---|---|---|---|
+| `createAccessCode` (`index.ts:60`) | ✓ `label` string, `role` ∈ {admin, worker} | ✓ label ≤40 (`cleanLabel`), email ≤254 + regex | ✗ `password` έχει **μόνο ελάχιστο** (8), όχι μέγιστο (`index.ts:45-50`) |
+| `resetAccessCode` (`:103`) | ✓ `uid` string | ✓ ≤128, χωρίς `/` | ✗ ίδιο, κωδικός χωρίς μέγιστο |
+| `setAccessCodeRole` (`:129`) | ✓ | ✓ id ≤128 | ✓ |
+| `setAccessCodeEmail` (`:155`) | ✓ | ✓ email ≤254 + regex | ✓ |
+| `deleteAccessCode` (`:184`) | ✓ | ✓ id ≤128 | ✓ |
+| `requestSignup` (`signup.ts:19`) | ✓ `processSignup` ελέγχει τύπους | ✓ εταιρεία 2–80, όνομα ≤60, email normalized | ✗ κωδικός: μόνο ελάχιστο (`signup-logic.ts:50`)· χωρίς σύνδεση, χωρίς App Check |
+| `requestPasswordReset` (`password-reset.ts:39`) | ✓ `processPasswordReset` | ✓ (μέσω `normalizeEmail`) | ✓ rate limit ανά IP και email |
+| `sendSummaryNow` (`notifications.ts:262`) | — δεν δέχεται input | — | ✓ μόνο Διαχειριστής |
+| `sendTestNotification` (`:269`) | — δεν δέχεται input | — | ✓ μόνο Διαχειριστής |
+| `e2eRunJobSubmitted`, `e2eRunDailySummaries` | ✓ βασικός έλεγχος | — | ✓ εξάγονται μόνο στους emulators (`IN_EMULATOR`) |
+
+Όλες οι callables με δεδομένα οργανισμού περνούν από `requireAdmin`/`requireMember` και ο οργανισμός έρχεται μόνο από το token ✓.
+Δεν ελέγχθηκε εμπειρικά (κανένα deploy/τρέξιμο)· όλα τα παραπάνω είναι από ανάγνωση κώδικα.

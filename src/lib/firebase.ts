@@ -36,7 +36,8 @@ const isFirebaseConfigured = Boolean(
 const FUNCTIONS_REGION = 'europe-west1';
 
 // VITE_FIREBASE_EMULATORS=true: τοπική δοκιμή με `firebase emulators:start`.
-const useEmulators = import.meta.env.VITE_FIREBASE_EMULATORS === 'true';
+// Ποτέ σε production build (ούτε κατά λάθος: το `.env.emulator` φορτώνεται μόνο με `--mode emulator`).
+const useEmulators = import.meta.env.VITE_FIREBASE_EMULATORS === 'true' && !import.meta.env.PROD;
 // Θύρες των emulators (προεπιλογή: firebase.json). Αλλάζουν μόνο για δεύτερο σετ emulators δίπλα
 // στο κανονικό, π.χ. για αυτόματες δοκιμές χωρίς να πειραχτούν τα τοπικά δεδομένα.
 const emulatorPort = (value: string | undefined, fallback: number) => Number(value) || fallback;

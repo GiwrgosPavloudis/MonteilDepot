@@ -5,6 +5,7 @@ import { Check, Eye, EyeOff, Loader2, Package, TriangleAlert } from 'lucide-reac
 import { auth, firebaseReady } from '../lib/firebase';
 
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
 
 const ERROR_MESSAGES: Record<string, string> = {
   'auth/expired-action-code': 'Ο σύνδεσμος έληξε. Ζήτησε νέο από την οθόνη σύνδεσης.',
@@ -137,7 +138,7 @@ export const AuthActionScreen: React.FC = () => {
 
   const tooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
   const mismatch = confirm.length > 0 && password !== confirm;
-  const valid = password.length >= MIN_PASSWORD_LENGTH && password === confirm;
+  const valid = password.length >= MIN_PASSWORD_LENGTH && password.length <= MAX_PASSWORD_LENGTH && password === confirm;
   const hint = saveError
     ? saveError
     : tooShort
@@ -186,6 +187,7 @@ export const AuthActionScreen: React.FC = () => {
             id="new-password"
             type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
+            maxLength={MAX_PASSWORD_LENGTH}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -215,6 +217,7 @@ export const AuthActionScreen: React.FC = () => {
           id="confirm-password"
           type={showPassword ? 'text' : 'password'}
           autoComplete="new-password"
+            maxLength={MAX_PASSWORD_LENGTH}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}

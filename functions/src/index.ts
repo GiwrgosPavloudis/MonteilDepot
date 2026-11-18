@@ -21,7 +21,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
-import { cleanLabel, MIN_PASSWORD_LENGTH, normalizeEmail } from './org-logic.js';
+import { cleanLabel, normalizeEmail, passwordLengthProblem } from './org-logic.js';
 import { db, parseRole, requireAdmin } from './shared.js';
 import type { Role, Store } from './shared.js';
 
@@ -43,10 +43,9 @@ const cleanEmail = (value: unknown) => {
 };
 
 const cleanPassword = (value: unknown) => {
-  if (typeof value !== 'string' || value.length < MIN_PASSWORD_LENGTH) {
-    throw new HttpsError('invalid-argument', `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`);
-  }
-  return value;
+  const problem = passwordLengthProblem(value);
+  if (problem) throw new HttpsError('invalid-argument', problem);
+  return value as string;
 };
 
 /** Το `auth/email-already-exists` γίνεται σαφές μήνυμα· κάθε άλλο σφάλμα περνά όπως είναι. */

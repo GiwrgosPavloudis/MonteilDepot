@@ -20,6 +20,17 @@ export const normalizeLabel = (label: string): string =>
     .trim();
 
 export const MIN_PASSWORD_LENGTH = 8;
+/** Μέγιστος κωδικός: ίδιος σε callables, script και client. */
+export const MAX_PASSWORD_LENGTH = 128;
+
+/** Μήνυμα σφάλματος για κωδικό εκτός ορίων μήκους, αλλιώς null. */
+export const passwordLengthProblem = (value: unknown): string | null => {
+  if (typeof value !== 'string' || value.length < MIN_PASSWORD_LENGTH) {
+    return `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`;
+  }
+  if (value.length > MAX_PASSWORD_LENGTH) return `Ο κωδικός πρέπει να έχει το πολύ ${MAX_PASSWORD_LENGTH} χαρακτήρες.`;
+  return null;
+};
 
 /** Email σε πεζά, χωρίς κενά στις άκρες· null αν δεν είναι έγκυρο. Ίδιος έλεγχος σε callables και script. */
 export const normalizeEmail = (value: unknown): string | null => {

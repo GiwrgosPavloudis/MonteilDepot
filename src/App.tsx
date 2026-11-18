@@ -4,6 +4,7 @@ import { StockProvider } from './context/StockContext';
 import { JobsProvider } from './context/JobsContext';
 import { MainContent } from './components/MainContent';
 import { AuthActionScreen } from './components/AuthActionScreen';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { firebaseReady } from './lib/firebase';
 
 /** Η εφαρμογή χρειάζεται πάντα Firebase: τοπικά τρέχει με τους emulators. */
@@ -27,7 +28,9 @@ export const App: React.FC = () => {
     <AuthProvider>
       <StockProvider>
         <JobsProvider>
-          <MainContent />
+          <ErrorBoundary>
+            <MainContent />
+          </ErrorBoundary>
         </JobsProvider>
       </StockProvider>
     </AuthProvider>

@@ -33,7 +33,14 @@ const TABS: readonly Tab[] = ['stock', 'jobs', 'orders', 'faults', 'movements', 
 
 /** `/?tab=orders` (π.χ. από το πάτημα μιας ειδοποίησης) → καρτέλα. */
 const tabFromUrl = (url: string): Tab | null => {
-  const tab = new URL(url, window.location.origin).searchParams.get('tab');
+  let parsed: URL;
+  try {
+    parsed = new URL(url, window.location.origin);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== window.location.origin) return null;
+  const tab = parsed.searchParams.get('tab');
   return TABS.includes(tab as Tab) ? (tab as Tab) : null;
 };
 
@@ -207,6 +214,9 @@ export const MainContent: React.FC = () => {
     if (deepLinkTab.current) window.history.replaceState(null, '', window.location.pathname);
     if (!('serviceWorker' in navigator)) return;
     const onMessage = (event: MessageEvent) => {
+      // Μόνο μηνύματα service worker του δικού μας origin. Το `controller` δεν κάνει: είναι null στην πρώτη φόρτωση και
+      // αλλάζει μετά από ενημέρωση του SW, ενώ το μήνυμα μπορεί να έρχεται από τον νέο worker.
+      if (!(event.source instanceof ServiceWorker) || new URL(event.source.scriptURL).origin !== window.location.origin) return;
       if (event.data?.type !== 'open-url') return;
       const tab = tabFromUrl(String(event.data.url));
       if (tab) setActiveTab(tab);

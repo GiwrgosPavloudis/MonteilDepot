@@ -9,6 +9,7 @@ import { ROLE_LABEL } from '../lib/roles';
 import type { Role } from '../types';
 
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
 
 const ROLE_HINT: Record<Role, string> = {
   worker: 'Βλέπει το Απόθεμα και κάνει αναφορές.',
@@ -60,8 +61,8 @@ export const AccessCodesView: React.FC = () => {
   };
 
   const handlePanelSubmit = async (id: string, name: string, kind: Panel['kind']) => {
-    if (kind === 'password' && panelValue.length < MIN_PASSWORD_LENGTH) {
-      setPanelError(`Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`);
+    if (kind === 'password' && (panelValue.length < MIN_PASSWORD_LENGTH || panelValue.length > MAX_PASSWORD_LENGTH)) {
+      setPanelError(`Ο κωδικός πρέπει να έχει από ${MIN_PASSWORD_LENGTH} έως ${MAX_PASSWORD_LENGTH} χαρακτήρες.`);
       return;
     }
     setPanelSaving(true);
@@ -230,6 +231,7 @@ export const AccessCodesView: React.FC = () => {
                 type={showPassword ? 'text' : 'password'}
                 required
                 minLength={MIN_PASSWORD_LENGTH}
+                maxLength={MAX_PASSWORD_LENGTH}
                 autoComplete="new-password"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -442,6 +444,7 @@ export const AccessCodesView: React.FC = () => {
                           inputMode={open === 'email' ? 'email' : undefined}
                           autoComplete={open === 'password' ? 'new-password' : 'off'}
                           autoCapitalize="none"
+                          maxLength={open === 'password' ? MAX_PASSWORD_LENGTH : 254}
                           spellCheck={false}
                           autoFocus
                           value={panelValue}

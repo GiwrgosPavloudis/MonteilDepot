@@ -4,6 +4,7 @@ import { Eye, EyeOff, Package } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Ίδιοι έλεγχοι με τον server (functions/src/signup-logic.ts), ώστε τα λάθη να φαίνονται πριν σταλεί η αίτηση. */
@@ -14,6 +15,7 @@ const validate = (orgName: string, name: string, email: string, password: string
   if (person.length < 2 || person.length > 60) return 'Το όνομα πρέπει να έχει από 2 έως 60 χαρακτήρες.';
   if (!EMAIL_PATTERN.test(email.trim())) return 'Εισάγετε έγκυρο email.';
   if (password.length < MIN_PASSWORD_LENGTH) return `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`;
+  if (password.length > MAX_PASSWORD_LENGTH) return `Ο κωδικός πρέπει να έχει το πολύ ${MAX_PASSWORD_LENGTH} χαρακτήρες.`;
   if (password !== confirm) return 'Οι κωδικοί δεν ταιριάζουν.';
   return null;
 };
@@ -121,6 +123,7 @@ export const SignupScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => 
                 id="signup-password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
+                maxLength={MAX_PASSWORD_LENGTH}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -141,6 +144,7 @@ export const SignupScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => 
               id="signup-confirm"
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
+                maxLength={MAX_PASSWORD_LENGTH}
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}

@@ -211,10 +211,15 @@ const normalizeLabel = (label: string) =>
     .trim();
 
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const cleanEmail = (email: string) => email.trim().toLowerCase();
 const passwordError = (password: string) =>
-  password.length < MIN_PASSWORD_LENGTH ? `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.` : null;
+  password.length < MIN_PASSWORD_LENGTH
+    ? `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`
+    : password.length > MAX_PASSWORD_LENGTH
+      ? `Ο κωδικός πρέπει να έχει το πολύ ${MAX_PASSWORD_LENGTH} χαρακτήρες.`
+      : null;
 
 const validateNewCode = (label: string, email: string, password: string, codes: AccessCode[]): string | null => {
   if (!label) return 'Εισάγετε όνομα.';
