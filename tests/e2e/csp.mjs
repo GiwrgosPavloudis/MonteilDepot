@@ -1,6 +1,6 @@
 // CSP (Report-Only) και security headers: σερβίρει το build με τα headers του firebase.json και περνά από όλες τις οθόνες που
 // αγγίζουν scripts, workers, εικόνες, φωτογραφίες, PDF/Word και push. Αποτυγχάνει σε ΚΑΘΕ παραβίαση CSP (κονσόλα και
-// securitypolicyviolation), εκτός από όσες περιέχονται ρητά στο KNOWN (εκκρεμεί απόφαση, βλ. security-status.md §6).
+// securitypolicyviolation).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -25,9 +25,6 @@ const PDF = path.join(REPO, 'tests', 'fixtures', 'katalogos-dokimi.pdf');
 const PHOTO = path.join(REPO, 'public', 'pwa-512.png');
 const DOCX = path.join(OUT, 'csp-catalog.docx');
 
-// Εκκρεμεί απόφαση του χρήστη: το index.html φορτώνει την Inter από Google Fonts (fonts.googleapis.com / fonts.gstatic.com),
-// που το CSP δεν επιτρέπει. Μόνο αυτά δεν μετρούν ως αποτυχία.
-const KNOWN = [/fonts\.googleapis\.com/, /fonts\.gstatic\.com/];
 // Μόνο οι θύρες των emulators μπαίνουν επιπλέον στο connect-src (στην παραγωγή είναι *.googleapis.com / *.cloudfunctions.net).
 const EMULATORS = ['http://127.0.0.1:9199', 'http://127.0.0.1:8180', 'ws://127.0.0.1:8180', 'ws://127.0.0.1:9160', 'http://127.0.0.1:5101', 'http://127.0.0.1:9290'];
 
@@ -112,6 +109,12 @@ const harvest = async (page) => { try { violations.push(...(await page.evaluate(
 const seen = (page, selector, ms = 15000) => page.locator(selector).first().waitFor({ timeout: ms }).then(() => true, () => false);
 const waitFor = async (fn, ms = 10000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
 
+const interLoaded = (page) => page.evaluate(async () => {
+  await document.fonts.ready;
+  const faces = [...document.fonts].filter((face) => face.family.replace(/"/g, '') === 'Inter');
+  return { loaded: faces.filter((face) => face.status === 'loaded').map((face) => face.unicodeRange.slice(0, 11)), greek: document.fonts.check('13px Inter', 'Ελληνικά ά'), fallbackHost: [...document.fonts].some((face) => face.status === 'error') };
+});
+
 // 0. Headers
 const response = await fetch(`${HOST}/`);
 const sent = (name) => response.headers.get(name);
@@ -130,6 +133,9 @@ check('Service worker: 200, javascript, no-cache, με CSP', swResponse.status =
 const anon = await open();
 await anon.page.goto(HOST);
 check('Σύνδεση: φορτώνει', await seen(anon.page, '#login-email'));
+const loginFont = await interLoaded(anon.page);
+check('Σύνδεση: η Inter (greek) φορτώθηκε από το ίδιο origin, χωρίς σφάλμα', loginFont.greek && loginFont.loaded.some((range) => range.startsWith('U+370')) && !loginFont.fallbackHost, JSON.stringify(loginFont));
+await anon.page.screenshot({ path: path.join(OUT, 'csp-font-login.png') });
 const display = await anon.page.evaluate(async () => (await (await fetch('/manifest.webmanifest')).json()).display);
 check('Manifest: διαβάζεται από την εφαρμογή (display standalone)', display === 'standalone', String(display));
 check('Service worker: εγκαθίσταται και ενεργοποιείται', await waitFor(() => anon.page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated'), 15000));
@@ -171,6 +177,8 @@ await admin.page.goto(HOST);
 await fillLogin(admin.page, ADMIN.label, ADMIN.code);
 check('Απόθεμα: φορτώνει', await seen(admin.page, 'nav button:has-text("Απόθεμα")'));
 await admin.page.waitForTimeout(1000);
+check('Απόθεμα: η Inter (greek) φορτώθηκε', (await interLoaded(admin.page)).greek);
+await admin.page.screenshot({ path: path.join(OUT, 'csp-font-stock.png') });
 await admin.page.getByRole('button', { name: 'Τελείωσε', exact: true }).first().click();
 check('Αναφορά «Τελείωσε»', await admin.page.getByText('Χλωρίνη: Τελείωσε').first().waitFor({ timeout: 8000 }).then(() => true, () => false));
 await admin.page.getByRole('button', { name: /Εισαγωγή/ }).first().click();
@@ -242,9 +250,7 @@ await hosting.close();
 
 // ── Αποτέλεσμα ──
 const flat = [...violations.map((v) => `${v.disposition} ${v.directive} ${v.blocked} (${v.source || v.doc}:${v.line})`), ...consoleViolations];
-const unknown = [...new Set(flat)].filter((text) => !KNOWN.some((pattern) => pattern.test(text)));
-const known = [...new Set(flat)].filter((text) => KNOWN.some((pattern) => pattern.test(text)));
-check('Καμία παραβίαση CSP (εκτός από τις γνωστές γραμματοσειρές)', unknown.length === 0, unknown.slice(0, 8).join(' | '));
-results.push(`— Γνωστές (εκκρεμεί απόφαση για τις γραμματοσειρές): ${known.length}${known.length ? ` — ${known.slice(0, 3).join(' | ')}` : ''}`);
+const unknown = [...new Set(flat)];
+check('Καμία παραβίαση CSP', unknown.length === 0, unknown.slice(0, 8).join(' | '));
 await save();
 process.exit(failures === 0 ? 0 : 1);

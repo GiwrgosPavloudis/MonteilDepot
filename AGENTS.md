@@ -632,7 +632,7 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 - Το CSP είναι **Report-Only** μέχρι να περάσουν 1–2 μέρες χωρίς παραβιάσεις στην κονσόλα· μετά μόνο αλλαγή ονόματος σε `Content-Security-Policy` (ίδια τιμή) — `docs/DEPLOY_CHECKLIST.md`, Η2. **Μην το κάνεις enforcing χωρίς αυτό.**
 - Νέα εξωτερική πηγή (script, font, API, iframe) = αλλαγή στο CSP **και** έλεγχος με το σενάριο `csp` (`tests/e2e/csp.mjs`: build, server με τα πραγματικά headers, όλες οι οθόνες, αποτυγχάνει σε κάθε παραβίαση). Όχι `unsafe-eval`, όχι `unsafe-inline` στα scripts. Το `style-src 'unsafe-inline'` χρειάζεται (React inline styles).
 - Το hosting emulator του firebase-tools **δεν εφαρμόζει headers στα Windows** (`glob-slasher`)· γι' αυτό το `csp` χρησιμοποιεί τον δικό του server (`tests/e2e/helpers/hosting.mjs`) που διαβάζει το `firebase.json`. Το build του σεναρίου είναι με `NODE_ENV=development` (το production build αγνοεί σκόπιμα τους emulators).
-- Εκκρεμές (απόφαση του χρήστη): το `index.html` φορτώνει την Inter από Google Fonts, που το CSP δεν επιτρέπει (το `csp` την έχει ως «γνωστή»). Είτε `https://fonts.googleapis.com` (style-src) + `https://fonts.gstatic.com` (font-src), είτε self-hosting της γραμματοσειράς.
+- Η Inter είναι self-hosted (`@fontsource-variable/inter`, μόνο latin + greek, `@font-face` στο `src/index.css`, τα `.woff2` στο precache): **μην ξαναβάλεις Google Fonts** — το `font-src` είναι `'self' data:`.
 
 ## Γνωστά θέματα (γνωστά, όχι προς «διόρθωση» χωρίς συζήτηση)
 

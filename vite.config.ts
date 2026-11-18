@@ -34,7 +34,7 @@ export default defineConfig(({ command, mode }) => {
       srcDir: 'sw',
       filename: 'sw.ts',
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         // Το worker του pdf.js (~1.3MB) μπαίνει κι αυτό στην cache για εισαγωγή PDF χωρίς δίκτυο.
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },
