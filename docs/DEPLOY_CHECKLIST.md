@@ -101,6 +101,17 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 | 40 | Κινητό | Εγκατάσταση στην αρχική οθόνη (PWA), κλείσιμο, άνοιγμα χωρίς δίκτυο | Ανοίγει, μένει συνδεδεμένος |
 | 41 | Κινητό | Ως Διαχειριστής: Ειδοποιήσεις → ενεργοποίηση push → «Δοκιμαστική ειδοποίηση» | Έρχεται ειδοποίηση στη συσκευή |
 
+## Η2. Security headers: CSP σε Report-Only → enforcing
+
+Το `firebase.json` στέλνει `Content-Security-Policy-Report-Only` (και HSTS, nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP). Report-Only **δεν μπλοκάρει τίποτα**· μόνο γράφει στην κονσόλα του browser.
+
+1. Μετά το deploy: `curl -sI https://monteil-depot.web.app/` → όλα τα headers, και **όχι** `Content-Security-Policy` (μόνο `-Report-Only`).
+2. **1–2 μέρες κανονικής χρήσης** (σύνδεση, αναφορά, εργασία με φωτογραφία, εισαγωγή PDF/Word, ειδοποιήσεις, εγκατάσταση PWA). Άνοιγμα της εφαρμογής σε desktop Chrome με DevTools → Console, φίλτρο `Report Only`· σε κινητό: remote debugging μέσω USB.
+3. Αν δεν υπάρχει **καμία** παραβίαση: στο `firebase.json` αλλαγή του ονόματος `Content-Security-Policy-Report-Only` → `Content-Security-Policy` (η ίδια τιμή), `firebase deploy --only hosting`, και επανάληψη των ελέγχων 34–41. Αν σπάσει κάτι: επαναφορά στο Report-Only και διόρθωση της πηγής.
+4. Αλλιώς: κάθε παραβίαση λέει `blockedURI` και `effectiveDirective`· προστίθεται η στενότερη δυνατή πηγή (και στο `tests/e2e/csp.mjs`), και ξαναρχίζει η αναμονή.
+
+**Πώς να βλέπεις τις παραβιάσεις (πρόταση, δεν υλοποιείται):** (α) χειροκίνητα στην κονσόλα, όπως παραπάνω· (β) `report-uri`/`report-to` στο CSP προς μια δική μας callable (`cspReport`, χωρίς σύνδεση, μόνο logging με `logger.warn`, όριο μεγέθους) και έλεγχος με `firebase functions:log --only cspReport`. Το (β) είναι νέα δημόσια επιφάνεια: θέλει rate limit όπως η `requestSignup`.
+
 ## Θ. Διαγραφή του δοκιμαστικού οργανισμού (πριν δοθεί σε πραγματική εταιρεία)
 
 Σβήνει **όλα** τα δεδομένα του οργανισμού, τους χρήστες Auth του και τις φωτογραφίες του. **Δεν

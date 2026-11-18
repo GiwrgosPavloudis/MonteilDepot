@@ -55,3 +55,4 @@ serviceAccount*.json
 *-adminsdk-*.json
 *.pem
 *.p12
+dist-emulator

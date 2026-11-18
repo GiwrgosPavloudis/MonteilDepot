@@ -24,7 +24,7 @@ npm run lint      # oxlint
 npm test          # κατανάλωση, ανωμαλία, εισαγωγή αρχείων (node --test, θέλει Node ≥ 22.18)
 npm run preview   # preview του build
 npm run build --prefix functions   # build των Cloud Functions
-npm run test:e2e                   # σενάρια browser, μόνο στο δεύτερο σετ (README, «Δοκιμές στον browser»)
+npm run test:e2e                   # σενάρια browser (και `csp`: headers + παραβιάσεις CSP), μόνο στο δεύτερο σετ (README, «Δοκιμές στον browser»)
 npm run emulators                  # Firebase emulators (project demo-stocktracer, θέλει Java)
 npm run dev:emulator               # dev server συνδεδεμένος στους emulators (.env.emulator)
 npm run preflight                  # πριν το deploy, μόνο ανάγνωση (docs/DEPLOY_CHECKLIST.md)
@@ -625,6 +625,14 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 - Ποσότητες πάντα sanitized: `Math.max(0, ...)`, ακέραιοι.
 - Μην προσθέτεις dependencies χωρίς λόγο.
 - Μην αγγίζεις το `dist/` — είναι build artifact (gitignored).
+
+## Security headers και CSP
+
+- Ορίζονται στο `firebase.json` (`hosting.headers`, source `**`): `Content-Security-Policy-Report-Only`, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (`camera=(self)`: η φωτογραφία εργασίας), COOP `same-origin-allow-popups`. **Μην αλλάξεις τα `Cache-Control`** (το ελέγχει το `tests/headers.test.ts`).
+- Το CSP είναι **Report-Only** μέχρι να περάσουν 1–2 μέρες χωρίς παραβιάσεις στην κονσόλα· μετά μόνο αλλαγή ονόματος σε `Content-Security-Policy` (ίδια τιμή) — `docs/DEPLOY_CHECKLIST.md`, Η2. **Μην το κάνεις enforcing χωρίς αυτό.**
+- Νέα εξωτερική πηγή (script, font, API, iframe) = αλλαγή στο CSP **και** έλεγχος με το σενάριο `csp` (`tests/e2e/csp.mjs`: build, server με τα πραγματικά headers, όλες οι οθόνες, αποτυγχάνει σε κάθε παραβίαση). Όχι `unsafe-eval`, όχι `unsafe-inline` στα scripts. Το `style-src 'unsafe-inline'` χρειάζεται (React inline styles).
+- Το hosting emulator του firebase-tools **δεν εφαρμόζει headers στα Windows** (`glob-slasher`)· γι' αυτό το `csp` χρησιμοποιεί τον δικό του server (`tests/e2e/helpers/hosting.mjs`) που διαβάζει το `firebase.json`. Το build του σεναρίου είναι με `NODE_ENV=development` (το production build αγνοεί σκόπιμα τους emulators).
+- Εκκρεμές (απόφαση του χρήστη): το `index.html` φορτώνει την Inter από Google Fonts, που το CSP δεν επιτρέπει (το `csp` την έχει ως «γνωστή»). Είτε `https://fonts.googleapis.com` (style-src) + `https://fonts.gstatic.com` (font-src), είτε self-hosting της γραμματοσειράς.
 
 ## Γνωστά θέματα (γνωστά, όχι προς «διόρθωση» χωρίς συζήτηση)
 

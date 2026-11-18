@@ -10,7 +10,7 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 1. ✓ **Storage:** **ΚΛΕΙΣΤΟ** (`security: storage rules — κλείδωμα φωτογραφίας μετά την υποβολή, τύπος και μέγεθος`): μετά το `submitted` μόνο πρώτη δημιουργία με `photoPending`, `image/(jpeg|png|webp)`, < 5 MB, μόνο `checkout.jpg` σε δική του εργασία (§5).
 2. ✓ **Firestore movements/jobs/jobConsumables:** **ΚΛΕΙΣΤΟ** (SEC4, `security: firestore rules — σχήμα και όρια στις κινήσεις Εργάτη`): `hasOnly`, `userDisplayName == myLabel`, `note ≤ 200`, αριθμητικά πεδία, `timestamp == request.time`, όρια κειμένου σε jobs/jobConsumables (§4).
 3. ✗ **Καθόλου App Check, καθόλου blocking functions.** Η `requestSignup` (δημόσια) προστατεύεται μόνο με rate limit ανά IP (§2, §3).
-4. ✗ **Hosting χωρίς security headers** (CSP, HSTS, X-Content-Type-Options, frame-ancestors, Referrer-Policy) (§6).
+4. ✓ **Hosting security headers:** **ΚΛΕΙΣΤΟ με επιφύλαξη** (`security: security headers στο hosting (CSP σε report-only)`): όλα τα headers, CSP σε Report-Only με μηδέν παραβιάσεις στο σενάριο `csp` εκτός από τις Google Fonts (εκκρεμεί απόφαση). Μένει: 1–2 μέρες Report-Only στην παραγωγή και μετά enforcing (§6).
 5. ✗ **SW `notificationclick`:** το `url` δεν ελέγχεται ότι είναι ίδιου origin (§7).
 6. ✗ **npm audit root:** 15 high (4 στο prod: firebase / @firebase/firestore / @grpc/grpc-js) (§11).
 7. ? Τα prompts A–H του πλάνου Firebase Auth δεν βρέθηκαν στο repo (§1).
@@ -92,12 +92,22 @@ Branch `main`, commit `8f59a97`. Τα `αρχείο:γραμμή` είναι ε�
 
 ## 6. firebase.json — headers στο hosting
 
-Ορίζονται **μόνο** `Cache-Control` (`firebase.json`, `hosting.headers`):
-- `/assets/**` → `public, max-age=31536000, immutable`
-- `/`, `index.html`, `sw.js`, `registerSW.js`, `manifest.webmanifest` → `no-cache`
-- `**/!(*.*)` → `no-cache`
+**ΚΛΕΙΣΤΟ (CSP σε Report-Only)** — `firebase.json`, `hosting.headers`, source `**` (τα `Cache-Control` αμετάβλητα: `/assets/**` → `public, max-age=31536000, immutable`, `/`, `index.html`, `sw.js`, `registerSW.js`, `manifest.webmanifest` και `**/!(*.*)` → `no-cache`):
 
-✗ Δεν υπάρχουν: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options` / `frame-ancestors`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`. Ούτε CSP `<meta>` στο `index.html`.
+- ✓ `Content-Security-Policy-Report-Only`: `default-src 'self'`, `script-src 'self'` + gstatic/google/apis.google.com, `connect-src` Firebase (`*.googleapis.com`, `*.cloudfunctions.net`, `*.run.app`, Storage, FCM, Installations, `www.google.com`), `img-src 'self' data: blob:`, `style-src 'self' 'unsafe-inline'`, `font-src 'self' data:`, `worker-src 'self' blob:`, `frame-src` google + `*.firebaseapp.com`, `manifest-src 'self'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, `object-src 'none'`.
+- ✓ `Strict-Transport-Security: max-age=31536000; includeSubDomains` (χωρίς `preload`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(self), geolocation=(), microphone=()`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+- ✓ **Το pdfjs δεν φορτώνει τίποτα από CDN**: ο worker είναι `new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url)` (ίδιο origin, `worker-src 'self'`) και `disableFontFace: true` (§8), άρα δεν χρειάστηκε επιπλέον πηγή.
+
+**Δοκιμή** (`tests/e2e/csp.mjs`, στο `npm run test:e2e`): build, server με τα πραγματικά headers, και browser σε σύνδεση, εγγραφή, αναμονή, «Ξέχασα τον κωδικό», `AuthActionScreen` (πραγματικός oobCode), Απόθεμα, αναφορά, εισαγωγή PDF και Word, ειδοποιήσεις (ενεργοποίηση push με ψεύτικο VAPID key), εργασία με φωτογραφία και προβολή της από τον Διαχειριστή. Συλλέγει κάθε `securitypolicyviolation` και κάθε μήνυμα CSP της κονσόλας (σελίδα και service worker) και **αποτυγχάνει σε οποιαδήποτε** εκτός από τις γνωστές. Αποτέλεσμα: **μηδέν παραβιάσεις**, εκτός από:
+
+- ✗ **Εκκρεμεί απόφαση:** το `index.html` φορτώνει την **Inter από Google Fonts** (`fonts.googleapis.com` stylesheet, `fonts.gstatic.com` αρχεία). Το CSP που ζητήθηκε δεν τα επιτρέπει, άρα σε Report-Only θα βλέπεις παραβιάσεις σε κάθε φόρτωση. Επιλογές: (α) `style-src … https://fonts.googleapis.com` + `font-src … https://fonts.gstatic.com`, ή (β) self-hosting της γραμματοσειράς (νέο dependency ή αρχεία στο `public/`) και αφαίρεση των `<link>`. Προτείνεται το (β): στενότερο CSP, καμία εξάρτηση από τρίτους, δουλεύει και χωρίς δίκτυο (PWA). Δεν έγινε χωρίς την έγκρισή σου.
+- Όρια της δοκιμής: οι emulators μιλούν σε `127.0.0.1:<θύρα>`, που προστίθεται **μόνο** στο `connect-src` του server της δοκιμής. Τα πραγματικά endpoints παραγωγής (`identitytoolkit`, `securetoken`, `firestore`, `*.cloudfunctions.net`, FCM/Installations, `firebasestorage`) καλύπτονται από τα wildcards αλλά δεν εκτελούνται· το ίδιο και η εγγραφή push μέχρι τέλους (το δίκτυο προς Google είναι αποκλεισμένο· το CSP κρίνεται πριν το δίκτυο). Γι' αυτό τα 1–2 μέρες Report-Only στην παραγωγή είναι υποχρεωτικά.
+- Το hosting emulator του firebase-tools 15.36 **δεν εφαρμόζει headers στα Windows** (`glob-slasher` γυρίζει τα `/` σε `\`, κανένα source δεν ταιριάζει, ούτε τα Cache-Control)· το σενάριο χρησιμοποιεί δικό του server (`helpers/hosting.mjs`) με το `path.posix.matchesGlob` του Node πάνω στο πραγματικό `firebase.json`. Το build της δοκιμής είναι `NODE_ENV=development` (το production build αγνοεί τους emulators σκόπιμα, `lib/firebase.ts`).
+- PWA: manifest (`application/manifest+json`, `no-cache`) και `sw.js` (`javascript`, `no-cache`) σερβίρονται με τα νέα headers· ο service worker εγκαθίσταται και ενεργοποιείται, χωρίς παραβίαση.
+
+**Επόμενο βήμα:** `docs/DEPLOY_CHECKLIST.md` Η2 — 1–2 μέρες Report-Only στην παραγωγή και μετά μετονομασία σε `Content-Security-Policy`. Πρόταση για τις παραβιάσεις: χειροκίνητα στην κονσόλα, ή (αργότερα) `report-to` σε callable `cspReport` με rate limit.
+
+---
 
 ## 7. sw/sw.ts — notificationclick / open-url
 
