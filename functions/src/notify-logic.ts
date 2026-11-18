@@ -98,10 +98,10 @@ export interface Message {
   html: string; // email σώμα (HTML)
 }
 
-const escapeHtml = (value: string) =>
+export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
-const htmlPage = (heading: string, body: string) =>
+export const htmlPage = (heading: string, body: string) =>
   `<!doctype html><html lang="el"><body style="margin:0;padding:24px;background:#f4f5f7;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111">` +
   `<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:8px;padding:20px 24px">` +
   `<p style="margin:0 0 4px;font-size:12px;color:#666">Monteil Depot</p>` +

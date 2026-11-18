@@ -4,7 +4,6 @@ import {
   browserSessionPersistence,
   indexedDBLocalPersistence,
   onAuthStateChanged,
-  sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
   signOut,
@@ -149,6 +148,8 @@ const callables = {
   setEmail: callable<{ uid: string; email: string }, { id: string; email: string }>('setAccessCodeEmail'),
   // Χωρίς σύνδεση: φτιάχνει λογαριασμό Auth χωρίς claims και αίτηση σε αναμονή (functions/src/signup.ts).
   signup: callable<{ orgName: string; name: string; email: string; password: string }, { ok: boolean }>('requestSignup'),
+  // Χωρίς σύνδεση: email επαναφοράς με δικό μας σύνδεσμο (functions/src/password-reset.ts). Πάντα ok για έγκυρο email.
+  passwordReset: callable<{ email: string }, { ok: boolean }>('requestPasswordReset'),
 };
 
 // Οι Cloud Functions στέλνουν ήδη ελληνικά μηνύματα για τα αναμενόμενα σφάλματα.
@@ -502,12 +503,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!EMAIL_PATTERN.test(address)) return { success: false, message: INVALID_EMAIL_MESSAGE };
 
     try {
-      await sendPasswordResetEmail(auth, address);
+      // Ο server απαντά το ίδιο για γνωστό και άγνωστο email, ώστε να μη φαίνεται ποιος έχει λογαριασμό.
+      await callables.passwordReset({ email: address });
     } catch (err) {
-      // Άγνωστο email: ίδια απάντηση με την επιτυχία, ώστε να μη φαίνεται ποιος έχει λογαριασμό.
-      if (!(err instanceof FirebaseError && err.code === 'auth/user-not-found')) {
-        return { success: false, message: describeAuthError(err) };
-      }
+      return { success: false, message: describeError(err) };
     }
     return { success: true };
   };

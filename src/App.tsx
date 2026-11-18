@@ -3,6 +3,7 @@ import { AuthProvider } from './context/AuthContext';
 import { StockProvider } from './context/StockContext';
 import { JobsProvider } from './context/JobsContext';
 import { MainContent } from './components/MainContent';
+import { AuthActionScreen } from './components/AuthActionScreen';
 import { firebaseReady } from './lib/firebase';
 
 /** Η εφαρμογή χρειάζεται πάντα Firebase: τοπικά τρέχει με τους emulators. */
@@ -19,6 +20,8 @@ const FirebaseMissing: React.FC = () => (
 );
 
 export const App: React.FC = () => {
+  // Σύνδεσμοι email του Firebase Auth: μόνο η δική μας σελίδα, χωρίς providers (καμία συνεδρία, κανένας listener).
+  if (window.location.pathname === '/auth/action') return <AuthActionScreen />;
   if (!firebaseReady) return <FirebaseMissing />;
   return (
     <AuthProvider>

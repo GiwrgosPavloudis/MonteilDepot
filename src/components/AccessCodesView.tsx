@@ -3,11 +3,7 @@ import { Check, Eye, EyeOff, KeyRound, Mail, Plus, Trash2 } from 'lucide-react';
 
 import clsx from 'clsx';
 
-import { sendPasswordResetEmail } from 'firebase/auth';
-
 import { useAuth } from '../context/AuthContext';
-import { auth } from '../lib/firebase';
-import { describeResetEmailError } from '../lib/authErrors';
 import { useStock } from '../context/StockContext';
 import { ROLE_LABEL } from '../lib/roles';
 import type { Role } from '../types';
@@ -22,7 +18,7 @@ const ROLE_HINT: Record<Role, string> = {
 type Panel = { id: string; kind: 'password' | 'email' };
 
 export const AccessCodesView: React.FC = () => {
-  const { codes, currentUser, addCode, removeCode, changeRole, resetCode, setEmail } = useAuth();
+  const { codes, currentUser, addCode, removeCode, changeRole, resetCode, setEmail, resetPassword } = useAuth();
   const { showToast } = useStock();
 
   const [changingRole, setChangingRole] = useState<string | null>(null);
@@ -79,18 +75,15 @@ export const AccessCodesView: React.FC = () => {
     showToast(kind === 'password' ? `Ο κωδικός του χρήστη ${name} άλλαξε` : `Το email του χρήστη ${name} ορίστηκε`);
   };
 
-  // Απευθείας στο Firebase Auth, και με το πραγματικό σφάλμα: ο Διαχειριστής χρειάζεται να ξέρει γιατί απέτυχε.
-  // (Το ουδέτερο μήνυμα ισχύει μόνο στην οθόνη σύνδεσης.)
+  // Ίδια callable με την οθόνη σύνδεσης (`requestPasswordReset`): ο server απαντά πάντα ok, άρα δεν φαίνεται αν το email
+  // παραδόθηκε. Σφάλμα εμφανίζεται μόνο για άκυρο email ή αποτυχία της κλήσης.
   const handleSendReset = async (id: string, name: string, address: string) => {
     setSendingReset(id);
-    try {
-      await sendPasswordResetEmail(auth, address);
-      showToast(`Στάλθηκε email επαναφοράς στον χρήστη ${name}`, { tone: 'ok' });
-    } catch (err) {
-      showToast(describeResetEmailError(err), { tone: 'error' });
-    } finally {
-      setSendingReset(null);
-    }
+    const result = await resetPassword(address);
+    setSendingReset(null);
+    showToast(result.success ? `Στάλθηκε email επαναφοράς στον χρήστη ${name}` : (result.message ?? 'Η αποστολή του email απέτυχε.'), {
+      tone: result.success ? 'ok' : 'error',
+    });
   };
 
   const resetForm = () => {

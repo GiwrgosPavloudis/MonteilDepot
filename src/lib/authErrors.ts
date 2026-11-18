@@ -20,20 +20,3 @@ export const describeAuthError = (err: unknown): string => {
   return 'Η σύνδεση απέτυχε. Δοκιμάστε ξανά.';
 };
 
-/**
- * Μήνυμα για τον Διαχειριστή όταν στέλνει email επαναφοράς: το πραγματικό σφάλμα, με τον κωδικό του στο τέλος για
- * να βρίσκεται η αιτία. (Η οθόνη σύνδεσης δείχνει πάντα ουδέτερο μήνυμα, ώστε να μη φαίνεται ποιος έχει λογαριασμό.)
- */
-export const describeResetEmailError = (err: unknown): string => {
-  const code = err instanceof FirebaseError ? err.code : 'άγνωστο σφάλμα';
-  const known: Record<string, string> = {
-    'auth/user-not-found': 'Δεν υπάρχει λογαριασμός με αυτό το email.',
-    'auth/invalid-email': 'Το email δεν είναι έγκυρο.',
-    'auth/missing-email': 'Λείπει το email.',
-    'auth/too-many-requests': 'Πολλές προσπάθειες. Δοκιμάστε ξανά αργότερα.',
-    'auth/network-request-failed': 'Δεν υπάρχει σύνδεση με το internet. Ελέγξτε το δίκτυο.',
-    'auth/unauthorized-continue-uri': 'Το domain της εφαρμογής δεν είναι εγκεκριμένο στο Firebase Auth.',
-  };
-  if (!(err instanceof FirebaseError)) console.warn('Password reset email failed:', err);
-  return `${known[code] ?? 'Η αποστολή του email απέτυχε.'} (${code})`;
-};
