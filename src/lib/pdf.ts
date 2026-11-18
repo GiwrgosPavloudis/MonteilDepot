@@ -83,7 +83,12 @@ interface PdfDocumentLike {
 
 export const extractPdfRows = async (file: File): Promise<PdfRowData[]> => {
   const pdfjs = await loadPdfJs();
-  const task = pdfjs.getDocument({ data: await file.arrayBuffer(), useSystemFonts: true });
+  const task = pdfjs.getDocument({
+    data: await file.arrayBuffer(),
+    useSystemFonts: true,
+    // Χωρίς δημιουργία γραμματοσειρών από το αρχείο (το `isEvalSupported` δεν υπάρχει πια στο pdfjs 6: δεν κάνει eval).
+    disableFontFace: true,
+  });
   return extractRowsFromDocument(await task.promise);
 };
 

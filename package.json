@@ -9,12 +9,13 @@
     "emulators": "npm run build --prefix functions && firebase emulators:start --project demo-stocktracer",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts tests/org.test.ts tests/create-org.test.ts tests/preflight.test.ts tests/delete-org.test.ts tests/signup.test.ts tests/approve-signup.test.ts tests/signup-notify.test.ts tests/password-reset.test.ts",
+    "test": "node --test tests/consumption.test.ts tests/pdf-import.test.ts tests/paths.test.ts tests/org.test.ts tests/create-org.test.ts tests/preflight.test.ts tests/delete-org.test.ts tests/signup.test.ts tests/approve-signup.test.ts tests/signup-notify.test.ts tests/password-reset.test.ts tests/block-signup.test.ts tests/headers.test.ts tests/app-check.test.ts",
     "test:e2e": "node tests/e2e/run-all.mjs",
     "preview": "vite preview",
     "preflight": "node scripts/preflight.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
     "autoprefixer": "^10.6.2",
     "clsx": "^2.1.1",
     "firebase": "^13.1.0",
@@ -38,5 +39,8 @@
     "workbox-core": "^7.4.1",
     "workbox-precaching": "^7.4.1",
     "workbox-routing": "^7.4.1"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7"
   }
 }

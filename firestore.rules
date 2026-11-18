@@ -194,18 +194,42 @@ service cloud.firestore {
         && m.get('previousReportId', '') == before.get('statusReportId', '');
     }
 
+    // Σημείωση κίνησης: προαιρετική, κείμενο έως 200 χαρακτήρες — για όλους τους ρόλους και τύπους.
+    function isValidMovementNote() {
+      let note = request.resource.data.get('note', '');
+      return note is string && note.size() <= 200;
+    }
+
+    // Κοινό σχήμα των κινήσεων που γράφει ο Εργάτης (αναφορά, βλάβη): δικό του όνομα, ώρα server,
+    // μηδενική μεταβολή ποσότητας και αριθμητικές τιμές σε λογικό εύρος. Οι ποσότητες δεν
+    // συγκρίνονται με το είδος, γιατί μια συσκευή χωρίς δίκτυο μπορεί να έχει παλιά τιμή (race με
+    // αλλαγή του Διαχειριστή) και η αναφορά δεν πρέπει να απορρίπτεται γι' αυτό.
+    function isWorkerMovementShape(org) {
+      let m = request.resource.data;
+      return m.userId == request.auth.uid
+        && m.userDisplayName == myLabel(org)
+        && m.itemName is string
+        && m.timestamp == request.time
+        && m.amount is number && m.amount == 0
+        && m.quantityBefore is number && m.quantityBefore >= 0 && m.quantityBefore <= 1000000
+        && m.quantityAfter is number && m.quantityAfter >= 0 && m.quantityAfter <= 1000000;
+    }
+
     function canCreateMovement(org, movementId) {
       return isNewReport(org)
         && isNewFault(org)
+        && isValidMovementNote()
         && (isOrgAdmin(org)
           || (inOrg(org)
             && request.resource.data.type == 'αναφορά'
-            && request.resource.data.userId == request.auth.uid
+            && request.resource.data.keys().hasOnly(['itemId', 'itemName', 'type', 'amount', 'quantityBefore', 'quantityAfter', 'status', 'previousStatus', 'previousStatusBy', 'previousReportId', 'userId', 'userDisplayName', 'timestamp'])
+            && isWorkerMovementShape(org)
             && request.resource.data.status in ['low', 'out']
             && workerReportMatchesItem(org, movementId))
           || (inOrg(org)
             && request.resource.data.type == 'βλάβη'
-            && request.resource.data.userId == request.auth.uid
+            && request.resource.data.keys().hasOnly(['itemId', 'itemName', 'type', 'amount', 'quantityBefore', 'quantityAfter', 'note', 'userId', 'userDisplayName', 'timestamp'])
+            && isWorkerMovementShape(org)
             && isValidFaultText(request.resource.data.note)
             && getAfter(movementItemPath(org)).data.get('faultReportId', '') == movementId));
     }
@@ -255,7 +279,8 @@ service cloud.firestore {
 
     // Ο εργάτης της εργασίας, και μόνο μέχρι την υποβολή:
     //   ξεκίνημα (assigned → in_progress), φωτογραφία, υποβολή (in_progress → submitted).
-    // Μετά την υποβολή αλλάζει μόνο η φωτογραφία που περίμενε να ανέβει. Τα σύνολα και την
+    // Μετά την υποβολή επιτρέπεται μόνο η αλλαγή photoPending true → false (η φωτογραφία που περίμενε να
+    // ανέβει)· ο Εργάτης δεν μπορεί να ξαναβάλει true. Την πρώτη δημιουργία του αρχείου τη ελέγχουν τα storage.rules. Τα σύνολα και την
     // ένδειξη ανωμαλίας τα γράφει μόνο ο server.
     function isJobCheckin() {
       return resource.data.status == 'assigned'
@@ -269,7 +294,8 @@ service cloud.firestore {
     function isJobPhotoUpdate(org, jobId) {
       let path = request.resource.data.get('checkoutPhotoPath', null);
       return (resource.data.status == 'in_progress'
-          || (resource.data.status == 'submitted' && resource.data.get('photoPending', false) == true))
+          || (resource.data.status == 'submitted' && resource.data.get('photoPending', false) == true
+            && request.resource.data.get('photoPending', null) == false))
         && changesOnly(['photoPending', 'checkoutPhotoPath', 'updatedAt'])
         && (path == null
           || path == 'organizations/' + org + '/jobPhotos/' + request.auth.uid + '/' + jobId + '/checkout.jpg');
@@ -288,9 +314,18 @@ service cloud.firestore {
       return isOrgAdmin(org) || (inOrg(org) && resource.data.workerId == request.auth.uid);
     }
 
+    // Όρια κειμένων του αντιγράφου του έργου (ίδια με το όνομα/διεύθυνση του έργου).
+    function hasValidJobLocationText() {
+      let name = request.resource.data.get('locationName', '');
+      let address = request.resource.data.get('locationAddress', '');
+      return name is string && name.size() <= 80
+        && address is string && address.size() <= 200;
+    }
+
     function canCreateJob(org) {
-      return (isOrgAdmin(org) && request.resource.data.status == 'assigned')
-        || (inOrg(org) && isOwnNewJob(org));
+      return hasValidJobLocationText()
+        && ((isOrgAdmin(org) && request.resource.data.status == 'assigned')
+          || (inOrg(org) && isOwnNewJob(org)));
     }
 
     // Ο Διαχειριστής αλλάζει ανάθεση ή σβήνει μόνο όσο δεν έχει ξεκινήσει.
@@ -328,6 +363,8 @@ service cloud.firestore {
       return inOrg(org)
         && request.resource.data.keys().hasOnly(['jobId', 'workerId', 'locationId', 'productId', 'productName', 'packageSizeSnapshot', 'remainingFraction', 'consumedAmount', 'createdAt', 'measureMode'])
         && request.resource.data.workerId == request.auth.uid
+        && request.resource.data.productName is string
+        && request.resource.data.productName.size() <= 120
         && request.resource.data.remainingFraction == null
         && request.resource.data.consumedAmount == null
         && job.workerId == request.auth.uid

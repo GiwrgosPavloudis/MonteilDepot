@@ -7,7 +7,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { defineString } from 'firebase-functions/params';
 
@@ -17,7 +17,7 @@ import { RESEND_API_KEY, readParam } from './params.js';
 import { InvalidResetEmailError, processPasswordReset, recordAttempt, resetEmailKey, resetIpKey, RESET_LIMITS } from './password-reset-logic.js';
 import { clientIp } from './signup-logic.js';
 import type { AttemptState } from './signup-logic.js';
-import { db, globalDoc, orgStore } from './shared.js';
+import { db, globalDoc, onAppCheckedCall, orgStore } from './shared.js';
 
 /** Η βάση των συνδέσμων του email (π.χ. https://monteildepot.com). Όχι στον κώδικα. */
 const APP_URL = defineString('APP_URL', { default: '' });
@@ -36,7 +36,7 @@ const withinLimit = (id: string, limit: { maxAttempts: number; windowMs: number 
 const ipOf = (request: CallableRequest) =>
   clientIp(request.rawRequest?.headers?.['x-forwarded-for'], request.rawRequest?.socket?.remoteAddress ?? request.rawRequest?.ip);
 
-export const requestPasswordReset = onCall({ secrets: [RESEND_API_KEY] }, async (request) => {
+export const requestPasswordReset = onAppCheckedCall('requestPasswordReset', { secrets: [RESEND_API_KEY] }, async (request) => {
   const auth = getAuth();
   const sendEmail = createEmailSender({
     env: { RESEND_API_KEY: readParam(RESEND_API_KEY), EMAIL_FROM: process.env.EMAIL_FROM },

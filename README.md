@@ -337,6 +337,56 @@ Functions στο [`functions/src/index.ts`](./functions/src/index.ts), region `e
 `nameIndex`) που δεν τα διαβάζει κανείς: τα σβήνει το `cleanup-legacy` (βλ. «Scripts διαχείρισης» και
 [docs/DEPLOY_CHECKLIST.md](./docs/DEPLOY_CHECKLIST.md), ενότητα Ι).
 
+### Blocking function εγγραφής (`beforeUserCreated`)
+
+Η `beforeUserCreated` ([`functions/src/block-signup.ts`](./functions/src/block-signup.ts)) απορρίπτει **κάθε** δημιουργία
+χρήστη από client («Η εγγραφή γίνεται μόνο μέσω αίτησης»), ώστε λογαριασμός να γεννιέται μόνο από την `requestSignup`, το
+`createAccessCode` και τα scripts (Admin SDK, που δεν περνά από blocking functions). **Απαιτεί Identity Platform**: στο Console,
+Authentication → Settings → «Upgrade to Identity Platform» πριν το deploy (αλλιώς το deploy της function αποτυγχάνει).
+Μετά το deploy: Authentication → Settings → **Blocking functions** → η `beforeUserCreated` πρέπει να φαίνεται
+καταχωρημένη στο «Before account creation». Στο Authentication → **Sign-in method** να μείνει ενεργό **μόνο** το
+Email/Password (όχι Anonymous, Google, Phone κ.λπ.). Ο Auth emulator τρέχει τη function για email αλλά **όχι** για το ανώνυμο
+signUp (περιορισμός του emulator)· το σενάριο `block-signup` το γράφει ρητά.
+
+### App Check (reCAPTCHA Enterprise)
+
+Το App Check επιβεβαιώνει ότι ένα αίτημα έρχεται από τη δική μας εφαρμογή και όχι από script. Client: `initializeAppCheck`
+με `ReCaptchaEnterpriseProvider` στο [`src/lib/firebase.ts`](./src/lib/firebase.ts), πριν από κάθε κλήση σε Firestore,
+Storage ή Functions. Αν δεν δοθεί token (adblocker, εκτός δικτύου το reCAPTCHA), η εφαρμογή **δεν** σπάει: γράφει
+`console.warn` και τα αιτήματα φεύγουν χωρίς token. Server: όλες οι παραγωγικές callables ορίζονται με
+`onAppCheckedCall` ([`functions/src/shared.ts`](./functions/src/shared.ts)), που βάζει το `enforceAppCheck` από την
+`APP_CHECK_ENFORCE` (`functions/.env`, προεπιλογή `false`). Οι `e2e*` (μόνο στους emulators) μένουν με σκέτο `onCall`.
+
+**Όσο το enforce είναι `false`**, κάθε αίτημα γράφει μία γραμμή στα logs των functions, χωρίς προσωπικά δεδομένα:
+`{"message":"appcheck","function":"requestSignup","valid":false,"enforced":false}`. Έτσι βλέπεις πόσα αιτήματα θα
+απορρίπτονταν. Στο Logs Explorer: `jsonPayload.message="appcheck" AND jsonPayload.valid=false`.
+
+**Ρύθμιση, με αυτή τη σειρά** (αναλυτικά με έλεγχο ανά βήμα: [`docs/DEPLOY_CHECKLIST.md`](./docs/DEPLOY_CHECKLIST.md), Η3):
+
+1. **reCAPTCHA Enterprise:** Google Cloud Console → Security → reCAPTCHA Enterprise → Create key → τύπος **Website**,
+   domains της εφαρμογής (`monteil-depot.web.app`, `monteil-depot.firebaseapp.com` και το δικό σας). Το key id γίνεται
+   `VITE_RECAPTCHA_SITE_KEY` στο `.env` (υποχρεωτικό στο production build και στο `preflight`).
+2. **App Check:** Firebase Console → App Check → Apps → η web app → reCAPTCHA Enterprise → το ίδιο key. Μην πατήσεις
+   «Enforce» ακόμη.
+3. **Deploy με `APP_CHECK_ENFORCE=false`** (hosting + functions). 2–3 μέρες κανονικής χρήσης: App Check → APIs →
+   Cloud Firestore και Cloud Storage (αιτήματα με και χωρίς έγκυρο token) και τα logs των functions όπως παραπάνω.
+   Σχεδόν όλα με έγκυρο token = ασφαλές. Παλιά PWA που δεν ανανεώθηκε θα φαίνεται ως `valid:false`.
+4. **Enforce:** πρώτα Functions (`APP_CHECK_ENFORCE=true` στο `functions/.env`, `firebase deploy --only functions`),
+   έλεγχος ότι η εφαρμογή δουλεύει, και μετά Firestore και Storage από το Console (App Check → APIs → Enforce).
+   Επαναφορά: `APP_CHECK_ENFORCE=false` + deploy functions· Firestore/Storage με «Unenforce» στο Console.
+5. **Debug token για τοπική ανάπτυξη απέναντι σε πραγματικό project** (όχι στους emulators): στο `.env.local` βάλε
+   `VITE_APPCHECK_DEBUG_TOKEN=true`, τρέξε `npm run dev`, και άνοιξε την κονσόλα του browser: τυπώνεται
+   «App Check debug token: <UUID>». Καταχώρησέ το: Firebase Console → App Check → Apps → η web app → ⋮ → **Manage debug
+   tokens** → Add. Για σταθερό token βάλε το UUID ως τιμή. Αγνοείται σε production build· ποτέ μην το κάνεις commit.
+
+**Emulators και δοκιμές:** οι emulators δεν έχουν backend App Check, άρα debug token δεν μπορεί να ανταλλαχθεί. Στους
+emulators ο client δίνει ανυπόγραφο δοκιμαστικό token (`CustomProvider`, χωρίς δίκτυο και χωρίς reCAPTCHA). Το
+σενάριο `app-check` (`tests/e2e/app-check.mjs`) σηκώνει δικό του emulator **μόνο Functions** (θύρα 5301,
+`firebase.appcheck.json`) με `APP_CHECK_ENFORCE=true` και `FIREBASE_DEBUG_FEATURES={"skipTokenVerification":true}` και
+ελέγχει ότι κλήση χωρίς token απορρίπτεται (`UNAUTHENTICATED`), με token περνά, και ότι με enforce κλειστό γράφεται η γραμμή
+`appcheck`. Περιορισμός: η υπογραφή του token δεν επαληθεύεται στον emulator (το κάνει η Google στην παραγωγή)· ούτε
+δοκιμάζεται εκεί η πραγματική φόρτωση του reCAPTCHA. Η λογική του enforce και της καταγραφής έχει και unit test (`tests/app-check.test.ts`).
+
 ### Πρώτη εγκατάσταση (μία φορά)
 
 1. Firebase Console → νέο project (ή το `monteil-depot` του `.firebaserc`).

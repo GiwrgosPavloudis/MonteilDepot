@@ -34,6 +34,11 @@ describe('requestSignup: έλεγχος εισόδου', () => {
     assert.equal(validateSignup({ ...GOOD, password: '12345678' }).password, '12345678');
   });
 
+  it('κωδικός έως 128 χαρακτήρες', () => {
+    assert.equal(validateSignup({ ...GOOD, password: 'p'.repeat(128) }).password.length, 128);
+    rejects({ ...GOOD, password: 'p'.repeat(129) }, /128 χαρακτήρες/);
+  });
+
   it('χωρίς δεδομένα ή με λάθος τύπους δεν σκάει', () => {
     rejects(undefined, /εταιρείας/);
     rejects({ orgName: 5, name: 5, email: 5, password: 5 }, /εταιρείας/);

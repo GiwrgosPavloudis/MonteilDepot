@@ -57,7 +57,16 @@ self.addEventListener('push', (event) => {
 // Πάτημα στην ειδοποίηση: φέρνει μπροστά την ανοιχτή εφαρμογή (στη σωστή καρτέλα) ή την ανοίγει.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL((event.notification.data as { url?: string } | undefined)?.url || '/', self.location.origin).href;
+  // Μόνο URL του δικού μας origin· οτιδήποτε άλλο (απόλυτο URL, javascript:, κ.λπ.) γίνεται «/».
+  const requested = (event.notification.data as { url?: string } | undefined)?.url || '/';
+  let target = new URL('/', self.location.origin);
+  try {
+    const parsed = new URL(requested, self.location.origin);
+    if (parsed.origin === self.location.origin) target = parsed;
+  } catch {
+    // άκυρο URL: μένει το «/»
+  }
+  const url = target.href;
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

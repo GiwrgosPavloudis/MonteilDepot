@@ -8,6 +8,9 @@ import {
   isValidOrgId,
   MAX_EVENT_AGE_MS,
   MAX_LABEL_LENGTH,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  passwordLengthProblem,
   normalizeLabel,
   runEach,
 } from '../functions/src/org-logic.ts';
@@ -70,5 +73,18 @@ describe('όνομα χρήστη', () => {
   it('χωρίς διάκριση πεζών, κεφαλαίων, τόνων και κενών· το τελικό σίγμα μετρά ως σ', () => {
     for (const input of ['ΝΙΚΟΣ', 'Νίκος', 'νικοσ', ' νίκος ']) assert.equal(normalizeLabel(input), 'νικοσ', input);
     assert.equal(normalizeLabel('Μαρία  Κ'), normalizeLabel('μαρια κ'));
+  });
+});
+
+describe('όρια κωδικού', () => {
+  it('δέχεται 8 έως 128 χαρακτήρες', () => {
+    assert.equal(passwordLengthProblem('a'.repeat(MIN_PASSWORD_LENGTH)), null);
+    assert.equal(passwordLengthProblem('a'.repeat(MAX_PASSWORD_LENGTH)), null);
+  });
+
+  it('απορρίπτει πολύ σύντομο, πολύ μακρύ και μη κείμενο', () => {
+    assert.match(passwordLengthProblem('a'.repeat(MIN_PASSWORD_LENGTH - 1)) ?? '', /τουλάχιστον 8/);
+    assert.match(passwordLengthProblem('a'.repeat(MAX_PASSWORD_LENGTH + 1)) ?? '', /το πολύ 128/);
+    for (const value of [undefined, null, 12345678, {}]) assert.ok(passwordLengthProblem(value));
   });
 });

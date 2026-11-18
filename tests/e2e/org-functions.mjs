@@ -187,7 +187,7 @@ check('Ο Εργάτης του Α δηλώνει «Τελείωσε»', (await 
   { update: { name: `${orgDocs(A)}/items/${A_ITEM}`, fields: { status: S('out'), statusBy: S('Μαρία'), statusReportId: S(movId), updatedBy: S('Μαρία') } },
     updateMask: { fieldPaths: ['status', 'statusBy', 'statusReportId', 'updatedBy'] },
     updateTransforms: [{ fieldPath: 'statusAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
-  { update: { name: `${orgDocs(A)}/movements/${movId}`, fields: { itemId: S(A_ITEM), itemName: S('Υγρό Α'), type: S('αναφορά'), status: S('out'), previousStatus: S('none'), userId: S(aWorker.uid), userDisplayName: S('Μαρία') } },
+  { update: { name: `${orgDocs(A)}/movements/${movId}`, fields: { itemId: S(A_ITEM), itemName: S('Υγρό Α'), type: S('αναφορά'), amount: I(0), quantityBefore: I(1), quantityAfter: I(1), status: S('out'), previousStatus: S('none'), userId: S(aWorker.uid), userDisplayName: S('Μαρία') } },
     currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
 ])) === 200);
 check('Ειδοποιήθηκε ο Διαχειριστής του Α', await waitFor(async () => (await instantOf(A, 'Υγρό Α')).some((d) => d.fields.uid.stringValue === aAdmin.uid)));
@@ -198,17 +198,22 @@ const aInstantPush = pushOf(aInstant);
 check('Η εγγραφή στο notificationLog του Α: push, skipped-emulator, 1 συσκευή', aInstantPush.length === 1 && aInstantPush[0].fields.status.stringValue === 'skipped-emulator' && aInstantPush[0].fields.detail?.stringValue === '1 συσκευές', aInstantPush.map(deliveryOf).join(', '));
 check('Κανένας Διαχειριστής του Β δεν ειδοποιήθηκε (κι ας έχουν συσκευές)', (await ownerList(`${orgFs(B)}/notificationLog`)).length === bLogBefore);
 check('Κανένας παραλήπτης έξω από τους Διαχειριστές του Α', aInstant.every((d) => d.fields.uid.stringValue === aAdmin.uid) && ![bAdmin.uid, bAdmin2.uid, aWorker.uid].some((uid) => aInstant.some((d) => d.fields.uid.stringValue === uid)));
-// «Τελείωσε» από τον ίδιο Εργάτη, με το `timestamp` της συσκευής (2 ώρες πίσω): τα rules δεν ζητούν ώρα server σε κίνηση.
+// Η κίνηση του Εργάτη ΠΡΕΠΕΙ να έχει ώρα server (rules: timestamp == request.time): ώρα συσκευής → 403.
+// Μια συσκευή εκτός δικτύου στέλνει serverTimestamp(), που η Firestore λύνει στην άφιξη — άρα 200 (παρακάτω).
 const OFF_ITEM = `a-offline-${rand()}`;
-await fetch(`${orgFs(A)}/items?documentId=${OFF_ITEM}`, { method: 'POST', headers: headers(aAdmin), body: JSON.stringify({ fields: { name: S('Υγρό εκτός δικτύου'), category: S('Υγρά'), unit: S('τεμ.'), status: S('none'), kind: S('consumable'), quantity: I(1) } }) });
-const offMov = `rep-off-${rand()}`;
-check('Εκτός δικτύου: ο Εργάτης στέλνει «Τελείωσε» με ώρα 2 ώρες πίσω', (await commit(aWorker, [
-  { update: { name: `${orgDocs(A)}/items/${OFF_ITEM}`, fields: { status: S('out'), statusBy: S('Μαρία'), statusReportId: S(offMov), updatedBy: S('Μαρία') } },
+const OFF_ITEM2 = `a-offline2-${rand()}`;
+for (const id of [OFF_ITEM, OFF_ITEM2]) await fetch(`${orgFs(A)}/items?documentId=${id}`, { method: 'POST', headers: headers(aAdmin), body: JSON.stringify({ fields: { name: S(id === OFF_ITEM ? 'Υγρό εκτός δικτύου' : 'Υγρό μετά τη σύνδεση'), category: S('Υγρά'), unit: S('τεμ.'), status: S('none'), kind: S('consumable'), quantity: I(1) } }) });
+const reportOf = (itemId, name, movId, user, timestamp) => [
+  { update: { name: `${orgDocs(A)}/items/${itemId}`, fields: { status: S('out'), statusBy: S('Μαρία'), statusReportId: S(movId), updatedBy: S('Μαρία') } },
     updateMask: { fieldPaths: ['status', 'statusBy', 'statusReportId', 'updatedBy'] },
     updateTransforms: [{ fieldPath: 'statusAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
-  { update: { name: `${orgDocs(A)}/movements/${offMov}`, fields: { itemId: S(OFF_ITEM), itemName: S('Υγρό εκτός δικτύου'), type: S('αναφορά'), status: S('out'), previousStatus: S('none'), userId: S(aWorker.uid), userDisplayName: S('Μαρία'), timestamp: { timestampValue: OFFLINE } } },
-    currentDocument: { exists: false } },
-])) === 200);
+  { update: { name: `${orgDocs(A)}/movements/${movId}`, fields: { itemId: S(itemId), itemName: S(name), type: S('αναφορά'), amount: I(0), quantityBefore: I(1), quantityAfter: I(1), status: S('out'), previousStatus: S('none'), userId: S(user.uid), userDisplayName: S('Μαρία'), ...(timestamp ? { timestamp: { timestampValue: timestamp } } : {}) } },
+    currentDocument: { exists: false }, updateTransforms: timestamp ? [] : [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
+];
+check('Ο Εργάτης στέλνει κίνηση με ώρα συσκευής 2 ώρες πίσω → 403', (await commit(aWorker, reportOf(OFF_ITEM, 'Υγρό εκτός δικτύου', `rep-bad-${rand()}`, aWorker, OFFLINE))) === 403);
+check('Εκτός δικτύου → online: ο Εργάτης στέλνει «Τελείωσε» με serverTimestamp (ώρα server στην άφιξη)', (await commit(aWorker, reportOf(OFF_ITEM2, 'Υγρό μετά τη σύνδεση', `rep-on-${rand()}`, aWorker))) === 200);
+// Το trigger δεν πρέπει να κοιτά το πεδίο `timestamp` του εγγράφου: κίνηση με ώρα 2 ώρες πίσω (γραμμένη από τον owner, γιατί ο Εργάτης δεν μπορεί πια) ειδοποιεί κανονικά.
+check('(owner) κίνηση με παλιό timestamp, που φτάνει τώρα', (await commit({ token: 'owner' }, reportOf(OFF_ITEM, 'Υγρό εκτός δικτύου', `rep-off-${rand()}`, aWorker, OFFLINE))) === 200);
 check('…ειδοποιείται ο Διαχειριστής (εγγραφή στο notificationLog του Α)', await waitFor(async () => (await instantOf(A, 'Υγρό εκτός δικτύου')).some((d) => d.fields.uid.stringValue === aAdmin.uid && d.fields.channel.stringValue === 'push')));
 check('Τίποτα στο root', (await ownerList(`${DB}/notificationLog`)).length === 0);
 

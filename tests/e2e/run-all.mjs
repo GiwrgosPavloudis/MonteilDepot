@@ -31,6 +31,7 @@ const SUITES = [
   { name: 'photo-optional' },
   { name: 'product-picker' },
   { name: 'pdf-preview' },
+  { name: 'csp', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'order-flow', clear: true, seed: true, users: true },
   { name: 'hide-location', clear: true, seed: true },
   { name: 'roles-api', clear: true },
@@ -41,6 +42,8 @@ const SUITES = [
   { name: 'signup-screen', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'signup', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'signup-approve', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
+  { name: 'block-signup', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
+  { name: 'app-check' },
   { name: 'delete-org', clear: true, rootFixtures: ['orgCodes', 'loginAttempts'] },
   { name: 'cleanup-legacy', clear: true, rootFixtures: ['orgCodes', 'loginAttempts'] },
 ];

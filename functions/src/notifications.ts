@@ -44,7 +44,7 @@ import { isActiveOrg, isFreshEvent, runEach } from './org-logic.js';
 import { createEmailSender } from './email.js';
 import { RESEND_API_KEY, readParam } from './params.js';
 import { orgTriggerPath } from './paths.js';
-import { db, globalCollection, orgStore, requireAdmin } from './shared.js';
+import { db, globalCollection, onAppCheckedCall, orgStore, requireAdmin } from './shared.js';
 import type { Store } from './shared.js';
 
 const IN_EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
@@ -259,14 +259,14 @@ export const e2eRunDailySummaries = IN_EMULATOR
 // ── Από τη σελίδα «Ειδοποιήσεις» (μόνο Διαχειριστής, μόνο για τον εαυτό του) ─────
 
 /** «Αποστολή σύνοψης τώρα»: ίδια σύνοψη, ίδια κανάλια, χωρίς να περιμένει την ώρα. */
-export const sendSummaryNow = onCall({ secrets: [RESEND_API_KEY] }, async (request) => {
+export const sendSummaryNow = onAppCheckedCall('sendSummaryNow', { secrets: [RESEND_API_KEY] }, async (request) => {
   const admin = await requireAdmin(request);
   const result = await runDailySummaries(admin.store, new Date(), admin.snap.id);
   return { empty: result.empty, deliveries: result.deliveries };
 });
 
 /** «Δοκιμαστική ειδοποίηση»: push σε όλες τις συσκευές του + email αν έχει διεύθυνση. */
-export const sendTestNotification = onCall({ secrets: [RESEND_API_KEY] }, async (request) => {
+export const sendTestNotification = onAppCheckedCall('sendTestNotification', { secrets: [RESEND_API_KEY] }, async (request) => {
   const admin = await requireAdmin(request);
   const recipient = (await adminRecipients(admin.store)).find((r) => r.uid === admin.snap.id);
   if (!recipient) throw new HttpsError('failed-precondition', 'Δεν βρέθηκαν ρυθμίσεις ειδοποιήσεων.');

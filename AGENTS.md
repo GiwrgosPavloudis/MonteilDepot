@@ -24,7 +24,7 @@ npm run lint      # oxlint
 npm test          # κατανάλωση, ανωμαλία, εισαγωγή αρχείων (node --test, θέλει Node ≥ 22.18)
 npm run preview   # preview του build
 npm run build --prefix functions   # build των Cloud Functions
-npm run test:e2e                   # σενάρια browser, μόνο στο δεύτερο σετ (README, «Δοκιμές στον browser»)
+npm run test:e2e                   # σενάρια browser (και `csp`: headers + παραβιάσεις CSP), μόνο στο δεύτερο σετ (README, «Δοκιμές στον browser»)
 npm run emulators                  # Firebase emulators (project demo-stocktracer, θέλει Java)
 npm run dev:emulator               # dev server συνδεδεμένος στους emulators (.env.emulator)
 npm run preflight                  # πριν το deploy, μόνο ανάγνωση (docs/DEPLOY_CHECKLIST.md)
@@ -178,6 +178,8 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 Μην προσθέσεις client writes σε αυτά. Εξαίρεση από τον κανόνα «μόνο server» είναι το
 `userPrefs/{uid}` (`{ favorites: string[] }`): κάθε χρήστης διαβάζει/γράφει **μόνο το δικό του**
 (rules), με `arrayUnion`/`arrayRemove`. Σβήνεται μαζί με τον κωδικό (`deleteAccessCode`).
+
+**Blocking function `beforeUserCreated`** (`functions/src/block-signup.ts`, λογική στο `block-signup-logic.ts`): απορρίπτει ΚΑΘΕ δημιουργία χρήστη από client με `permission-denied` «Η εγγραφή γίνεται μόνο μέσω αίτησης»· ο Admin SDK (`requestSignup`, `createAccessCode`, scripts, create-org) δεν περνά από blocking functions. **Απαιτεί Identity Platform**· μετά το deploy έλεγχος στο Console (Authentication → Settings → Blocking functions) ότι είναι καταχωρημένη, και στο Sign-in method μένει ενεργό **μόνο** το Email/Password. Υποχρεωτικό export στο preflight. Ο client δεν καλεί ποτέ `createUserWithEmailAndPassword` ή `signInAnonymously` (το ελέγχει grep)· **μην τα προσθέσεις**. Ο Auth emulator δεν τρέχει τη function στο ανώνυμο signUp (σενάριο `block-signup`).
 
 Η οθόνη εκτός σύνδεσης ανοίγει **πάντα** στη σύνδεση. **Καμία δημόσια εγγραφή οργανισμού, μόνο δημόσια ΑΙΤΗΣΗ**: η callable `requestSignup` (`functions/src/signup.ts`, χωρίς σύνδεση,
 `{ orgName, name, email, password }`, όριο 5 αιτήσεις/ώρα ανά IP από την τελευταία τιμή του `X-Forwarded-For`, `signupAttempts`)
@@ -495,7 +497,8 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
      το πρόχειρο του check-in στο `stocktracer_job_checkin_v2_<userId>_<projectId>`, η φωτογραφία στο IndexedDB
      (`lib/jobPhotos.ts`, συμπιεσμένη) μέχρι να ανέβει (`photoPending`). Ανεβαίνει μόνη της με το
      άνοιγμα της εφαρμογής και με το `online`, και μετά την υποβολή.
-   - **Storage:** `storage.rules` — μόνο ο ίδιος γράφει στο `organizations/{orgId}/jobPhotos/{uid}/…`, εικόνες έως 10 MB·
+     Μετά την υποβολή η φωτογραφία ανεβαίνει **μόνο μία φορά** και **μόνο αν περίμενε στη συσκευή** (`photoPending`): τα Storage rules δέχονται create σε submitted εργασία μόνο με `photoPending: true`, ποτέ αντικατάσταση, και τα rules της Firestore δεν αφήνουν τον Εργάτη να ξαναβάλει `photoPending: true` μετά το submitted. Το `uploadPhoto` περιμένει `waitForPendingWrites` και σε `storage/unauthorized` εγκαταλείπει τη φωτογραφία (όχι retry). Το `compressPhoto` δεν επιστρέφει ποτέ το αρχικό αρχείο (jpeg < 4,5 MB, αλλιώς toast «τράβηξε νέα»). Το `submitJob` **δεν** περιμένει το ανέβασμα.
+   - **Storage:** `storage.rules` — μόνο ο ίδιος γράφει στο `organizations/{orgId}/jobPhotos/{uid}/…`, jpeg/png/webp έως 5 MB, μόνο `checkout.jpg`, μόνο σε δική του εργασία·
      διαβάζουν ο ίδιος και οι Διαχειριστές του οργανισμού. Η εργασία κρατά τη **διαδρομή** (`checkoutPhotoPath`, τα rules
      δέχονται μόνο τη δική της), **ποτέ download URL**, και η εικόνα κατεβαίνει με `getBlob` (`JobPhoto`, `jobPhotoRef`), ώστε
      κάθε λήψη να περνά από τα rules. Στην παραγωγή το `getBlob` θέλει CORS στον κάδο (βήματα deploy). Emulator: θύρα 9190.
@@ -623,10 +626,37 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 - Μην προσθέτεις dependencies χωρίς λόγο.
 - Μην αγγίζεις το `dist/` — είναι build artifact (gitignored).
 
+## App Check (reCAPTCHA Enterprise)
+
+- **Client** (`src/lib/firebase.ts`): `initializeAppCheck` με `ReCaptchaEnterpriseProvider(VITE_RECAPTCHA_SITE_KEY)` και
+  `isTokenAutoRefreshEnabled`, **πριν** από Firestore/Storage/Functions. Αποτυχία = `console.warn`, ποτέ crash. Στους emulators
+  ο provider είναι `CustomProvider` με ανυπόγραφο δοκιμαστικό token (debug token δεν ανταλλάσσεται χωρίς backend)· σε dev απέναντι
+  σε πραγματικό project debug token μόνο με ρητό `VITE_APPCHECK_DEBUG_TOKEN`, ποτέ σε production build.
+  Το `VITE_RECAPTCHA_SITE_KEY` είναι υποχρεωτικό στο production build (`vite.config.ts`) και στο `preflight`.
+- **Functions:** κάθε παραγωγική callable ορίζεται με `onAppCheckedCall(name, options, handler)` (`shared.ts`), **ποτέ** με
+  σκέτο `onCall` (το ελέγχει `tests/app-check.test.ts`· εξαίρεση μόνο οι `e2e*` των emulators). Το `enforceAppCheck` έρχεται από
+  `APP_CHECK_ENFORCE` (`functions/.env`, προεπιλογή `false`· το SDK δέχεται μόνο boolean, όχι `defineBoolean`). Με enforce κλειστό
+  γράφεται μία γραμμή `appcheck` ανά αίτημα (`{function, valid, enforced:false}`, χωρίς προσωπικά δεδομένα).
+- **Μην ανοίξεις το enforce** χωρίς τη διαδικασία της `docs/DEPLOY_CHECKLIST.md`, Η3 (metrics 2–3 μέρες· πρώτα Functions, μετά
+  Firestore και Storage από το Console).
+- **CSP:** τα reCAPTCHA domains είναι στενά, με path (`script-src https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/`,
+  `frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/`, `connect-src` στα
+  `recaptchaenterprise`/`content-firebaseappcheck.googleapis.com` και `https://www.google.com/recaptcha/`). Το σενάριο `csp` τρέχει
+  σε emulator mode, άρα **δεν** φορτώνει το πραγματικό reCAPTCHA: τα domains επιβεβαιώνονται στην παραγωγή (Η2/Η3).
+- **e2e:** `tests/e2e/app-check.mjs` (δικό του emulator Functions στη θύρα 5301, `firebase.appcheck.json`).
+
+## Security headers και CSP
+
+- Ορίζονται στο `firebase.json` (`hosting.headers`, source `**`): `Content-Security-Policy-Report-Only`, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (`camera=(self)`: η φωτογραφία εργασίας), COOP `same-origin-allow-popups`. **Μην αλλάξεις τα `Cache-Control`** (το ελέγχει το `tests/headers.test.ts`).
+- Το CSP είναι **Report-Only** μέχρι να περάσουν 1–2 μέρες χωρίς παραβιάσεις στην κονσόλα· μετά μόνο αλλαγή ονόματος σε `Content-Security-Policy` (ίδια τιμή) — `docs/DEPLOY_CHECKLIST.md`, Η2. **Μην το κάνεις enforcing χωρίς αυτό.**
+- Νέα εξωτερική πηγή (script, font, API, iframe) = αλλαγή στο CSP **και** έλεγχος με το σενάριο `csp` (`tests/e2e/csp.mjs`: build, server με τα πραγματικά headers, όλες οι οθόνες, αποτυγχάνει σε κάθε παραβίαση). Όχι `unsafe-eval`, όχι `unsafe-inline` στα scripts. Το `style-src 'unsafe-inline'` χρειάζεται (React inline styles).
+- Το hosting emulator του firebase-tools **δεν εφαρμόζει headers στα Windows** (`glob-slasher`)· γι' αυτό το `csp` χρησιμοποιεί τον δικό του server (`tests/e2e/helpers/hosting.mjs`) που διαβάζει το `firebase.json`. Το build του σεναρίου είναι με `NODE_ENV=development` (το production build αγνοεί σκόπιμα τους emulators).
+- Η Inter είναι self-hosted (`@fontsource-variable/inter`, μόνο latin + greek, `@font-face` στο `src/index.css`, τα `.woff2` στο precache): **μην ξαναβάλεις Google Fonts** — το `font-src` είναι `'self' data:`.
+
 ## Γνωστά θέματα (γνωστά, όχι προς «διόρθωση» χωρίς συζήτηση)
 
 - Οι κωδικοί είναι του Firebase Auth (email + κωδικός ≥ 8 χαρακτήρες, password policy στο Console): τα όρια προσπαθειών τα
-  βάζει το ίδιο το Auth (`auth/too-many-requests`). Δεν έχουμε δικό μας rate limit. Επόμενο βήμα: Firebase App Check.
+  βάζει το ίδιο το Auth (`auth/too-many-requests`). Δεν έχουμε δικό μας rate limit. App Check: υλοποιημένο χωρίς enforce (βλ. «App Check» παραπάνω).
 - Ανενεργός οργανισμός: η νέα σύνδεση απορρίπτεται, αλλά οι ανοιχτές συνεδρίες συνεχίζουν. Η λύση (έλεγχος στο
   `requireMember` και script απενεργοποίησης με ακύρωση των refresh tokens) είναι στο «Σε αναμονή» του πλάνου.
 - Τα unit tests (`npm test`) καλύπτουν κατανάλωση, εισαγωγή αρχείων, διαδρομές και οργανισμούς· δεν υπάρχει πλήρες test

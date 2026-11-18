@@ -5,10 +5,10 @@
  */
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue } from 'firebase-admin/firestore';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
-import { db, globalDoc } from './shared.js';
+import { db, globalDoc, onAppCheckedCall } from './shared.js';
 import { attemptKey, clientIp, processSignup, recordSignupAttempt, SignupError } from './signup-logic.js';
 import type { AttemptState } from './signup-logic.js';
 
@@ -16,7 +16,7 @@ import type { AttemptState } from './signup-logic.js';
 const attemptDocId = (request: CallableRequest) =>
   attemptKey(clientIp(request.rawRequest?.headers?.['x-forwarded-for'], request.rawRequest?.socket?.remoteAddress ?? request.rawRequest?.ip));
 
-export const requestSignup = onCall(async (request) => {
+export const requestSignup = onAppCheckedCall('requestSignup', {}, async (request) => {
   const auth = getAuth();
   try {
     return await processSignup(

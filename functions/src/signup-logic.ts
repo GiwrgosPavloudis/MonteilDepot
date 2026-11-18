@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import { MIN_PASSWORD_LENGTH, normalizeEmail } from './org-logic.ts';
+import { normalizeEmail, passwordLengthProblem } from './org-logic.ts';
 
 export const ORG_NAME_MIN = 2;
 export const ORG_NAME_MAX = 80;
@@ -47,8 +47,9 @@ export const validateSignup = (data: unknown): SignupInput => {
   const email = normalizeEmail(raw.email);
   if (!email) throw new SignupError('invalid-argument', 'Εισάγετε έγκυρο email.');
   const password = raw.password;
-  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
-    throw new SignupError('invalid-argument', `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`);
+  const passwordProblem = passwordLengthProblem(password);
+  if (passwordProblem || typeof password !== 'string') {
+    throw new SignupError('invalid-argument', passwordProblem ?? 'Εισάγετε κωδικό.');
   }
   return { orgName, name, email, password };
 };

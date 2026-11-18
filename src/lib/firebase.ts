@@ -1,5 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import type { FirebaseApp } from 'firebase/app';
+import { CustomProvider, getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import {
   connectFirestoreEmulator,
   getFirestore,
@@ -36,7 +37,8 @@ const isFirebaseConfigured = Boolean(
 const FUNCTIONS_REGION = 'europe-west1';
 
 // VITE_FIREBASE_EMULATORS=true: τοπική δοκιμή με `firebase emulators:start`.
-const useEmulators = import.meta.env.VITE_FIREBASE_EMULATORS === 'true';
+// Ποτέ σε production build (ούτε κατά λάθος: το `.env.emulator` φορτώνεται μόνο με `--mode emulator`).
+const useEmulators = import.meta.env.VITE_FIREBASE_EMULATORS === 'true' && !import.meta.env.PROD;
 // Θύρες των emulators (προεπιλογή: firebase.json). Αλλάζουν μόνο για δεύτερο σετ emulators δίπλα
 // στο κανονικό, π.χ. για αυτόματες δοκιμές χωρίς να πειραχτούν τα τοπικά δεδομένα.
 const emulatorPort = (value: string | undefined, fallback: number) => Number(value) || fallback;
@@ -44,6 +46,56 @@ const FIRESTORE_PORT = emulatorPort(import.meta.env.VITE_EMULATOR_FIRESTORE_PORT
 const AUTH_PORT = emulatorPort(import.meta.env.VITE_EMULATOR_AUTH_PORT, 9099);
 const FUNCTIONS_PORT = emulatorPort(import.meta.env.VITE_EMULATOR_FUNCTIONS_PORT, 5001);
 const STORAGE_PORT = emulatorPort(import.meta.env.VITE_EMULATOR_STORAGE_PORT, 9190);
+
+// App Check (reCAPTCHA Enterprise).
+// - Παραγωγή: ReCaptchaEnterpriseProvider με το VITE_RECAPTCHA_SITE_KEY (υποχρεωτικό στο build, βλ. vite.config.ts).
+// - Emulators: οι emulators δεν έχουν backend App Check, άρα ένα debug token δεν μπορεί να ανταλλαχθεί (θα ζητούσε το
+//   πραγματικό Google API και το script του reCAPTCHA). Ο provider δίνει ανυπόγραφο δοκιμαστικό token, που ο Functions
+//   emulator δέχεται μόνο σε λειτουργία δοκιμών (FIREBASE_DEBUG_FEATURES=skipTokenVerification, βλ. tests/e2e/app-check.mjs).
+// - Τοπική ανάπτυξη απέναντι σε πραγματικό project: μόνο σε dev server και μόνο αν οριστεί ρητά `VITE_APPCHECK_DEBUG_TOKEN`
+//   (`true` = νέο token που τυπώνεται στην κονσόλα του browser, ή σταθερό UUID που έχει καταχωρηθεί στο Console).
+const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_SITE_KEY || '';
+const APPCHECK_DEBUG_TOKEN: string | boolean | undefined = (() => {
+  if (import.meta.env.PROD || useEmulators) return undefined;
+  const fromEnv = import.meta.env.VITE_APPCHECK_DEBUG_TOKEN;
+  if (!fromEnv) return undefined;
+  return fromEnv === 'true' ? true : fromEnv;
+})();
+
+const emulatorToken = () => {
+  const encode = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const appId = firebaseConfig.appId || '1:000000000000:web:demo';
+  const now = Math.floor(Date.now() / 1000);
+  const payload = { app_id: appId, sub: appId, aud: [`projects/${firebaseConfig.projectId}`], iss: 'https://firebaseappcheck.googleapis.com/000000000000', iat: now, exp: now + 3600 };
+  return `${encode({ alg: 'none', typ: 'JWT' })}.${encode(payload)}.`;
+};
+
+const appCheckProvider = () =>
+  useEmulators
+    ? new CustomProvider({ getToken: async () => ({ token: emulatorToken(), expireTimeMillis: Date.now() + 55 * 60 * 1000 }) })
+    : new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY);
+
+/**
+ * Πρέπει να τρέξει ΠΡΙΝ από κάθε κλήση σε Firestore, Storage ή Functions: τα SDK παίρνουν το provider τη στιγμή που
+ * δημιουργούνται. Αποτυχία (adblocker, χωρίς κλειδί, reCAPTCHA εκτός δικτύου) δεν ρίχνει την εφαρμογή: μόνο προειδοποίηση·
+ * τα αιτήματα φεύγουν χωρίς token και τα απορρίπτει ο server μόνο αν έχει ενεργοποιηθεί το enforcement.
+ */
+const setupAppCheck = (firebaseApp: FirebaseApp) => {
+  if (!useEmulators && !RECAPTCHA_SITE_KEY) {
+    console.warn('App Check: λείπει το VITE_RECAPTCHA_SITE_KEY· τα αιτήματα θα φεύγουν χωρίς token.');
+    return;
+  }
+  try {
+    if (APPCHECK_DEBUG_TOKEN !== undefined) {
+      (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string | boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = APPCHECK_DEBUG_TOKEN;
+    }
+    const appCheck = initializeAppCheck(firebaseApp, { provider: appCheckProvider(), isTokenAutoRefreshEnabled: true });
+    // Αν δεν δοθεί token, το SDK ρίχνει σφάλμα στην ανάγνωση· το γράφουμε μία φορά, χωρίς να μπλοκάρει κανέναν.
+    getToken(appCheck).catch((error: unknown) => console.warn('App Check: δεν δόθηκε token.', error));
+  } catch (error) {
+    console.warn('App Check: αποτυχία αρχικοποίησης.', error);
+  }
+};
 
 // Χωρίς ρυθμίσεις το App δείχνει μόνο μήνυμα (`firebaseReady`), οπότε κανείς δεν τα διαβάζει κενά.
 let app!: FirebaseApp;
@@ -55,7 +107,9 @@ let firebaseReady = false;
 
 if (isFirebaseConfigured) {
   try {
-    const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    const alreadyInitialized = getApps().length > 0;
+    const firebaseApp = alreadyInitialized ? getApp() : initializeApp(firebaseConfig);
+    if (!alreadyInitialized) setupAppCheck(firebaseApp);
     let firestore: Firestore;
     try {
       firestore = initializeFirestore(firebaseApp, {

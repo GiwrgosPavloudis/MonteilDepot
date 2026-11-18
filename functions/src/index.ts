@@ -19,10 +19,10 @@
  * email επαναφοράς, ή «Νέος κωδικός» από τον Διαχειριστή.
  */
 import { getAuth } from 'firebase-admin/auth';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 
-import { cleanLabel, MIN_PASSWORD_LENGTH, normalizeEmail } from './org-logic.js';
-import { db, parseRole, requireAdmin } from './shared.js';
+import { cleanLabel, normalizeEmail, passwordLengthProblem } from './org-logic.js';
+import { db, onAppCheckedCall, parseRole, requireAdmin } from './shared.js';
 import type { Role, Store } from './shared.js';
 
 // Ειδοποιήσεις Διαχειριστών (άμεσο «Τελείωσε», ημερήσια σύνοψη, δοκιμές).
@@ -35,6 +35,8 @@ export * from './signup.js';
 export * from './signup-notify.js';
 // Email επαναφοράς κωδικού με δικό μας σύνδεσμο (/auth/action), χωρίς σύνδεση.
 export * from './password-reset.js';
+// Blocking function: καμία δημιουργία χρήστη από client (μόνο μέσω αίτησης).
+export * from './block-signup.js';
 
 const cleanEmail = (value: unknown) => {
   const email = normalizeEmail(value);
@@ -43,10 +45,9 @@ const cleanEmail = (value: unknown) => {
 };
 
 const cleanPassword = (value: unknown) => {
-  if (typeof value !== 'string' || value.length < MIN_PASSWORD_LENGTH) {
-    throw new HttpsError('invalid-argument', `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`);
-  }
-  return value;
+  const problem = passwordLengthProblem(value);
+  if (problem) throw new HttpsError('invalid-argument', problem);
+  return value as string;
 };
 
 /** Το `auth/email-already-exists` γίνεται σαφές μήνυμα· κάθε άλλο σφάλμα περνά όπως είναι. */
@@ -57,7 +58,7 @@ const rethrowAuthError = (err: unknown): never => {
   throw err;
 };
 
-export const createAccessCode = onCall(async (request) => {
+export const createAccessCode = onAppCheckedCall('createAccessCode', {}, async (request) => {
   const admin = await requireAdmin(request);
 
   const label = cleanLabel(request.data?.label);
@@ -100,7 +101,7 @@ const NOT_FOUND = 'Ο χρήστης δεν υπάρχει πλέον.';
  * «Νέος κωδικός» για υπάρχοντα χρήστη (μόνο Διαχειριστής). Ο παλιός δεν ανακτάται· ο Διαχειριστής
  * ορίζει τον νέο και τον δίνει στον χρήστη. Οι ανοιχτές συνεδρίες του χρήστη ακυρώνονται.
  */
-export const resetAccessCode = onCall(async (request) => {
+export const resetAccessCode = onAppCheckedCall('resetAccessCode', {}, async (request) => {
   const { store } = await requireAdmin(request);
 
   const uid = requestedId(request.data, 'uid');
@@ -126,7 +127,7 @@ export const resetAccessCode = onCall(async (request) => {
 const adminsOf = (store: Store) => store.collection('accessCodes').where('role', '==', 'admin');
 
 /** Αλλαγή ρόλου υπάρχοντος κωδικού. Ισχύει αμέσως (τα rules διαβάζουν τον ρόλο από το έγγραφο). */
-export const setAccessCodeRole = onCall(async (request) => {
+export const setAccessCodeRole = onAppCheckedCall('setAccessCodeRole', {}, async (request) => {
   const { store, snap } = await requireAdmin(request);
 
   const id = requestedId(request.data);
@@ -152,7 +153,7 @@ export const setAccessCodeRole = onCall(async (request) => {
   return { id, role };
 });
 
-export const setAccessCodeEmail = onCall(async (request) => {
+export const setAccessCodeEmail = onAppCheckedCall('setAccessCodeEmail', {}, async (request) => {
   const { store } = await requireAdmin(request);
 
   const uid = requestedId(request.data, 'uid');
@@ -181,7 +182,7 @@ export const setAccessCodeEmail = onCall(async (request) => {
   return { id: uid, email };
 });
 
-export const deleteAccessCode = onCall(async (request) => {
+export const deleteAccessCode = onAppCheckedCall('deleteAccessCode', {}, async (request) => {
   const { store, snap } = await requireAdmin(request);
 
   const id = requestedId(request.data);

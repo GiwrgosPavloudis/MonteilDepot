@@ -37,19 +37,51 @@ export const loadLocalPhoto = (jobId: string) =>
 export const deleteLocalPhoto = (jobId: string) =>
   withStore('readwrite', (store) => store.delete(jobId)).then(() => undefined);
 
-/** Μικραίνει τη φωτογραφία της κάμερας για να ανεβαίνει γρήγορα· αν δεν γίνεται, κρατά το αρχείο. */
-export const compressPhoto = async (file: Blob): Promise<Blob> => {
+/** Η φωτογραφία δεν μπορεί να γίνει jpeg κάτω από το όριο των Storage rules (5 MB). */
+export const PHOTO_UNUSABLE_MESSAGE = 'Η φωτογραφία δεν μπορεί να χρησιμοποιηθεί, τράβηξε νέα';
+export class PhotoUnusableError extends Error {
+  constructor() {
+    super(PHOTO_UNUSABLE_MESSAGE);
+    this.name = 'PhotoUnusableError';
+  }
+}
+
+const MAX_UPLOAD_BYTES = 4.5 * 1024 * 1024;
+const PASSES = [
+  { side: MAX_SIDE, quality: JPEG_QUALITY },
+  { side: 1200, quality: 0.7 },
+];
+
+const renderJpeg = async (file: Blob, side: number, quality: number): Promise<Blob> => {
+  const bitmap = await createImageBitmap(file);
   try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('canvas');
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (!blob || blob.type !== 'image/jpeg') throw new Error('toBlob');
+    return blob;
+  } finally {
     bitmap.close();
-    const compressed = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
-    return compressed ?? file;
-  } catch {
-    return file;
   }
+};
+
+/**
+ * Μικραίνει τη φωτογραφία σε jpeg κάτω από 4,5 MB (δεύτερο πέρασμα: 1200px, 0,7). Ποτέ δεν επιστρέφει το
+ * αρχικό αρχείο (π.χ. HEIC ή τεράστιο): σε αποτυχία πετά PhotoUnusableError.
+ */
+export const compressPhoto = async (file: Blob): Promise<Blob> => {
+  for (const { side, quality } of PASSES) {
+    try {
+      const blob = await renderJpeg(file, side, quality);
+      if (blob.size < MAX_UPLOAD_BYTES) return blob;
+    } catch {
+      break;
+    }
+  }
+  throw new PhotoUnusableError();
 };

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Camera, CloudOff } from 'lucide-react';
 
+import { PHOTO_UNUSABLE_MESSAGE, PhotoUnusableError } from '../lib/jobPhotos';
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
 import { bottleLabels, isCheckoutReady, isPieceBottle } from '../lib/consumption';
@@ -40,7 +41,7 @@ export const JobCheckoutStep: React.FC<{
       setPhotoVersion((version) => version + 1);
     } catch (err) {
       console.warn('Photo save failed:', err);
-      showToast('Η φωτογραφία δεν αποθηκεύτηκε. Δοκίμασε ξανά.', { tone: 'error' });
+      showToast(err instanceof PhotoUnusableError ? PHOTO_UNUSABLE_MESSAGE : 'Η φωτογραφία δεν αποθηκεύτηκε. Δοκίμασε ξανά.', { tone: 'error' });
     } finally {
       setSavingPhoto(false);
     }

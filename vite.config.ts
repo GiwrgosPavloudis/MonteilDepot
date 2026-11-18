@@ -1,10 +1,30 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Μεταβλητές που πρέπει να υπάρχουν σε production build: αλλιώς η εφαρμογή θα ξεκινούσε χωρίς Firebase.
+// Το VITE_RECAPTCHA_SITE_KEY είναι το κλειδί reCAPTCHA Enterprise του App Check.
+const REQUIRED_PRODUCTION_ENV = [
+  'VITE_FIREBASE_API_KEY',
+  'VITE_FIREBASE_AUTH_DOMAIN',
+  'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_STORAGE_BUCKET',
+  'VITE_FIREBASE_MESSAGING_SENDER_ID',
+  'VITE_FIREBASE_APP_ID',
+  'VITE_RECAPTCHA_SITE_KEY',
+];
+
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command, mode }) => {
+  if (command === 'build' && mode === 'production') {
+    const env = loadEnv(mode, process.cwd(), 'VITE_');
+    const missing = REQUIRED_PRODUCTION_ENV.filter((key) => !env[key] && !process.env[key]);
+    if (missing.length > 0) {
+      throw new Error(`Το production build χρειάζεται: ${missing.join(', ')} (βλ. .env.example).`);
+    }
+  }
+  return {
   plugins: [
     react(),
     tailwindcss(),
@@ -15,7 +35,7 @@ export default defineConfig({
       srcDir: 'sw',
       filename: 'sw.ts',
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         // Το worker του pdf.js (~1.3MB) μπαίνει κι αυτό στην cache για εισαγωγή PDF χωρίς δίκτυο.
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },
@@ -43,4 +63,5 @@ export default defineConfig({
       },
     }),
   ],
+};
 });

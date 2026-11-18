@@ -13,9 +13,30 @@ const SIG_END_OF_CENTRAL_DIR = 0x06054b50;
 const SIG_CENTRAL_DIR_ENTRY = 0x02014b50;
 const SIG_LOCAL_FILE_HEADER = 0x04034b50;
 
+/** Όριο αποσυμπιεσμένου μεγέθους (προστασία από zip bomb). Ένα κανονικό document.xml είναι κάτω από λίγα MB. */
+export const MAX_DOCX_XML_BYTES = 20 * 1024 * 1024;
+
 const inflateRaw = async (data: Uint8Array<ArrayBuffer>): Promise<Uint8Array> => {
-  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_DOCX_XML_BYTES) {
+      await reader.cancel();
+      throw new Error('Το έγγραφο Word είναι πολύ μεγάλο μετά την αποσυμπίεση');
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out;
 };
 
 /** Επιστρέφει τα αποσυμπιεσμένα bytes ενός αρχείου μέσα στο ZIP, ή null. */
@@ -53,7 +74,10 @@ const readZipEntry = async (buffer: ArrayBuffer, wanted: string): Promise<Uint8A
       const dataStart =
         localOffset + 30 + view.getUint16(localOffset + 26, true) + view.getUint16(localOffset + 28, true);
       const data = bytes.subarray(dataStart, dataStart + compressedSize);
-      if (method === 0) return data;
+      if (method === 0) {
+        if (data.length > MAX_DOCX_XML_BYTES) throw new Error('Το έγγραφο Word είναι πολύ μεγάλο');
+        return data;
+      }
       if (method === 8) return inflateRaw(data);
       return null;
     }
