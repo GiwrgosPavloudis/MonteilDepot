@@ -55,7 +55,7 @@ check('Εργάτης: 403 στο orgCodes', (await status(`${DB}/orgCodes/anyth
 check('Χωρίς σύνδεση: 403 στον οργανισμό', (await status(`${DB}/organizations/${ORG_ID}`)) === 403);
 
 // ── 2. Λάθος κωδικός ──
-const bad = await signInWithPassword(emailFor('Μαρία'), 'e2e-wrong-pass');
+const bad = await signInWithPassword(emailFor('Μαρία'), 'E2e-wrong-pass!');
 check('2. Λάθος κωδικός: χωρίς token', !bad.idToken && Boolean(bad.error), bad.error?.message);
 check('Άγνωστο email: χωρίς token', !(await signInWithPassword('kaneis@e2e.test', passwordFor('1111'))).idToken);
 check('Κωδικός άλλου χρήστη: χωρίς token', !(await signInWithPassword(emailFor('Μαρία'), passwordFor('9999'))).idToken);
@@ -86,7 +86,7 @@ check('Η Μαρία δεν αλλάζει μόνη της τον ρόλο τη�
 await setClaims(uid, {});
 const legacy = await signInWithPassword(emailFor('Μαρία'), passwordFor('1111'));
 check('5. Λογαριασμός χωρίς claim: το token δεν έχει orgId', decodeToken(legacy.idToken).orgId === undefined);
-const refused = await call('createAccessCode', { label: 'Χ', email: 'x@e2e.test', password: 'e2e-valid-pass', role: 'worker' }, legacy.idToken);
+const refused = await call('createAccessCode', { label: 'Χ', email: 'x@e2e.test', password: 'E2e-valid-pass!', role: 'worker' }, legacy.idToken);
 check('Callable με token χωρίς orgId: «Συνδέσου ξανά»', refused.error?.status === 'PERMISSION_DENIED' && refused.error?.message.includes(AGAIN), JSON.stringify(refused));
 check('Βάση με token χωρίς orgId: 403', (await status(`${FS}/items`, legacy.idToken)) === 403);
 
@@ -189,7 +189,7 @@ check('Χωρίς οριζόντια κύλιση', (await overflow(live)) <= 0)
 check('Χειριστήρια ≥ 44px', (await small(live)).length === 0, (await small(live)).join(', '));
 await live.screenshot({ path: path.join(OUT, '951-login-remembered.png') });
 const password = live.locator('#login-password');
-await password.fill('e2e-1111-pw');
+await password.fill('E2e-1111-pw!');
 check('Ο κωδικός είναι κρυμμένος (type=password)', (await password.getAttribute('type')) === 'password');
 await live.getByRole('button', { name: 'Εμφάνιση κωδικού' }).click();
 check('Το κουμπί «Εμφάνιση κωδικού» τον δείχνει (type=text)', (await password.getAttribute('type')) === 'text' && (await live.getByRole('button', { name: 'Απόκρυψη κωδικού' }).count()) === 1);
@@ -198,7 +198,7 @@ check('…και ξανά κρυμμένος', (await password.getAttribute('typ
 
 // 6ε. Λάθος στοιχεία στην οθόνη: ίδιο μήνυμα, άδειος κωδικός, μένει στη σύνδεση.
 const wrongCases = [
-  ['λάθος κωδικός', emailFor('Μαρία'), 'e2e-wrong-pass'],
+  ['λάθος κωδικός', emailFor('Μαρία'), 'E2e-wrong-pass!'],
   ['άγνωστο email', 'kaneis@e2e.test', passwordFor('1111')],
 ];
 const uiOutcomes = [];

@@ -8,8 +8,8 @@ import { useStock } from '../context/StockContext';
 import { ROLE_LABEL } from '../lib/roles';
 import type { Role } from '../types';
 
-const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 128;
+import { MAX_PASSWORD_LENGTH, passwordProblem } from '../lib/password';
+import { PasswordHint } from './PasswordHint';
 
 const ROLE_HINT: Record<Role, string> = {
   worker: 'Βλέπει το Απόθεμα και κάνει αναφορές.',
@@ -61,8 +61,9 @@ export const AccessCodesView: React.FC = () => {
   };
 
   const handlePanelSubmit = async (id: string, name: string, kind: Panel['kind']) => {
-    if (kind === 'password' && (panelValue.length < MIN_PASSWORD_LENGTH || panelValue.length > MAX_PASSWORD_LENGTH)) {
-      setPanelError(`Ο κωδικός πρέπει να έχει από ${MIN_PASSWORD_LENGTH} έως ${MAX_PASSWORD_LENGTH} χαρακτήρες.`);
+    const weak = kind === 'password' ? passwordProblem(panelValue) : null;
+    if (weak) {
+      setPanelError(weak);
       return;
     }
     setPanelSaving(true);
@@ -223,14 +224,13 @@ export const AccessCodesView: React.FC = () => {
 
           <div>
             <label className="label" htmlFor="new-user-password">
-              Αρχικός κωδικός (τουλάχιστον {MIN_PASSWORD_LENGTH} χαρακτήρες) *
+              Αρχικός κωδικός *
             </label>
             <div className="relative">
               <input
                 id="new-user-password"
                 type={showPassword ? 'text' : 'password'}
                 required
-                minLength={MIN_PASSWORD_LENGTH}
                 maxLength={MAX_PASSWORD_LENGTH}
                 autoComplete="new-password"
                 autoCapitalize="none"
@@ -250,6 +250,7 @@ export const AccessCodesView: React.FC = () => {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
+            <PasswordHint value={password} id="new-user-password-hint" />
           </div>
 
           <div>
@@ -434,7 +435,7 @@ export const AccessCodesView: React.FC = () => {
                     >
                       <label htmlFor={`panel-${entry.id}`} className="label">
                         {open === 'password'
-                          ? `Νέος κωδικός για ${entry.label} (τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες)`
+                          ? `Νέος κωδικός για ${entry.label}`
                           : `Email για ${entry.label}`}
                       </label>
                       <div className="relative">
@@ -467,6 +468,7 @@ export const AccessCodesView: React.FC = () => {
                           </button>
                         )}
                       </div>
+                      {open === 'password' && <PasswordHint value={panelValue} />}
                       {panelError && <p className="text-[11.5px] font-medium text-danger">{panelError}</p>}
                       <p className="text-[11px] leading-5 text-fg-3">
                         {open === 'password'

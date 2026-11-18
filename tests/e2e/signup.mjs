@@ -104,6 +104,9 @@ const invalid = {
   'κενό orgName': request({ orgName: '   ' }),
   'orgName 1 χαρακτήρα': request({ orgName: 'Α' }),
   'κωδικός 7 χαρακτήρες': request({ password: '1234567' }),
+  'κωδικός χωρίς κεφαλαίο': request({ password: 'abcdefg1!' }),
+  'κωδικός χωρίς σύμβολο': request({ password: 'Abcdefgh1' }),
+  'κωδικός με ελληνικό κεφαλαίο': request({ password: 'Αβγδεζη!1' }),
   'άκυρο email': request({ email: 'not-an-email' }),
   'κενό όνομα': request({ name: '' }),
 };

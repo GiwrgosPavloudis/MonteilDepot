@@ -34,7 +34,7 @@ describe('σχέδιο εγγραφών (χωρίς βάση)', () => {
   const admin = { adminLabel: ' Μαρία ', adminEmail: '  Maria@Example.COM ' };
 
   it('δύο εγγραφές: ο οργανισμός και ο Διαχειριστής μέσα του, χωρίς orgCodes και nameIndex', () => {
-    const plan = planOrganization({ name: '  Καθαρότητα   ΑΕ ', ...admin, adminPassword: 'κωδικός-δοκιμής' });
+    const plan = planOrganization({ name: '  Καθαρότητα   ΑΕ ', ...admin, adminPassword: 'Test-password-1!' });
     assert.equal(plan.name, 'Καθαρότητα ΑΕ');
     assert.equal(plan.adminLabel, 'Μαρία');
     assert.equal(plan.adminEmail, 'maria@example.com');
@@ -47,7 +47,7 @@ describe('σχέδιο εγγραφών (χωρίς βάση)', () => {
     assert.deepEqual(plan.writes[1].data.orgId, plan.orgId);
     assert.deepEqual(plan.writes[1].data.email, 'maria@example.com');
     const text = JSON.stringify(plan);
-    for (const forbidden of ['orgCodes', 'nameIndex', 'salt', 'hash', 'κωδικός-δοκιμής', 'password']) {
+    for (const forbidden of ['orgCodes', 'nameIndex', 'salt', 'hash', 'Test-password-1!', 'password']) {
       assert.ok(!text.includes(forbidden), forbidden);
     }
   });
@@ -64,7 +64,7 @@ describe('σχέδιο εγγραφών (χωρίς βάση)', () => {
     assert.throws(() => planOrganization({ ...ok, adminLabel: '  ' }), /Διαχειριστή/);
     assert.throws(() => planOrganization({ ...ok, adminEmail: 'maria' }), /email/);
     assert.throws(() => planOrganization({ ...ok, adminEmail: 'a b@c.gr' }), /email/);
-    assert.throws(() => planOrganization({ ...ok, adminPassword: '1234567' }), /τουλάχιστον 8/);
+    assert.throws(() => planOrganization({ ...ok, adminPassword: '1234567' }), /8–128 χαρακτήρες/);
     assert.throws(() => planOrganization(ok, { orgId: 'a/b' }), /id οργανισμού/);
   });
 });
@@ -92,17 +92,17 @@ describe('createOrganization (ψεύτικα Auth και βάση)', () => {
     };
     return { calls, created, written, target: { auth, db } as unknown as Parameters<typeof createOrganization>[0] };
   };
-  const input = { name: 'Α', adminLabel: 'Μαρία', adminEmail: 'maria@example.com', adminPassword: 'κωδικός-δοκιμής' };
+  const input = { name: 'Α', adminLabel: 'Μαρία', adminEmail: 'maria@example.com', adminPassword: 'Test-password-1!' };
 
   it('createUser με email, κωδικό και displayName, claim orgId, έγγραφο accessCodes/{uid} με email', async () => {
     const { calls, created, written, target } = fakeTarget();
     const org = await createOrganization(target, input, { orgId: 'org1' });
-    assert.deepEqual(created, [{ email: 'maria@example.com', password: 'κωδικός-δοκιμής', displayName: 'Μαρία' }]);
+    assert.deepEqual(created, [{ email: 'maria@example.com', password: 'Test-password-1!', displayName: 'Μαρία' }]);
     assert.deepEqual(calls, ['createUser', 'claims uid1 {"orgId":"org1"}']);
     assert.equal(org.adminUid, 'uid1');
     assert.deepEqual(Object.keys(written), ['organizations/org1', 'organizations/org1/accessCodes/uid1']);
     assert.equal((written['organizations/org1/accessCodes/uid1'] as { email: string }).email, 'maria@example.com');
-    assert.ok(!JSON.stringify([org, written]).includes('κωδικός-δοκιμής'));
+    assert.ok(!JSON.stringify([org, written]).includes('Test-password-1!'));
   });
 
   it('αν αποτύχει η εγγραφή, σβήνεται ο χρήστης Auth', async () => {

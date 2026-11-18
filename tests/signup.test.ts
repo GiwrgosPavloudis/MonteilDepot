@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { attemptKey, clientIp, processSignup, recordSignupAttempt, SIGNUP_LIMIT, SignupError, validateSignup } from '../functions/src/signup-logic.ts';
 import type { SignupDeps } from '../functions/src/signup-logic.ts';
 
-const GOOD = { orgName: '  Monteil  ', name: ' Μαρία ', email: '  Maria@Example.COM ', password: 'secret-pass' };
+const GOOD = { orgName: '  Monteil  ', name: ' Μαρία ', email: '  Maria@Example.COM ', password: 'Secret-pass!' };
 
 const rejects = (data: unknown, pattern: RegExp) =>
   assert.throws(
@@ -14,7 +14,7 @@ const rejects = (data: unknown, pattern: RegExp) =>
 
 describe('requestSignup: έλεγχος εισόδου', () => {
   it('δέχεται έγκυρα στοιχεία και τα καθαρίζει', () => {
-    assert.deepEqual(validateSignup(GOOD), { orgName: 'Monteil', name: 'Μαρία', email: 'maria@example.com', password: 'secret-pass' });
+    assert.deepEqual(validateSignup(GOOD), { orgName: 'Monteil', name: 'Μαρία', email: 'maria@example.com', password: 'Secret-pass!' });
   });
 
   it('όρια εταιρείας 2–80 και ονόματος 2–60 (μετά το trim)', () => {
@@ -29,14 +29,14 @@ describe('requestSignup: έλεγχος εισόδου', () => {
 
   it('άκυρο email και σύντομος κωδικός', () => {
     for (const email of ['', 'abc', 'a@b', 'a b@c.gr', 42, null]) rejects({ ...GOOD, email }, /email/);
-    rejects({ ...GOOD, password: '1234567' }, /8 χαρακτήρες/);
+    rejects({ ...GOOD, password: 'Aa!4567' }, /8–128 χαρακτήρες/);
     rejects({ ...GOOD, password: undefined }, /8 χαρακτήρες/);
-    assert.equal(validateSignup({ ...GOOD, password: '12345678' }).password, '12345678');
+    assert.equal(validateSignup({ ...GOOD, password: 'Abcdefg!' }).password, 'Abcdefg!');
   });
 
   it('κωδικός έως 128 χαρακτήρες', () => {
-    assert.equal(validateSignup({ ...GOOD, password: 'p'.repeat(128) }).password.length, 128);
-    rejects({ ...GOOD, password: 'p'.repeat(129) }, /128 χαρακτήρες/);
+    assert.equal(validateSignup({ ...GOOD, password: 'P!' + 'p'.repeat(126) }).password.length, 128);
+    rejects({ ...GOOD, password: 'P!' + 'p'.repeat(127) }, /128 χαρακτήρες/);
   });
 
   it('χωρίς δεδομένα ή με λάθος τύπους δεν σκάει', () => {
@@ -126,9 +126,9 @@ describe('requestSignup: ροή', () => {
   it('φτιάχνει λογαριασμό και αίτηση, επιστρέφει { ok: true }', async () => {
     const { deps, calls } = makeDeps();
     assert.deepEqual(await processSignup(deps, GOOD), { ok: true });
-    assert.deepEqual(calls.created, [{ email: 'maria@example.com', password: 'secret-pass', displayName: 'Μαρία' }]);
+    assert.deepEqual(calls.created, [{ email: 'maria@example.com', password: 'Secret-pass!', displayName: 'Μαρία' }]);
     assert.deepEqual(calls.written, [{ uid: 'uid-1', orgName: 'Monteil', name: 'Μαρία', email: 'maria@example.com' }]);
-    assert.equal(JSON.stringify(calls.written).includes('secret-pass'), false, 'ο κωδικός δεν γράφεται στην αίτηση');
+    assert.equal(JSON.stringify(calls.written).includes('Secret-pass!'), false, 'ο κωδικός δεν γράφεται στην αίτηση');
     assert.deepEqual(calls.deleted, []);
   });
 

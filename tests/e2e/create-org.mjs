@@ -22,9 +22,9 @@ const HINT = 'Δεν έχεις λογαριασμό; Ζήτησε από τον
 // Το δοκιμαστικό σετ, ρητά: ποτέ το κανονικό (8080/9099) ή η παραγωγή.
 const TEST_ENV = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8180', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9199', GCLOUD_PROJECT: 'demo-stocktracer' };
 const ADMIN_EMAIL = 'maria.admin@e2e.test';
-const ADMIN_PASSWORD = 'e2e-admin-pass-1';
+const ADMIN_PASSWORD = 'E2e-admin-pass-1!';
 const NIKOS_EMAIL = 'nikos@e2e.test';
-const NIKOS_PASSWORD = 'e2e-nikos-pass-1';
+const NIKOS_PASSWORD = 'E2e-nikos-pass-1!';
 
 const results = [];
 let failures = 0;
@@ -126,7 +126,7 @@ await adminPhone.locator('#new-user-name').fill('Νίκος');
 await adminPhone.locator('#new-user-email').fill(NIKOS_EMAIL);
 await adminPhone.locator('#new-user-password').fill('short');
 await adminPhone.getByRole('button', { name: 'Προσθήκη', exact: true }).click();
-check('Κωδικός < 8 χαρακτήρες: μήνυμα, δεν δημιουργείται', await adminPhone.getByText('τουλάχιστον 8 χαρακτήρες').first().waitFor({ timeout: 5000 }).then(() => true, () => false) && (await list(`${orgFs(first.orgId)}/accessCodes`)).length === 1);
+check('Κωδικός < 8 χαρακτήρες: μήνυμα, δεν δημιουργείται', await adminPhone.getByText('Ο κωδικός θέλει 8–128 χαρακτήρες').first().waitFor({ timeout: 5000 }).then(() => true, () => false) && (await list(`${orgFs(first.orgId)}/accessCodes`)).length === 1);
 await adminPhone.locator('#new-user-password').fill(NIKOS_PASSWORD);
 await adminPhone.getByRole('button', { name: 'Προσθήκη', exact: true }).click();
 const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
@@ -146,7 +146,7 @@ check('…με τις καρτέλες Εργάτη', (await tabs(workerPhone)) 
 
 // ── 3. Λάθος email ή κωδικός: ίδια απάντηση και ίδια συμπεριφορά ──
 const cases = [
-  ['λάθος κωδικός', ADMIN_EMAIL, 'e2e-wrong-pass'],
+  ['λάθος κωδικός', ADMIN_EMAIL, 'E2e-wrong-pass!'],
   ['άγνωστο email', 'kaneis@e2e.test', ADMIN_PASSWORD],
   ['κωδικός άλλου χρήστη', ADMIN_EMAIL, NIKOS_PASSWORD],
 ];
@@ -167,18 +167,18 @@ for (const [, email, password] of cases) {
     inside: await nav(page).count(),
     email: (await page.locator('#login-email').inputValue()) === email,
   }));
-  if (email === ADMIN_EMAIL && password === 'e2e-wrong-pass') await page.screenshot({ path: path.join(OUT, '704-login-wrong.png') });
+  if (email === ADMIN_EMAIL && password === 'E2e-wrong-pass!') await page.screenshot({ path: path.join(OUT, '704-login-wrong.png') });
   await page.context().close();
 }
 cases.forEach(([name], i) => check(`3. API, ${name}: καμένο, χωρίς token`, apiOutcomes[i] === 'true', apiOutcomes[i]));
 check('Οθόνη: ίδια εικόνα και στις τρεις περιπτώσεις (μήνυμα, άδειος κωδικός, μένει στη σύνδεση)', new Set(uiOutcomes).size === 1 && JSON.parse(uiOutcomes[0]).shown && JSON.parse(uiOutcomes[0]).password === '' && JSON.parse(uiOutcomes[0]).inside === 0, uiOutcomes.join(' | '));
 
 // ── 4. Καμία δημόσια εγγραφή ──
-const direct = await fetch(`${FN}/registerCode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { label: 'Χάκερ', email: 'hacker@e2e.test', password: 'e2e-hacker-pass' } }) });
+const direct = await fetch(`${FN}/registerCode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { label: 'Χάκερ', email: 'hacker@e2e.test', password: 'E2e-hacker-pass!' } }) });
 const directBody = await direct.text();
 // Ο emulator απαντά σε άγνωστη function με σφάλμα (όχι πάντα 404)· στην παραγωγή απλώς δεν υπάρχει endpoint.
 check('4. Απευθείας registerCode: σφάλμα, χωρίς token', direct.status >= 400 && !directBody.includes('"result"') && !directBody.includes('token'), `${direct.status} ${directBody.slice(0, 80)}`);
-const anonymous = await call('createAccessCode', { label: 'Ανώνυμος', email: 'anon@e2e.test', password: 'e2e-anon-pass', role: 'admin' });
+const anonymous = await call('createAccessCode', { label: 'Ανώνυμος', email: 'anon@e2e.test', password: 'E2e-anon-pass!', role: 'admin' });
 check('createAccessCode χωρίς σύνδεση: UNAUTHENTICATED ή PERMISSION_DENIED', ['UNAUTHENTICATED', 'PERMISSION_DENIED'].includes(anonymous.error?.status), JSON.stringify(anonymous));
 const built = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../functions/lib/index.js'), 'utf8');
 check('…και δεν υπάρχει στις functions που ανεβαίνουν (functions/lib/index.js)', !built.includes('registerCode'));
@@ -202,26 +202,26 @@ check('…που υπάρχουν μόνο με FUNCTIONS_EMULATOR=true (η πρ
 check('…και δεν γράφτηκε χρήστης', (await list(`${orgFs(first.orgId)}/accessCodes`)).length === 2);
 
 // ── 5. Δεύτερος οργανισμός ──
-const second = runScript(createArgs('Καθαρότητα ΑΕ', 'Μαρία', 'maria.admin2@e2e.test', 'e2e-admin-pass-2'));
+const second = runScript(createArgs('Καθαρότητα ΑΕ', 'Μαρία', 'maria.admin2@e2e.test', 'E2e-admin-pass-2!'));
 check('5. Δεύτερη εκτέλεση, ίδιο όνομα οργανισμού και Διαχειριστή, άλλο email: νέος οργανισμός', second.status === 0 && second.orgId && second.orgId !== first.orgId, second.stderr.trim().slice(0, 200));
-const secondSession = await signInWithPassword('maria.admin2@e2e.test', 'e2e-admin-pass-2');
+const secondSession = await signInWithPassword('maria.admin2@e2e.test', 'E2e-admin-pass-2!');
 check('Κάθε «Μαρία» μπαίνει στον δικό της οργανισμό', decodeToken(adminSession.idToken).orgId === first.orgId && decodeToken(secondSession.idToken).orgId === second.orgId && adminSession.localId !== secondSession.localId);
 check('Ο πρώτος οργανισμός δεν άλλαξε (2 χρήστες), ο δεύτερος έχει μόνο τον Διαχειριστή του', (await list(`${orgFs(first.orgId)}/accessCodes`)).length === 2 && (await list(`${orgFs(second.orgId)}/accessCodes`)).length === 1);
-check('Ο κωδικός του ενός δεν ανοίγει τον άλλον', !(await signInWithPassword('maria.admin2@e2e.test', ADMIN_PASSWORD)).idToken && !(await signInWithPassword(ADMIN_EMAIL, 'e2e-admin-pass-2')).idToken);
+check('Ο κωδικός του ενός δεν ανοίγει τον άλλον', !(await signInWithPassword('maria.admin2@e2e.test', ADMIN_PASSWORD)).idToken && !(await signInWithPassword(ADMIN_EMAIL, 'E2e-admin-pass-2!')).idToken);
 check('Ο Διαχειριστής του δεύτερου δεν βλέπει τους χρήστες του πρώτου', (await fetch(`${orgFs(first.orgId)}/accessCodes`, { headers: { Authorization: `Bearer ${secondSession.idToken}` } })).status === 403);
 check('Δύο οργανισμοί, κανένα orgCodes', (await list(`${DB}/organizations`)).length === 2 && (await list(`${DB}/orgCodes`)).length === 0);
 
 // Ίδιο email: αποτυγχάνει και δεν αφήνει τίποτα πίσω.
 const beforeDup = await snapshotDb();
 const usersBeforeDup = await authUserCount();
-const dup = runScript(createArgs('Άλλος', 'Άλλη', ADMIN_EMAIL, 'e2e-other-pass-1'));
+const dup = runScript(createArgs('Άλλος', 'Άλλη', ADMIN_EMAIL, 'E2e-other-pass-1!'));
 check('Ίδιο email με υπάρχοντα χρήστη: το script αποτυγχάνει', dup.status === 1 && dup.stderr.includes('δεν δημιουργήθηκε'), dup.stderr.trim().slice(0, 160));
 check('…και δεν γράφτηκε τίποτα', (await snapshotDb()) === beforeDup && (await authUserCount()) === usersBeforeDup);
 
 // ── 6. --dry-run: τίποτα δεν γράφεται ──
 const beforeDry = await snapshotDb();
 const usersBeforeDry = await authUserCount();
-const DRY_PASSWORD = 'e2e-dry-secret-1';
+const DRY_PASSWORD = 'E2e-dry-secret-1!';
 const dry = runScript(createArgs('Ξηρή Δοκιμή', 'Ελένη', 'eleni@e2e.test', DRY_PASSWORD).concat('--dry-run'));
 check('6. --dry-run: τελείωσε κανονικά και λέει ότι δεν γράφει', dry.status === 0 && dry.stdout.includes('--dry-run: δεν γράφεται τίποτα'), dry.stderr.trim().slice(0, 200));
 check('…δείχνει τις 2 εγγραφές και τον χρήστη Auth', (dry.stdout.match(/^ {2}Firestore: /gm) ?? []).length === 2 && dry.stdout.includes('  Auth: χρήστης eleni@e2e.test'));
@@ -234,15 +234,15 @@ const refused = (args, text) => {
   const run = runScript(args);
   return run.status === 1 && run.stderr.includes(text);
 };
-check('7. Χωρίς --email: Χρήση', refused(['--org', 'Χ', '--name', 'Ψ', '--password', 'e2e-valid-pass'], 'Χρήση'));
-check('Άκυρο email: άρνηση', refused(createArgs('Χ', 'Ψ', 'xyz', 'e2e-valid-pass').concat('--dry-run'), 'email'));
-check('Κωδικός < 8 χαρακτήρες: άρνηση', refused(createArgs('Χ', 'Ψ', 'x@e2e.test', '1234567').concat('--dry-run'), 'τουλάχιστον 8'));
-check('Άγνωστο όρισμα: Χρήση', refused([...createArgs('Χ', 'Ψ', 'x@e2e.test', 'e2e-valid-pass'), '--pin', '1234'], 'Χρήση'));
+check('7. Χωρίς --email: Χρήση', refused(['--org', 'Χ', '--name', 'Ψ', '--password', 'E2e-valid-pass!'], 'Χρήση'));
+check('Άκυρο email: άρνηση', refused(createArgs('Χ', 'Ψ', 'xyz', 'E2e-valid-pass!').concat('--dry-run'), 'email'));
+check('Κωδικός < 8 χαρακτήρες: άρνηση', refused(createArgs('Χ', 'Ψ', 'x@e2e.test', '1234567').concat('--dry-run'), 'θέλει 8–128'));
+check('Άγνωστο όρισμα: Χρήση', refused([...createArgs('Χ', 'Ψ', 'x@e2e.test', 'E2e-valid-pass!'), '--pin', '1234'], 'Χρήση'));
 const noPrompt = runScript(createArgs('Χ', 'Ψ', 'x2@e2e.test'));
-check('Χωρίς --password και χωρίς τερματικό: άρνηση, τίποτα δεν γράφεται', noPrompt.status === 1 && noPrompt.stderr.includes('τερματικό') && !(await signInWithPassword('x2@e2e.test', 'e2e-valid-pass')).idToken);
-const unclear = spawnSync(process.execPath, [SCRIPT, ...createArgs('Χ', 'Ψ', 'x@e2e.test', 'e2e-valid-pass')], { env: { ...process.env, FIRESTORE_EMULATOR_HOST: '', FIREBASE_AUTH_EMULATOR_HOST: '', GCLOUD_PROJECT: '' }, encoding: 'utf8' });
+check('Χωρίς --password και χωρίς τερματικό: άρνηση, τίποτα δεν γράφεται', noPrompt.status === 1 && noPrompt.stderr.includes('τερματικό') && !(await signInWithPassword('x2@e2e.test', 'E2e-valid-pass!')).idToken);
+const unclear = spawnSync(process.execPath, [SCRIPT, ...createArgs('Χ', 'Ψ', 'x@e2e.test', 'E2e-valid-pass!')], { env: { ...process.env, FIRESTORE_EMULATOR_HOST: '', FIREBASE_AUTH_EMULATOR_HOST: '', GCLOUD_PROJECT: '' }, encoding: 'utf8' });
 check('Χωρίς emulator ή project: αρνείται', unclear.status === 1 && unclear.stderr.includes('Δεν είναι σαφές'), unclear.stderr.trim().slice(0, 120));
-const half = spawnSync(process.execPath, [SCRIPT, ...createArgs('Χ', 'Ψ', 'x@e2e.test', 'e2e-valid-pass')], { env: { ...process.env, FIRESTORE_EMULATOR_HOST: '127.0.0.1:8180', FIREBASE_AUTH_EMULATOR_HOST: '', GCLOUD_PROJECT: '' }, encoding: 'utf8' });
+const half = spawnSync(process.execPath, [SCRIPT, ...createArgs('Χ', 'Ψ', 'x@e2e.test', 'E2e-valid-pass!')], { env: { ...process.env, FIRESTORE_EMULATOR_HOST: '127.0.0.1:8180', FIREBASE_AUTH_EMULATOR_HOST: '', GCLOUD_PROJECT: '' }, encoding: 'utf8' });
 check('Μόνο με FIRESTORE_EMULATOR_HOST: αρνείται', half.status === 1 && half.stderr.includes('και τα δύο'));
 check('…και σε όλες τις περιπτώσεις δεν γράφτηκε τίποτα', (await snapshotDb()) === beforeDry && (await authUserCount()) === usersBeforeDry);
 

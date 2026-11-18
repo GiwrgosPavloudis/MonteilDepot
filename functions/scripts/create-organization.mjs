@@ -14,7 +14,7 @@ import './require-node.mjs';
 import { resolveTarget, connect } from './target.mjs';
 
 const { createOrganization, planOrganization } = await import('../src/create-org.ts');
-const { MIN_PASSWORD_LENGTH } = await import('../src/org-logic.ts');
+const { PASSWORD_REQUIREMENTS_MESSAGE } = await import('../src/org-logic.ts');
 
 const USAGE =
   'Χρήση: create-organization.mjs --org "<όνομα οργανισμού>" --name "<όνομα Διαχειριστή>" --email <email> [--password <κωδικός>] [--dry-run]';
@@ -92,7 +92,7 @@ if (dryRun) {
 let adminPassword = options['--password'];
 try {
   if (adminPassword === undefined) {
-    adminPassword = await askPassword(`Κωδικός Διαχειριστή (τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες): `);
+    adminPassword = await askPassword(`Κωδικός Διαχειριστή (${PASSWORD_REQUIREMENTS_MESSAGE}): `);
     if (adminPassword !== (await askPassword('Ξανά ο κωδικός: '))) throw new Error('Οι κωδικοί δεν ταιριάζουν.');
   }
 } catch (err) {

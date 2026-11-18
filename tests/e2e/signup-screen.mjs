@@ -20,7 +20,7 @@ process.on('uncaughtException', die);
 process.on('unhandledRejection', die);
 
 const EMAIL = `apply-${Date.now()}@e2e.test`;
-const PASSWORD = 'e2e-apply-pass';
+const PASSWORD = 'E2e-apply-pass!';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
 const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
 const page = await ctx.newPage();

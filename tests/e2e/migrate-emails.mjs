@@ -120,10 +120,10 @@ check('Ο άλλος οργανισμός δεν άγγιξε', !(await ownerGet
 // ── 5. Οι σύνδεσμοι δουλεύουν: ορισμός κωδικού και σύνδεση με το ίδιο uid ──
 const oobOf = (email) => new URL(links.find((l) => l.includes(`,${email},`)).split(',').pop().replace(/^"|"$/g, '')).searchParams.get('oobCode');
 const setPassword = async (email, newPassword) => (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=demo-api-key`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oobCode: oobOf(email), newPassword }) })).json();
-check('5. Ο σύνδεσμος του Νίκου ορίζει κωδικό', (await setPassword(NIKOS_EMAIL, 'e2e-nikos-new-pass')).email === NIKOS_EMAIL);
-check('Ο σύνδεσμος της Μαρίας ορίζει κωδικό', (await setPassword(MARIA_EMAIL, 'e2e-maria-new-pass')).email === MARIA_EMAIL);
-const nikosSession = await signInWithPassword(NIKOS_EMAIL, 'e2e-nikos-new-pass');
-const mariaSession = await signInWithPassword(MARIA_EMAIL, 'e2e-maria-new-pass');
+check('5. Ο σύνδεσμος του Νίκου ορίζει κωδικό', (await setPassword(NIKOS_EMAIL, 'E2e-nikos-new-pass!')).email === NIKOS_EMAIL);
+check('Ο σύνδεσμος της Μαρίας ορίζει κωδικό', (await setPassword(MARIA_EMAIL, 'E2e-maria-new-pass!')).email === MARIA_EMAIL);
+const nikosSession = await signInWithPassword(NIKOS_EMAIL, 'E2e-nikos-new-pass!');
+const mariaSession = await signInWithPassword(MARIA_EMAIL, 'E2e-maria-new-pass!');
 check('Ο Νίκος συνδέεται με email/κωδικό, με το ΙΔΙΟ uid και orgId στο token', nikosSession.localId === 'old-nikos' && decodeToken(nikosSession.idToken).orgId === ORG, nikosSession.error?.message);
 check('Η σύνδεση με email δίνει orgId, από τον ίδιο τον λογαριασμό (το παλιό custom token δεν υπάρχει πια)', decodeToken(nikosSession.idToken).orgId === ORG && (await auth.getUser('old-nikos')).customClaims?.orgId === ORG);
 check('Η Μαρία συνδέεται, με το ΙΔΙΟ uid και orgId στο token', mariaSession.localId === 'old-maria' && decodeToken(mariaSession.idToken).orgId === ORG, mariaSession.error?.message);
@@ -132,7 +132,7 @@ check('Ο Νίκος διαβάζει τα δεδομένα του οργανι�
 check('…ως Εργάτης: δεν διαβάζει το Ιστορικό', (await fetch(`${orgFs(ORG)}/movements`, { headers: as(nikosSession) })).status === 403);
 check('Η Μαρία κράτησε τον ρόλο Διαχειριστή: διαβάζει το Ιστορικό', (await fetch(`${orgFs(ORG)}/movements`, { headers: as(mariaSession) })).status === 200);
 check('…και δεν βλέπει τον άλλον οργανισμό', (await fetch(`${orgFs(OTHER_ORG)}/items`, { headers: as(mariaSession) })).status === 403);
-check('Οι callables τούς αναγνωρίζουν (ρόλος από το έγγραφο)', (await call('createAccessCode', { label: 'Χ', email: 'x-mig@e2e.test', password: 'e2e-valid-pass', role: 'worker' }, nikosSession.idToken)).error?.status === 'PERMISSION_DENIED' && (await call('createAccessCode', { label: 'Νέος', email: 'neos-mig@e2e.test', password: 'e2e-valid-pass', role: 'worker' }, mariaSession.idToken)).result?.id !== undefined);
+check('Οι callables τούς αναγνωρίζουν (ρόλος από το έγγραφο)', (await call('createAccessCode', { label: 'Χ', email: 'x-mig@e2e.test', password: 'E2e-valid-pass!', role: 'worker' }, nikosSession.idToken)).error?.status === 'PERMISSION_DENIED' && (await call('createAccessCode', { label: 'Νέος', email: 'neos-mig@e2e.test', password: 'E2e-valid-pass!', role: 'worker' }, mariaSession.idToken)).result?.id !== undefined);
 
 // ── 6. Ξανατρέξιμο: idempotent ──
 const afterFirst = { nikos: await docState('old-nikos'), maria: await docState('old-maria'), giorgos: await docState('old-giorgos') };
@@ -140,7 +140,7 @@ rmSync(file('reset-links.csv'));
 const again = run([]);
 check('6. Ξανατρέξιμο: τελείωσε κανονικά, όλα «ήδη εντάξει»', again.status === 0 && (again.stdout.match(/ήδη εντάξει/g) ?? []).length === 3, (again.stderr || again.stdout).trim().slice(-300));
 check('…τίποτα δεν ξαναγράφτηκε (ίδια ώρα αλλαγής εγγράφων)', (await docState('old-nikos')) === afterFirst.nikos && (await docState('old-maria')) === afterFirst.maria);
-check('…ο κωδικός που ορίστηκε ισχύει ακόμη', Boolean((await signInWithPassword(NIKOS_EMAIL, 'e2e-nikos-new-pass')).idToken));
+check('…ο κωδικός που ορίστηκε ισχύει ακόμη', Boolean((await signInWithPassword(NIKOS_EMAIL, 'E2e-nikos-new-pass!')).idToken));
 check('…και βγήκαν νέοι σύνδεσμοι', existsSync(file('reset-links.csv')) && readFileSync(file('reset-links.csv'), 'utf8').trim().split(/\r?\n/).length === 4);
 rmSync(file('reset-links.csv'));
 const noLinks = run(['--no-links']);
