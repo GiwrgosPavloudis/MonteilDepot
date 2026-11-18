@@ -507,6 +507,24 @@ npm install --prefix functions
 
 Για email από δικό σας domain, φτιάξτε `functions/.env` με `EMAIL_FROM`.
 
+**Ειδοποίηση για νέα αίτηση εγγραφής:** κάθε νέο `signupRequests/{uid}` στέλνει email στον ιδιοκτήτη (function
+`notifyOnSignupRequest`, θέμα «Νέα αίτηση εγγραφής: <εταιρεία>», με έτοιμες εντολές έγκρισης/απόρριψης). Ίδιος
+αποστολέας με τις ειδοποιήσεις (`functions/src/email.ts`). Ρύθμιση:
+
+```powershell
+firebase functions:secrets:set RESEND_API_KEY        # το κλειδί API του Resend (το ίδιο με των ειδοποιήσεων)
+Add-Content functions/.env 'OWNER_NOTIFY_EMAIL=το-email-σου@example.com'
+```
+
+- Το `functions/.env` δεν μπαίνει ποτέ στο git (`.gitignore`: `functions/.env*`). Αντίγραψε το `functions/.env.example` (κενό
+  `OWNER_NOTIFY_EMAIL=`) και συμπλήρωσέ το τοπικά.
+- Το `OWNER_NOTIFY_EMAIL` είναι παράμετρος (`defineString`): αν λείπει από το `functions/.env`, το deploy τη ζητά. Δεν
+  υπάρχει στον κώδικα.
+- Χωρίς `EMAIL_FROM` ο αποστολέας είναι το `onboarding@resend.dev`, που στέλνει **μόνο** στο email του λογαριασμού
+  Resend: βάλε εκείνο το email στο `OWNER_NOTIFY_EMAIL`, ή επιβεβαίωσε domain και όρισε `EMAIL_FROM`.
+- Αν λείπει το `RESEND_API_KEY` ή το `OWNER_NOTIFY_EMAIL`, γράφεται προειδοποίηση στα logs και η αίτηση δεν επηρεάζεται.
+  Στον emulator δεν στέλνεται email, μόνο log.
+
 **2. Deploy, με αυτή τη σειρά**
 
 ```powershell

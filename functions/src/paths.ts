@@ -66,3 +66,6 @@ export const orgStoragePrefix = (orgId: string): string => `organizations/${segm
 
 /** Η διαδρομή ενός trigger ανά οργανισμό, π.χ. «organizations/{orgId}/movements/{movementId}». */
 export const orgTriggerPath = (name: DataCollection, param: string): string => `organizations/{orgId}/${name}/{${param}}`;
+
+/** Η διαδρομή ενός trigger σε συλλογή του root (μόνο για την ειδοποίηση νέας αίτησης), π.χ. «signupRequests/{uid}». */
+export const globalTriggerPath = (name: GlobalCollection, param: string): string => `${name}/{${param}}`;

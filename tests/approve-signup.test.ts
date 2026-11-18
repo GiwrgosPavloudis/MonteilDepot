@@ -261,7 +261,15 @@ describe('email', () => {
     const outcome = await boom('a@b.gr', 's', 't');
     assert.equal(outcome.status, 'error');
     assert.ok(!JSON.stringify(outcome).includes('SECRET-KEY'));
-    assert.equal((await createEmailSender({ env: { RESEND_API_KEY: 'k' }, fetchFn: async () => ({ ok: false, status: 403 }), emulator: false })('a@b.gr', 's', 't')).detail, 'HTTP 403');
+    const failing = (res: { ok: boolean; status: number; json?: () => Promise<unknown> }) =>
+      createEmailSender({ env: { RESEND_API_KEY: 'k' }, fetchFn: async () => res, emulator: false })('a@b.gr', 's', 't');
+    assert.equal((await failing({ ok: false, status: 403 })).detail, 'HTTP 403');
+    // Μόνο το name του σφάλματος του Resend: ούτε message ούτε άλλο πεδίο.
+    const body = { statusCode: 403, name: 'validation_error', message: 'You can only send testing emails to your own email address' };
+    assert.equal((await failing({ ok: false, status: 403, json: async () => body })).detail, 'HTTP 403 validation_error');
+    assert.equal((await failing({ ok: false, status: 500, json: async () => ({ message: 'x' }) })).detail, 'HTTP 500');
+    assert.equal((await failing({ ok: false, status: 500, json: async () => Promise.reject(new SyntaxError('bad')) })).detail, 'HTTP 500');
+    assert.equal((await failing({ ok: false, status: 400, json: async () => ({ name: 'a b\nSECRET' }) })).detail, 'HTTP 400');
     assert.equal((await createEmailSender({ env: { RESEND_API_KEY: 'k' }, fetchFn: ok, emulator: false })('oxi', 's', 't')).status, 'skipped-no-address');
   });
 });

@@ -25,7 +25,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import type { DocumentData } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
-import { defineSecret } from 'firebase-functions/params';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -42,16 +41,11 @@ import {
 } from './notify-logic.js';
 import type { Channels, Message, NotificationSettings, ShortageItem } from './notify-logic.js';
 import { isActiveOrg, isFreshEvent, runEach } from './org-logic.js';
+import { createEmailSender } from './email.js';
+import { RESEND_API_KEY, readParam } from './params.js';
 import { orgTriggerPath } from './paths.js';
 import { db, globalCollection, orgStore, requireAdmin } from './shared.js';
 import type { Store } from './shared.js';
-
-const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
-// Αποστολέας: διεύθυνση από domain επιβεβαιωμένο στο Resend (functions/.env → EMAIL_FROM).
-// Το onboarding@resend.dev στέλνει μόνο στο email του λογαριασμού Resend — μόνο για δοκιμή.
-// Απλή μεταβλητή περιβάλλοντος και όχι defineString: οι emulators δεν διαβάζουν σωστά
-// παραμέτρους με προεπιλογή που περιέχει κενά/<>.
-const emailFrom = () => process.env.EMAIL_FROM || 'Monteil Depot <onboarding@resend.dev>';
 
 const IN_EMULATOR = process.env.FUNCTIONS_EMULATOR === 'true';
 
@@ -88,14 +82,6 @@ const adminRecipients = async (store: Store): Promise<Recipient[]> => {
   }));
 };
 
-const readApiKey = () => {
-  try {
-    return RESEND_API_KEY.value() || '';
-  } catch {
-    return '';
-  }
-};
-
 const sendPush = async (store: Store, recipient: Recipient, message: Message): Promise<Delivery> => {
   const { tokens } = recipient.settings;
   if (tokens.length === 0) return { channel: 'push', status: 'skipped-no-device' };
@@ -129,17 +115,15 @@ const sendPush = async (store: Store, recipient: Recipient, message: Message): P
 const sendEmail = async (recipient: Recipient, message: Message): Promise<Delivery> => {
   const to = recipient.settings.email;
   if (!to || !isValidEmail(to)) return { channel: 'email', status: 'skipped-no-address' };
-  const apiKey = readApiKey();
-  if (!apiKey) return { channel: 'email', status: 'skipped-no-key', detail: to };
-
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: emailFrom(), to: [to], subject: message.subject, text: message.text, html: message.html }),
+  // Ίδιος αποστολέας με την ειδοποίηση νέας αίτησης και το script signup-requests (email.ts). Αποστολέας: EMAIL_FROM
+  // (functions/.env)· αλλιώς το onboarding@resend.dev, που στέλνει μόνο στο email του λογαριασμού Resend.
+  const send = createEmailSender({
+    env: { RESEND_API_KEY: readParam(RESEND_API_KEY), EMAIL_FROM: process.env.EMAIL_FROM },
+    fetchFn: (url, init) => fetch(url, init),
+    emulator: false,
   });
-  return res.ok
-    ? { channel: 'email', status: 'sent', detail: to }
-    : { channel: 'email', status: 'error', detail: `HTTP ${res.status}: ${(await res.text()).slice(0, 200)}` };
+  const outcome = await send(to, message.subject, message.text, message.html);
+  return { channel: 'email', ...outcome };
 };
 
 /** Στέλνει από τα ενεργά κανάλια και καταγράφει κάθε προσπάθεια στο notificationLog του οργανισμού. */
