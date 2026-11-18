@@ -42,7 +42,7 @@ import {
 import type { Channels, Message, NotificationSettings, ShortageItem } from './notify-logic.js';
 import { isActiveOrg, isFreshEvent, runEach } from './org-logic.js';
 import { createEmailSender } from './email.js';
-import { RESEND_API_KEY, readParam } from './params.js';
+import { RESEND_API_KEY, readEmailFrom, readParam } from './params.js';
 import { orgTriggerPath } from './paths.js';
 import { db, globalCollection, orgStore, requireAdmin } from './shared.js';
 import type { Store } from './shared.js';
@@ -118,7 +118,7 @@ const sendEmail = async (recipient: Recipient, message: Message): Promise<Delive
   // Ίδιος αποστολέας με την ειδοποίηση νέας αίτησης και το script signup-requests (email.ts). Αποστολέας: EMAIL_FROM
   // (functions/.env)· αλλιώς το onboarding@resend.dev, που στέλνει μόνο στο email του λογαριασμού Resend.
   const send = createEmailSender({
-    env: { RESEND_API_KEY: readParam(RESEND_API_KEY), EMAIL_FROM: process.env.EMAIL_FROM },
+    env: { RESEND_API_KEY: readParam(RESEND_API_KEY), EMAIL_FROM: readEmailFrom() },
     fetchFn: (url, init) => fetch(url, init),
     emulator: false,
   });

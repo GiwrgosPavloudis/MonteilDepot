@@ -34,6 +34,23 @@ describe('ειδοποίηση νέας αίτησης εγγραφής', () => 
     }
   });
 
+  it('το κείμενο έχει αλλαγές γραμμής ανά πεδίο και κενή γραμμή πριν τις εντολές', () => {
+    const { text, html } = buildSignupNotice('uid123', DATA, AT);
+    const lines = text.split('\n');
+    assert.ok(lines.includes('Εταιρεία: Καθαρισμοί Α.Ε.'));
+    assert.ok(lines.includes('Όνομα: Μαρία Ν.'));
+    assert.ok(lines.includes('Email: maria@example.com'));
+    assert.ok(lines.some((l) => l.startsWith('Ώρα: ')));
+    assert.ok(text.includes('\n\nΈγκριση:\nnpm run'));
+    assert.ok(text.includes('\n\nΑπόρριψη:\nnpm run'));
+    assert.ok(html.includes('Εταιρεία: Καθαρισμοί Α.Ε.<br>Όνομα: Μαρία Ν.<br>Email:'));
+    assert.ok(html.includes('<p>Έγκριση:'));
+  });
+
+  it('το html escapάρει τα πεδία του αιτούντος', () => {
+    assert.ok(!buildSignupNotice('u', { ...DATA, orgName: '<b>x</b>' }, AT).html.includes('<b>'));
+  });
+
   it('το θέμα μένει σε μία γραμμή', () => {
     assert.equal(buildSignupNotice('u', { ...DATA, orgName: 'A\r\nBcc: x' }, AT).subject, 'Νέα αίτηση εγγραφής: A Bcc: x');
   });
@@ -54,6 +71,23 @@ describe('ειδοποίηση νέας αίτησης εγγραφής', () => 
     const { deps, calls } = harness({ env: { RESEND_API_KEY: 'k', EMAIL_FROM: 'Monteil <noreply@monteil.gr>' } });
     await notifyNewSignup(deps, 'u', DATA, AT);
     assert.equal(calls[0].body.from, 'Monteil <noreply@monteil.gr>');
+  });
+
+  it('κενό EMAIL_FROM → fallback', async () => {
+    const { deps, calls } = harness({ env: { RESEND_API_KEY: 'k', EMAIL_FROM: '  ' } });
+    await notifyNewSignup(deps, 'u', DATA, AT);
+    assert.equal(calls[0].body.from, 'Monteil Depot <onboarding@resend.dev>');
+  });
+
+  it('σε αποτυχία το log έχει το domain του αποστολέα, όχι παραλήπτη', async () => {
+    const { deps, logs } = harness({
+      env: { RESEND_API_KEY: 'k' },
+      fetchFn: async () => ({ ok: false, status: 403 }),
+    });
+    assert.equal((await notifyNewSignup(deps, 'u', DATA, AT)).status, 'error');
+    const log = logs.join('\n');
+    assert.ok(log.includes('from domain: resend.dev'));
+    assert.ok(!log.includes('owner@example.com'));
   });
 
   it('χωρίς RESEND_API_KEY: προειδοποίηση, καμία αποστολή, κανένα σφάλμα', async () => {
