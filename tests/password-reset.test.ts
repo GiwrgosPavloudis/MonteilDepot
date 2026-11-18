@@ -72,6 +72,19 @@ describe('processPasswordReset', () => {
       assert.equal(sent.length + warns.length, 0);
     });
   }
+  it('σφάλμα με code, message και errorInfo: στο log, χωρίς email, link ή oobCode', async () => {
+    const email = 'victim@example.com';
+    const err = Object.assign(new Error(`Internal error for ${email}: https://x.test/?oobCode=ABC123def&mode=resetPassword`), {
+      code: 'auth/internal-error',
+      errorInfo: { code: 'auth/internal-error', message: `{"error":{"message":"INTERNAL_ERROR","email":"${email}","link":"https://y.test/a?oobCode=ZZZ999"}}` },
+    });
+    const { deps, warns } = harness({ generateLink: async () => Promise.reject(err) });
+    assert.deepEqual(await processPasswordReset(deps, { email }), { ok: true, sent: false });
+    assert.equal(warns.length, 1);
+    const line = warns[0];
+    assert.ok(line.includes('auth/internal-error') && line.includes('INTERNAL_ERROR') && line.includes('message=') && line.includes('errorInfo='));
+    for (const secret of [email, 'victim@', 'https://', 'oobCode=ABC', 'ABC123def', 'ZZZ999']) assert.ok(!line.includes(secret), `το log περιέχει ${secret}`);
+  });
   it('άλλο σφάλμα: ok, μόνο ο κωδικός στο log', async () => {
     const { deps, warns } = harness({ generateLink: async () => Promise.reject(Object.assign(new Error('secret@example.com'), { code: 'auth/internal-error' })) });
     assert.deepEqual(await processPasswordReset(deps, { email: 'a@example.com' }), { ok: true, sent: false });
