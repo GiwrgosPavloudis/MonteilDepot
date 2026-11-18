@@ -143,8 +143,8 @@ await anon.page.getByRole('button', { name: /Δημιουργία λογαρια
 await anon.page.locator('#signup-org').fill('Εταιρεία CSP');
 await anon.page.locator('#signup-name').fill('Νίκος CSP');
 await anon.page.locator('#signup-email').fill(`csp-${Date.now()}@e2e.test`);
-await anon.page.locator('#signup-password').fill('e2e-csp-pass1');
-await anon.page.locator('#signup-confirm').fill('e2e-csp-pass1');
+await anon.page.locator('#signup-password').fill('E2e-csp-pass1!');
+await anon.page.locator('#signup-confirm').fill('E2e-csp-pass1!');
 await anon.page.getByRole('button', { name: 'Υποβολή αίτησης' }).click();
 check('Εγγραφή → οθόνη αναμονής', await seen(anon.page, '[data-signup-status=pending]'));
 await harvest(anon.page);

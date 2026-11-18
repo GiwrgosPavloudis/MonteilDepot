@@ -9,8 +9,9 @@ import {
   MAX_EVENT_AGE_MS,
   MAX_LABEL_LENGTH,
   MAX_PASSWORD_LENGTH,
-  MIN_PASSWORD_LENGTH,
-  passwordLengthProblem,
+  PASSWORD_REQUIREMENTS_MESSAGE,
+  PASSWORD_SPECIAL_CHARACTERS,
+  passwordProblem,
   normalizeLabel,
   runEach,
 } from '../functions/src/org-logic.ts';
@@ -76,15 +77,31 @@ describe('όνομα χρήστη', () => {
   });
 });
 
-describe('όρια κωδικού', () => {
-  it('δέχεται 8 έως 128 χαρακτήρες', () => {
-    assert.equal(passwordLengthProblem('a'.repeat(MIN_PASSWORD_LENGTH)), null);
-    assert.equal(passwordLengthProblem('a'.repeat(MAX_PASSWORD_LENGTH)), null);
-  });
+describe('πολιτική κωδικού (Firebase Auth: 8–128, κεφαλαίο A–Z, σύμβολο)', () => {
+  const good = ['Abcdefg!', 'Σωστός-Κωδικός1A!', 'P!' + 'p'.repeat(MAX_PASSWORD_LENGTH - 2), 'abcdefgH_', 'xxxxxxxX~', 'a B c D #']
+  const bad: Array<[string, unknown]> = [
+    ['πολύ σύντομος', 'Aa!4567'],
+    ['πολύ μακρύς', 'P!' + 'p'.repeat(MAX_PASSWORD_LENGTH - 1)],
+    ['χωρίς κεφαλαίο', 'abcdefg!1'],
+    ['χωρίς σύμβολο', 'Abcdefgh1'],
+    ['μόνο ελληνικό κεφαλαίο', 'Αβγδεζη!1'],
+    ['κενό δεν είναι σύμβολο', 'Abcdefg h'],
+    ['το - δεν είναι σύμβολο', 'Abcdefg-h'],
+    ['το + δεν είναι σύμβολο', 'Abcdefg+h'],
+    ['το = δεν είναι σύμβολο', 'Abcdefg=h'],
+    ['ελληνικό ερωτηματικό όχι σύμβολο', 'Abcdefg;h'],
+    ['όχι κείμενο', 12345678],
+    ['undefined', undefined],
+  ];
+  for (const value of good) it(`δέχεται «${value}»`, () => assert.equal(passwordProblem(value), null));
+  for (const [why, value] of bad) it(`απορρίπτει: ${why}`, () => assert.equal(passwordProblem(value), PASSWORD_REQUIREMENTS_MESSAGE));
 
-  it('απορρίπτει πολύ σύντομο, πολύ μακρύ και μη κείμενο', () => {
-    assert.match(passwordLengthProblem('a'.repeat(MIN_PASSWORD_LENGTH - 1)) ?? '', /τουλάχιστον 8/);
-    assert.match(passwordLengthProblem('a'.repeat(MAX_PASSWORD_LENGTH + 1)) ?? '', /το πολύ 128/);
-    for (const value of [undefined, null, 12345678, {}]) assert.ok(passwordLengthProblem(value));
+  it('ίδιος ορισμός με τον client (src/lib/password.ts)', async () => {
+    const client = await import('../src/lib/password.ts');
+    assert.equal(client.PASSWORD_SPECIAL_CHARACTERS, PASSWORD_SPECIAL_CHARACTERS);
+    assert.equal(client.PASSWORD_REQUIREMENTS_MESSAGE, PASSWORD_REQUIREMENTS_MESSAGE);
+    for (const value of [...good, ...bad.map(([, v]) => v).filter((v): v is string => typeof v === 'string')]) {
+      assert.equal(client.passwordProblem(value), passwordProblem(value), value);
+    }
   });
 });

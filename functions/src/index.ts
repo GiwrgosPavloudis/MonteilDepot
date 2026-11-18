@@ -21,7 +21,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { HttpsError } from 'firebase-functions/v2/https';
 
-import { cleanLabel, normalizeEmail, passwordLengthProblem } from './org-logic.js';
+import { cleanLabel, normalizeEmail, passwordProblem } from './org-logic.js';
 import { db, onAppCheckedCall, parseRole, requireAdmin } from './shared.js';
 import type { Role, Store } from './shared.js';
 
@@ -45,7 +45,7 @@ const cleanEmail = (value: unknown) => {
 };
 
 const cleanPassword = (value: unknown) => {
-  const problem = passwordLengthProblem(value);
+  const problem = passwordProblem(value);
   if (problem) throw new HttpsError('invalid-argument', problem);
   return value as string;
 };

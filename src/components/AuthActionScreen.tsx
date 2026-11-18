@@ -4,13 +4,14 @@ import { Check, Eye, EyeOff, Loader2, Package, TriangleAlert } from 'lucide-reac
 
 import { auth, firebaseReady } from '../lib/firebase';
 
-const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 128;
+import { checkPassword, MAX_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS_MESSAGE } from '../lib/password';
+import { PasswordHint } from './PasswordHint';
 
 const ERROR_MESSAGES: Record<string, string> = {
   'auth/expired-action-code': 'Ο σύνδεσμος έληξε. Ζήτησε νέο από την οθόνη σύνδεσης.',
   'auth/invalid-action-code': 'Ο σύνδεσμος δεν είναι έγκυρος ή έχει ήδη χρησιμοποιηθεί.',
-  'auth/weak-password': 'Ο κωδικός είναι πολύ αδύναμος.',
+  'auth/weak-password': PASSWORD_REQUIREMENTS_MESSAGE,
+  'auth/password-does-not-meet-requirements': PASSWORD_REQUIREMENTS_MESSAGE,
   'auth/user-disabled': 'Ο λογαριασμός δεν είναι διαθέσιμος.',
   'auth/user-not-found': 'Ο λογαριασμός δεν είναι διαθέσιμος.',
   'auth/network-request-failed': 'Δεν υπάρχει σύνδεση στο internet.',
@@ -136,19 +137,17 @@ export const AuthActionScreen: React.FC = () => {
     );
   }
 
-  const tooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
+  const checks = checkPassword(password);
   const mismatch = confirm.length > 0 && password !== confirm;
-  const valid = password.length >= MIN_PASSWORD_LENGTH && password.length <= MAX_PASSWORD_LENGTH && password === confirm;
+  const valid = checks.length && checks.upper && checks.special && password === confirm;
   const hint = saveError
     ? saveError
-    : tooShort
-      ? `Τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες (τώρα ${password.length}).`
-      : mismatch
-        ? 'Οι κωδικοί δεν ταιριάζουν.'
-        : valid
-          ? 'Εντάξει.'
-          : `Τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`;
-  const hintTone = saveError || tooShort || mismatch ? 'text-danger' : valid ? 'text-ok' : 'text-fg-3';
+    : mismatch
+      ? 'Οι κωδικοί δεν ταιριάζουν.'
+      : valid
+        ? 'Εντάξει.'
+        : '';
+  const hintTone = saveError || mismatch ? 'text-danger' : valid ? 'text-ok' : 'text-fg-3';
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -209,6 +208,7 @@ export const AuthActionScreen: React.FC = () => {
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
+        <PasswordHint value={password} id="new-password-hint" />
 
         <label className="label mt-3" htmlFor="confirm-password">
           Επιβεβαίωση κωδικού

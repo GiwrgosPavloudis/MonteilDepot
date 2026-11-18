@@ -16,7 +16,7 @@ let target = null;
  * Νέος οργανισμός με τον πρώτο Διαχειριστή, με email + κωδικό. Χωρίς `extra`: τυχαίο id και email από το όνομα
  * (`<όνομα>@e2e.test`), κωδικός «e2e-test-password». Επιστρέφει το σχέδιο (orgId, adminUid, adminEmail) και τον κωδικό.
  */
-export const E2E_PASSWORD = 'e2e-test-password';
+export const E2E_PASSWORD = 'E2e-test-password!';
 export const newOrganization = async (name, adminLabel, extra = {}) => {
   target ??= await connect();
   const { orgId, adminEmail = `${encodeURIComponent(adminLabel).replace(/%/g, '').toLowerCase()}-${Date.now()}@e2e.test`, adminPassword = E2E_PASSWORD } = extra;

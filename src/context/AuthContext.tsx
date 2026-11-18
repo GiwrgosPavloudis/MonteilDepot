@@ -15,6 +15,7 @@ import { httpsCallable } from 'firebase/functions';
 
 import { auth, db, functions } from '../lib/firebase';
 import { describeAuthError, INVALID_EMAIL_MESSAGE } from '../lib/authErrors';
+import { passwordProblem } from '../lib/password';
 import { parseRole } from '../lib/roles';
 import type { AccessCode, Role, SessionUser, SignupStatus } from '../types';
 
@@ -210,16 +211,9 @@ const normalizeLabel = (label: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 128;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const cleanEmail = (email: string) => email.trim().toLowerCase();
-const passwordError = (password: string) =>
-  password.length < MIN_PASSWORD_LENGTH
-    ? `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`
-    : password.length > MAX_PASSWORD_LENGTH
-      ? `Ο κωδικός πρέπει να έχει το πολύ ${MAX_PASSWORD_LENGTH} χαρακτήρες.`
-      : null;
+const passwordError = passwordProblem;
 
 const validateNewCode = (label: string, email: string, password: string, codes: AccessCode[]): string | null => {
   if (!label) return 'Εισάγετε όνομα.';

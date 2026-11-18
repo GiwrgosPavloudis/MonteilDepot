@@ -21,7 +21,7 @@ const OWNER = { Authorization: 'Bearer owner' };
 export const ADMIN = { label: 'Διαχειριστής', code: '9999' };
 
 export const emailFor = (label) => `u${Buffer.from(label, 'utf8').toString('hex')}@e2e.test`;
-export const passwordFor = (code) => `e2e-${code}-pw`;
+export const passwordFor = (code) => `E2e-${code}-pw!`;
 
 export const decodeToken = (jwt) => JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString());
 

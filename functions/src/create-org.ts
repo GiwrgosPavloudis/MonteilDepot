@@ -20,7 +20,7 @@ import { randomInt } from 'node:crypto';
 import type { Auth } from 'firebase-admin/auth';
 import type { Firestore } from 'firebase-admin/firestore';
 
-import { cleanLabel, isValidOrgId, MAX_ORG_NAME_LENGTH, normalizeEmail, passwordLengthProblem } from './org-logic.ts';
+import { cleanLabel, isValidOrgId, MAX_ORG_NAME_LENGTH, normalizeEmail, passwordProblem } from './org-logic.ts';
 import { globalDocPath, orgDocPath } from './paths.ts';
 
 export interface Target {
@@ -89,8 +89,8 @@ export const planOrganization = (input: Omit<NewOrganization, 'adminPassword'> &
   if (!adminLabel) throw new Error('Λείπει το όνομα του Διαχειριστή.');
   const adminEmail = normalizeEmail(input.adminEmail);
   if (!adminEmail) throw new Error('Το email του Διαχειριστή δεν είναι έγκυρο.');
-  if (input.adminPassword !== undefined && passwordLengthProblem(input.adminPassword)) {
-    throw new Error(`Κωδικός Διαχειριστή: ${passwordLengthProblem(input.adminPassword)}`);
+  if (input.adminPassword !== undefined && passwordProblem(input.adminPassword)) {
+    throw new Error(`Κωδικός Διαχειριστή: ${passwordProblem(input.adminPassword)}`);
   }
 
   const orgId = fixed.orgId ?? newOrgId();

@@ -23,13 +23,25 @@ export const MIN_PASSWORD_LENGTH = 8;
 /** Μέγιστος κωδικός: ίδιος σε callables, script και client. */
 export const MAX_PASSWORD_LENGTH = 128;
 
-/** Μήνυμα σφάλματος για κωδικό εκτός ορίων μήκους, αλλιώς null. */
-export const passwordLengthProblem = (value: unknown): string | null => {
-  if (typeof value !== 'string' || value.length < MIN_PASSWORD_LENGTH) {
-    return `Ο κωδικός πρέπει να έχει τουλάχιστον ${MIN_PASSWORD_LENGTH} χαρακτήρες.`;
+/**
+ * Σύμβολα που μετρούν ως «non-alphanumeric» στην πολιτική κωδικού του Firebase Auth (η λίστα της τεκμηρίωσης,
+ * https://firebase.google.com/docs/auth/web/password-auth): ^ $ * . [ ] { } ( ) ? " ! @ # % & / \ , > < ' : ; | _ ~
+ * Κενό, ελληνικά, emoji, ` = + - ΔΕΝ μετρούν. «Κεφαλαίο» = μόνο λατινικό A–Z (όπως ο έλεγχος του SDK, `'A' <= c <= 'Z'`):
+ * τα ελληνικά κεφαλαία ΔΕΝ μετρούν. Ίδιος ορισμός στο src/lib/password.ts (το ελέγχει το test).
+ */
+export const PASSWORD_SPECIAL_CHARACTERS = "^$*.[]{}()?\"!@#%&/\\,><':;|_~";
+
+export const PASSWORD_REQUIREMENTS_MESSAGE = `Ο κωδικός θέλει ${MIN_PASSWORD_LENGTH}–${MAX_PASSWORD_LENGTH} χαρακτήρες, τουλάχιστον ένα κεφαλαίο λατινικό γράμμα και ένα σύμβολο (π.χ. ! @ # ?)`;
+
+/** Μήνυμα σφάλματος αν ο κωδικός δεν πληροί την πολιτική (μήκος, κεφαλαίο A–Z, σύμβολο), αλλιώς null. */
+export const passwordProblem = (value: unknown): string | null => {
+  if (typeof value !== 'string' || value.length < MIN_PASSWORD_LENGTH || value.length > MAX_PASSWORD_LENGTH) {
+    return PASSWORD_REQUIREMENTS_MESSAGE;
   }
-  if (value.length > MAX_PASSWORD_LENGTH) return `Ο κωδικός πρέπει να έχει το πολύ ${MAX_PASSWORD_LENGTH} χαρακτήρες.`;
-  return null;
+  const chars = [...value];
+  const hasUpper = chars.some((c) => c >= 'A' && c <= 'Z');
+  const hasSpecial = chars.some((c) => PASSWORD_SPECIAL_CHARACTERS.includes(c));
+  return hasUpper && hasSpecial ? null : PASSWORD_REQUIREMENTS_MESSAGE;
 };
 
 /** Email σε πεζά, χωρίς κενά στις άκρες· null αν δεν είναι έγκυρο. Ίδιος έλεγχος σε callables και script. */
