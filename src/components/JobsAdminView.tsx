@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { PageHeader } from './PageHeader';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -385,8 +386,10 @@ export const JobsAdminView: React.FC<{ section: Section }> = ({ section }) => {
   const details = jobs.find((job) => job.id === detailsId);
 
   return (
-    <div className="space-y-3 safe-bottom">
-      <h2 className="text-[14px] font-semibold text-fg">{SECTION_TITLE[section]}</h2>
+    <div className="space-y-4 safe-bottom">
+      <div className="pt-2 sm:pt-4">
+        <PageHeader eyebrow="Διαχείριση" title={SECTION_TITLE[section]} />
+      </div>
 
       {section === 'jobs' && <JobsSection onDetails={(job) => setDetailsId(job.id)} />}
       {section === 'locations' && <LocationsSection />}

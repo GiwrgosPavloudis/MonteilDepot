@@ -575,7 +575,7 @@ export const MainContent: React.FC = () => {
 
         {isAdmin && activeTab === 'orders' && <OrderListView />}
 
-        {isAdmin && activeTab === 'faults' && <FaultsView />}
+        {isAdmin && activeTab === 'faults' && <FaultsView onOpenDetails={handleOpenDetails} />}
 
         {isAdmin && activeTab === 'movements' && <MovementsLogView />}
 

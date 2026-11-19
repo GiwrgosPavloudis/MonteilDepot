@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, MapPin, Plus, X } from 'lucide-react';
 import clsx from 'clsx';
 
 import { useAuth } from '../context/AuthContext';
@@ -50,7 +50,15 @@ const ProjectField: React.FC<{
       <div>
         <label className="label" htmlFor="job-project">Έργο</label>
         <div className="relative">
-          <input id="job-project" readOnly value={selected.name} className="input h-11 pr-11 font-medium" />
+          <input
+            id="job-project"
+            readOnly
+            value={selected.name}
+            className="input h-12 rounded-[12px] border-gold bg-gold/[0.06] pl-11 pr-12 text-[15px] font-semibold"
+          />
+          <span className="pointer-events-none absolute left-3 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full bg-gold text-canvas">
+            <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -58,12 +66,12 @@ const ProjectField: React.FC<{
               requestAnimationFrame(() => inputRef.current?.focus());
             }}
             aria-label="Αλλαγή έργου"
-            className="absolute right-0 top-0 grid h-11 w-11 place-items-center text-fg-3 transition-colors hover:text-fg"
+            className="absolute right-0 top-0 grid h-12 w-12 place-items-center text-fg-3 transition-colors hover:text-fg"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        {selected.address && <p className="mt-1 truncate text-[11.5px] text-fg-3">{selected.address}</p>}
+        {selected.address && <p className="mt-1.5 truncate text-[12px] text-fg-2">{selected.address}</p>}
       </div>
     );
   }
@@ -74,10 +82,7 @@ const ProjectField: React.FC<{
       <input
         ref={inputRef}
         id="job-project"
-        role="combobox"
-        aria-expanded
         aria-controls="job-project-list"
-        aria-autocomplete="list"
         autoComplete="off"
         maxLength={80}
         placeholder="Γράψε ή διάλεξε έργο"
@@ -89,24 +94,31 @@ const ProjectField: React.FC<{
           if (exact) pick(exact);
           else create();
         }}
-        className="input h-11"
+        className="input h-12 rounded-[12px]"
       />
-      <div id="job-project-list" role="listbox" aria-label="Έργα" className="panel mt-2 divide-y divide-line overflow-hidden">
+      <div id="job-project-list" role="radiogroup" aria-label="Έργα" className="mt-3 space-y-2">
         {suggestions.map((location) => (
-          <button
+          <label
             key={location.id}
-            type="button"
-            role="option"
-            aria-selected={false}
-            onClick={() => pick(location)}
-            className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-surface-2"
+            className="relative flex min-h-[68px] cursor-pointer items-center gap-3 rounded-[14px] border border-line bg-surface px-4 py-3 text-left transition-colors hover:bg-surface-2 has-[:checked]:border-gold has-[:checked]:bg-gold/[0.06] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-2"
           >
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium text-fg">{location.name}</span>
-              {location.address && <span className="block truncate text-[11.5px] text-fg-3">{location.address}</span>}
+            <input
+              type="radio"
+              name="job-project"
+              value={location.id}
+              checked={false}
+              onChange={() => pick(location)}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[12px] border border-line-2 bg-surface-2 text-gold">
+              <MapPin className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             </span>
-            {statusOf(location.id) && <span className="shrink-0 text-[11px] font-medium text-accent-2">{statusOf(location.id)}</span>}
-          </button>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold text-fg">{location.name}</span>
+              {location.address && <span className="block truncate text-[12.5px] text-fg-2">{location.address}</span>}
+            </span>
+            {statusOf(location.id) && <span className="shrink-0 text-[11.5px] font-semibold text-gold">{statusOf(location.id)}</span>}
+          </label>
         ))}
         {typed && !exact && (
           <button
@@ -114,14 +126,14 @@ const ProjectField: React.FC<{
             role="option"
             aria-selected={false}
             onClick={create}
-            className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-[13px] font-medium text-fg transition-colors hover:bg-surface-2"
+            className="flex min-h-12 w-full items-center gap-2 rounded-[14px] border border-dashed border-line-2 px-4 py-2 text-left text-[14px] font-semibold text-fg transition-colors hover:bg-surface-2"
           >
-            <Plus className="h-4 w-4 shrink-0" strokeWidth={2} />
+            <Plus className="h-4 w-4 shrink-0 text-gold" strokeWidth={2} aria-hidden="true" />
             <span className="min-w-0 truncate">Νέο έργο «{query.trim()}»</span>
           </button>
         )}
         {!typed && suggestions.length === 0 && (
-          <p className="px-3 py-4 text-center text-[12px] text-fg-3">Γράψε το όνομα του έργου για να το δημιουργήσεις.</p>
+          <p className="px-3 py-4 text-center text-[13px] text-fg-3">Γράψε το όνομα του έργου για να το δημιουργήσεις.</p>
         )}
       </div>
     </div>
@@ -144,17 +156,17 @@ const LastSubmissionCard: React.FC<{
   ].filter(Boolean).join(' · ');
 
   return (
-    <section data-last-submission className="panel overflow-hidden">
+    <section data-last-submission className="overflow-hidden rounded-[16px] border border-line bg-surface">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={open ? LAST_SUBMISSION_ITEMS : undefined}
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-11 w-full items-start gap-2 px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
+        className="flex min-h-11 w-full items-start gap-2 px-4 py-3 text-left transition-colors hover:bg-surface-2"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[11.5px] font-medium text-fg-3">Τελευταία υποβολή</span>
-          <span className="mt-0.5 block truncate text-[13px] font-medium text-fg">{job.locationName}</span>
+          <span className="block text-[11.5px] font-semibold text-gold">Τελευταία υποβολή</span>
+          <span className="mt-1 block truncate text-[15px] font-semibold text-fg">{job.locationName}</span>
           {meta && <span className="num mt-0.5 block truncate text-[11.5px] text-fg-3">{meta}</span>}
           {products > 0 && (
             <span className="mt-1 block text-[12px] text-fg-2">
@@ -162,7 +174,7 @@ const LastSubmissionCard: React.FC<{
             </span>
           )}
         </span>
-        <ChevronDown className={clsx('mt-0.5 h-4 w-4 shrink-0 text-fg-3 transition-transform', open && 'rotate-180')} strokeWidth={1.75} />
+        <ChevronDown className={clsx('mt-0.5 h-4 w-4 shrink-0 text-fg-3 transition-transform', open && 'rotate-180')} strokeWidth={1.75} aria-hidden="true" />
       </button>
 
       {open && (
@@ -173,10 +185,10 @@ const LastSubmissionCard: React.FC<{
               type="button"
               onClick={onDetails}
               aria-label={`Λεπτομέρειες εργασίας: ${job.locationName}`}
-              className="btn btn-ghost h-11 w-full"
+              className="btn btn-ghost w-full"
             >
               Λεπτομέρειες
-              <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+              <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -260,7 +272,7 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
   };
 
   return (
-    <div className="space-y-3 safe-bottom">
+    <div className="mx-auto max-w-[760px] space-y-4 pt-2 safe-bottom sm:pt-4">
       <ProjectField selected={project} statusOf={statusOf} onPick={(picked) => setProjectId(picked.id)} onClear={() => setProjectId('')} />
 
       {project ? (
@@ -288,16 +300,16 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
         </>
       ) : (
         <>
-          <section aria-disabled data-steps-disabled className="panel px-3 py-2.5 opacity-50">
-            <p className="text-[11.5px] font-medium text-fg-3">Βήμα 1 από 2 · Check-in</p>
-            <p className="mt-0.5 text-[12px] text-fg-3">Διάλεξε έργο για να ξεκινήσεις.</p>
+          <section aria-disabled data-steps-disabled className="rounded-[16px] border border-line bg-surface px-4 py-3 opacity-60">
+            <p className="eyebrow text-fg-3!">Βήμα 1 από 2 · Check-in</p>
+            <p className="mt-1 text-[13px] text-fg-3">Διάλεξε έργο για να ξεκινήσεις.</p>
           </section>
 
           {submitted.length > 0 && (
             <section className="panel overflow-hidden">
-              <div className="flex h-9 items-center gap-2 border-b border-line px-3">
-                <span className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3">Ολοκληρωμένες</span>
-                <span className="num text-[11px] text-fg-3">{submitted.length}</span>
+              <div className="flex h-12 items-center gap-2 border-b border-line px-4">
+                <span className="th">Ολοκληρωμένες</span>
+                <span className="num text-[12px] font-bold text-fg-2">{submitted.length}</span>
               </div>
               <div className="divide-y divide-line">
                 {submitted.slice(0, SUBMITTED_SHOWN).map((j) => (
@@ -306,15 +318,15 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
                     type="button"
                     data-job={j.locationName}
                     onClick={() => setDetailsId(j.id)}
-                    className="flex min-h-11 w-full items-center gap-2 px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
+                    className="flex min-h-11 w-full items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-surface-2"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium text-fg">{j.locationName}</span>
-                      <span className="mt-0.5 block truncate text-[11.5px] text-fg-3">
+                      <span className="block truncate text-[14px] font-semibold text-fg">{j.locationName}</span>
+                      <span className="mt-0.5 block truncate text-[12px] text-fg-3">
                         Υποβλήθηκε{j.checkoutAt ? ` ${formatReportTime(j.checkoutAt)}` : ''}
                       </span>
                     </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-fg-3" strokeWidth={1.75} />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-fg-3" strokeWidth={1.75} aria-hidden="true" />
                   </button>
                 ))}
               </div>
