@@ -1,6 +1,5 @@
-import { Package } from 'lucide-react';
-
 import { useAuth } from '../context/AuthContext';
+import { LogoMark, Wordmark } from './LogoMark';
 
 /**
  * Συνδεδεμένος λογαριασμός χωρίς οργανισμό (claim `orgId`): η αίτηση εγγραφής περιμένει ή απορρίφθηκε. Δεν
@@ -12,15 +11,15 @@ export const PendingApprovalScreen: React.FC = () => {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
-      <div className="w-full max-w-[320px]">
+      <div className="w-full max-w-[360px]">
         <div className="mb-8 flex flex-col items-center">
-          <div className="mb-3 grid h-9 w-9 place-items-center rounded-lg bg-fg text-canvas">
-            <Package className="h-5 w-5" strokeWidth={2} />
-          </div>
-          <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">Monteil Depot</h1>
+          <LogoMark width={44} className="mb-4" />
+          <h1>
+            <Wordmark size={32} />
+          </h1>
         </div>
 
-        <section className="panel p-5 text-center" data-signup-status={signupStatus ?? ''}>
+        <section className="panel p-6 text-center" data-signup-status={signupStatus ?? ''}>
           {rejected ? (
             <>
               <h2 className="text-[13px] font-semibold text-fg">Η αίτηση δεν εγκρίθηκε</h2>

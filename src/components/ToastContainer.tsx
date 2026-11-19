@@ -24,28 +24,28 @@ export const ToastContainer: React.FC = () => {
           <div
             key={t.id}
             role={t.tone === 'error' ? 'alert' : 'status'}
-            className="pointer-events-auto flex items-center gap-2.5 rounded-md border border-line-2 bg-surface-2 px-3 py-2.5 shadow-lg shadow-black/40 animate-sheet"
+            className="pointer-events-auto flex items-center gap-2.5 rounded-[12px] border border-line-2 bg-surface-2 px-4 py-3 shadow-lg shadow-black/40 animate-sheet"
           >
-            <Icon className={`h-4 w-4 shrink-0 ${className}`} strokeWidth={2.25} />
+            <Icon className={`h-4 w-4 shrink-0 ${className}`} strokeWidth={2.25} aria-hidden="true" />
             {/* Χωρίς truncate: τα μηνύματα χωρίς σύνδεση πρέπει να διαβάζονται ολόκληρα. */}
-            <span className="min-w-0 flex-1 text-[12.5px] leading-snug text-fg">{t.message}</span>
+            <span className="min-w-0 flex-1 text-[13px] leading-snug text-fg">{t.message}</span>
             {t.action && (
               <button
                 onClick={() => {
                   t.action?.onClick();
                   dismissToast(t.id);
                 }}
-                className="-my-1.5 h-11 shrink-0 rounded px-3 text-[12.5px] font-semibold text-fg transition-colors hover:bg-surface-3"
+                className="-my-2 h-11 shrink-0 rounded-[10px] px-3 text-[13px] font-semibold text-gold transition-colors hover:bg-surface-3"
               >
                 {t.action.label}
               </button>
             )}
             <button
               onClick={() => dismissToast(t.id)}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
+              className="grid h-11 w-11 -mr-2 shrink-0 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
               aria-label="Κλείσιμο"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         );
