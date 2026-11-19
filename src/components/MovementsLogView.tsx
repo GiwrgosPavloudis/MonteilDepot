@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Search, ArrowRight } from 'lucide-react';
+import { Search, ArrowRight, X } from 'lucide-react';
 
 import clsx from 'clsx';
 
 import { useStock } from '../context/StockContext';
 import { describeStep, STEP_TONE_CLASS } from '../lib/stockStatus';
-import type { MovementType } from '../types';
+import type { MovementType, StockMovement } from '../types';
+import { PageHeader } from './PageHeader';
 
 type MovementFilter = 'all' | 'αναφορά' | 'παραγγελίες' | 'βλάβες' | 'προσθήκη' | 'χρήση' | 'διόρθωση';
 
@@ -18,6 +19,40 @@ const FILTER_TYPES: Partial<Record<MovementFilter, MovementType[]>> = {
   βλάβες: ['βλάβη', 'επισκευή'],
 };
 
+const matchesTypeFilter = (m: StockMovement, filter: MovementFilter) =>
+  filter === 'all' || (FILTER_TYPES[filter] ? FILTER_TYPES[filter]!.includes(m.type) : m.type === filter);
+
+const dayKey = (ts: number) => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+/** «Σήμερα», «Χθες» ή ημερομηνία. */
+const dayLabel = (ts: number) => {
+  const now = Date.now();
+  if (dayKey(ts) === dayKey(now)) return 'Σήμερα';
+  if (dayKey(ts) === dayKey(now - 24 * 60 * 60 * 1000)) return 'Χθες';
+  try {
+    return new Date(ts).toLocaleDateString('el-GR', { weekday: 'long', day: 'numeric', month: 'long' });
+  } catch {
+    return '';
+  }
+};
+
+const formatTime = (ts: number) => {
+  try {
+    return new Date(ts).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  } catch {
+    return '';
+  }
+};
+
+const TypeChip: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <span className="inline-flex shrink-0 items-center rounded-full border border-line-2 px-2 py-px text-[10.5px] font-semibold text-fg-2">
+    {children}
+  </span>
+);
+
 export const MovementsLogView: React.FC = () => {
   const { movements, items } = useStock();
   const [search, setSearch] = useState('');
@@ -29,80 +64,91 @@ export const MovementsLogView: React.FC = () => {
       (m.userDisplayName && m.userDisplayName.toLowerCase().includes(search.toLowerCase())) ||
       (m.note && m.note.toLowerCase().includes(search.toLowerCase()));
 
-    const matchesType =
-      typeFilter === 'all' ||
-      (FILTER_TYPES[typeFilter] ? FILTER_TYPES[typeFilter]!.includes(m.type) : m.type === typeFilter);
-    return matchesSearch && matchesType;
+    return matchesSearch && matchesTypeFilter(m, typeFilter);
   });
 
-  const formatDate = (ts: number) => {
-    try {
-      const d = new Date(ts);
-      return (
-        d.toLocaleDateString('el-GR', {
-          day: '2-digit',
-          month: '2-digit',
-        }) +
-        ' ' +
-        d.toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-      );
-    } catch {
-      return '';
-    }
-  };
+  // Ομαδοποίηση ανά ημέρα, με τη σειρά που έρχονται οι κινήσεις (νεότερες πρώτα).
+  const groups: Array<{ key: string; label: string; rows: StockMovement[] }> = [];
+  for (const mov of filteredMovements) {
+    const key = dayKey(mov.timestamp);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.rows.push(mov);
+    else groups.push({ key, label: dayLabel(mov.timestamp), rows: [mov] });
+  }
 
   const getItemUnit = (itemId: string) => {
     const it = items.find((i) => i.id === itemId);
     return it?.unit || 'τεμ.';
   };
 
-  const filters: Array<{ id: MovementFilter; label: string; dot?: string }> = [
+  const filters: Array<{ id: MovementFilter; label: string }> = [
     { id: 'all', label: 'Όλες' },
-    { id: 'αναφορά', label: 'Αναφορές', dot: 'bg-danger' },
-    { id: 'παραγγελίες', label: 'Παραγγελίες', dot: 'bg-accent-2' },
-    { id: 'βλάβες', label: 'Βλάβες', dot: 'bg-danger' },
-    { id: 'προσθήκη', label: 'Προσθήκες', dot: 'bg-ok' },
-    { id: 'χρήση', label: 'Χρήσεις', dot: 'bg-warn' },
-    { id: 'διόρθωση', label: 'Διορθώσεις', dot: 'bg-accent-2' },
+    { id: 'αναφορά', label: 'Αναφορές' },
+    { id: 'παραγγελίες', label: 'Παραγγελίες' },
+    { id: 'βλάβες', label: 'Βλάβες' },
+    { id: 'προσθήκη', label: 'Προσθήκες' },
+    { id: 'χρήση', label: 'Χρήσεις' },
+    { id: 'διόρθωση', label: 'Διορθώσεις' },
   ];
 
   return (
-    <div className="space-y-3 safe-bottom">
+    <div className="space-y-4 safe-bottom">
+      <div className="pt-2 sm:pt-4">
+        <PageHeader eyebrow="Καταγραφή" title="Ιστορικό κινήσεων" />
+      </div>
+
       {/* Filters */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <div className="relative">
+          <label htmlFor="movements-search" className="sr-only">
+            Αναζήτηση σε κινήσεις ή χρήστες
+          </label>
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
             strokeWidth={1.75}
+            aria-hidden="true"
           />
           <input
+            id="movements-search"
             type="text"
             placeholder="Αναζήτηση σε κινήσεις ή χρήστες"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="input pl-8"
+            className="input h-12 rounded-[12px] pl-10 pr-12"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
+              aria-label="Καθαρισμός αναζήτησης"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1">
-          {filters.map(({ id, label, dot }) => {
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+          {filters.map(({ id, label }) => {
             const active = typeFilter === id;
-            const count = id === 'all' ? movements.length : undefined;
+            const count = movements.filter((m) => matchesTypeFilter(m, id)).length;
             return (
               <button
                 key={id}
+                type="button"
+                aria-pressed={active}
                 onClick={() => setTypeFilter(id)}
-                className={`flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[11.5px] font-medium transition-colors ${
+                className={clsx(
+                  'flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-[12.5px] font-semibold transition-colors',
                   active
-                    ? 'bg-surface-3 text-fg'
-                    : 'text-fg-3 hover:bg-surface-2 hover:text-fg-2'
-                }`}
-              >
-                {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />}
-                <span>{label}</span>
-                {count !== undefined && (
-                  <span className="num text-[10.5px] text-fg-3">{count}</span>
+                    ? 'border-gold bg-gold/10 text-fg'
+                    : 'border-line-2 bg-surface text-fg-2 hover:bg-surface-2 hover:text-fg'
                 )}
+              >
+                <span>{label}</span>
+                <span className={clsx('num-serif text-[20px] font-bold leading-none', active ? 'text-gold' : 'text-fg-3')}>
+                  {count}
+                </span>
               </button>
             );
           })}
@@ -111,137 +157,124 @@ export const MovementsLogView: React.FC = () => {
 
       {/* Log */}
       <section className="panel overflow-hidden">
-        <div className="hidden h-9 items-center gap-3 border-b border-line px-3 text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3 sm:flex">
-          <span className="w-16">Μεταβολή</span>
-          <span className="flex-1">Είδος / χρήστης</span>
-          <span>Χρόνος</span>
-        </div>
-
         {filteredMovements.length === 0 ? (
-          <div className="px-4 py-14 text-center text-[12px] text-fg-3">
-            Δεν βρέθηκαν κινήσεις.
-          </div>
+          <div className="px-4 py-14 text-center text-[13px] text-fg-3">Δεν βρέθηκαν κινήσεις.</div>
         ) : (
-          <div className="divide-y divide-line">
-            {filteredMovements.map((mov) => {
-              // Βήματα της πορείας μιας έλλειψης: αναφορά → παραγγελία → παραλαβή.
-              const step = describeStep(mov);
-              if (step) {
-                // Η περιγραφή βλάβης σε δική της γραμμή (έως δύο), όχι αποκομμένη δίπλα στον χρήστη.
-                const isFault = mov.type === 'βλάβη' || mov.type === 'επισκευή';
-                const detail =
-                  mov.type === 'παραγγελία' && mov.amount > 0
-                    ? `${mov.amount} ${getItemUnit(mov.itemId)}`
-                    : isFault
-                      ? undefined
-                      : mov.note;
-                return (
-                  <div
-                    key={mov.id}
-                    className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-2/40"
-                  >
-                    <div className="w-[5.25rem] shrink-0">
-                      <span
-                        className={clsx(
-                          'text-[11.5px] font-semibold leading-4',
-                          mov.undone ? 'text-fg-3 line-through' : STEP_TONE_CLASS[step.tone]
-                        )}
-                      >
-                        {step.label}
-                      </span>
-                    </div>
+          <div>
+            {groups.map((group) => (
+              <div key={group.key}>
+                <div className="th border-b border-line bg-surface-2 px-4 py-2.5 text-gold!">{group.label}</div>
+                <div className="divide-y divide-line border-b border-line last:border-b-0">
+                  {group.rows.map((mov) => {
+                    // Βήματα της πορείας μιας έλλειψης: αναφορά → παραγγελία → παραλαβή.
+                    const step = describeStep(mov);
+                    const isFault = mov.type === 'βλάβη' || mov.type === 'επισκευή';
+                    const isAdd = mov.type === 'προσθήκη';
+                    const isUse = mov.type === 'χρήση';
+                    const isOrder = mov.type === 'παραγγελία' && mov.amount > 0;
+                    const unit = getItemUnit(mov.itemId);
+                    const numeric = !step || isOrder;
 
-                    <div className="min-w-0 flex-1">
+                    // Η μεταβολή: θετικές ok, αρνητικές κρεμ, παραγγελίες χρυσό.
+                    let change = '';
+                    let changeClass = 'text-fg';
+                    if (isOrder) {
+                      change = String(mov.amount);
+                      changeClass = 'text-gold';
+                    } else if (isAdd) {
+                      change = `+${mov.amount}`;
+                      changeClass = 'text-ok';
+                    } else if (isUse) {
+                      change = `−${mov.amount}`;
+                    } else if (!step) {
+                      change = `=${mov.quantityAfter}`;
+                      changeClass = 'text-fg-2';
+                    }
+
+                    // Περιγραφή: για παραγγελία η ποσότητα φαίνεται ήδη στη μεταβολή· για βλάβη μπαίνει σε δική της γραμμή.
+                    const detail = step ? (isOrder || isFault ? undefined : mov.note) : mov.note;
+
+                    return (
                       <div
-                        className={clsx(
-                          'truncate text-[12.5px] font-medium',
-                          mov.undone ? 'text-fg-3 line-through' : 'text-fg'
-                        )}
+                        key={mov.id}
+                        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/60"
                       >
-                        {mov.itemName}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] text-fg-3">
-                        <span className="truncate">{mov.userDisplayName}</span>
-                        {detail && (
-                          <>
-                            <span className="text-line-2">·</span>
-                            <span className="truncate">{detail}</span>
-                          </>
-                        )}
-                        {mov.undone && (
-                          <>
-                            <span className="text-line-2">·</span>
-                            <span className="shrink-0 italic">Αναιρέθηκε</span>
-                          </>
-                        )}
-                      </div>
-                      {isFault && mov.note && (
-                        <div className="mt-0.5 line-clamp-2 break-words text-[11px] leading-4 text-fg-2">
-                          {mov.note}
+                        <div className="w-[4.75rem] shrink-0">
+                          {numeric ? (
+                            <>
+                              <span
+                                className={clsx(
+                                  'num-serif block text-[28px] font-semibold leading-none',
+                                  mov.undone ? 'text-fg-3 line-through' : changeClass
+                                )}
+                              >
+                                {change}
+                              </span>
+                              <span className="mt-1 block text-[10.5px] text-fg-3">{unit}</span>
+                            </>
+                          ) : (
+                            <span
+                              className={clsx(
+                                'text-[12px] font-semibold leading-4',
+                                mov.undone ? 'text-fg-3 line-through' : step ? STEP_TONE_CLASS[step.tone] : ''
+                              )}
+                            >
+                              {step?.label}
+                            </span>
+                          )}
                         </div>
-                      )}
-                    </div>
 
-                    <div className="shrink-0 text-right">
-                      <div className="num text-[11px] text-fg-2">{formatDate(mov.timestamp)}</div>
-                      <div className="mt-0.5 text-[10px] uppercase tracking-wide text-fg-3">
-                        {mov.type}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={clsx(
+                                'truncate text-[14px] font-medium',
+                                mov.undone ? 'text-fg-3 line-through' : 'text-fg'
+                              )}
+                            >
+                              {mov.itemName}
+                            </span>
+                            {numeric && <TypeChip>{step?.label ?? mov.type}</TypeChip>}
+                          </div>
+                          <div className="mt-1 flex items-center gap-1.5 truncate text-[11.5px] text-fg-3">
+                            <span className="truncate">{mov.userDisplayName}</span>
+                            {!step && (
+                              <>
+                                <span className="text-line-2">·</span>
+                                <span className="num flex shrink-0 items-center gap-1">
+                                  {mov.quantityBefore}
+                                  <ArrowRight className="h-2.5 w-2.5" strokeWidth={2} aria-hidden="true" />
+                                  {mov.quantityAfter}
+                                </span>
+                              </>
+                            )}
+                            {detail && (
+                              <>
+                                <span className="text-line-2">·</span>
+                                <span className="truncate italic">{detail}</span>
+                              </>
+                            )}
+                            {mov.undone && (
+                              <>
+                                <span className="text-line-2">·</span>
+                                <span className="shrink-0 italic">Αναιρέθηκε</span>
+                              </>
+                            )}
+                          </div>
+                          {isFault && mov.note && (
+                            <div className="mt-1 line-clamp-2 break-words text-[12px] leading-4 text-fg-2">{mov.note}</div>
+                          )}
+                        </div>
+
+                        <div className="num-serif shrink-0 text-right text-[19px] font-semibold leading-none text-fg-2">
+                          {formatTime(mov.timestamp)}
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                );
-              }
-
-              const isAdd = mov.type === 'προσθήκη';
-              const isUse = mov.type === 'χρήση';
-              const unit = getItemUnit(mov.itemId);
-
-              return (
-                <div
-                  key={mov.id}
-                  className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-2/40"
-                >
-                  <div className="w-16 shrink-0">
-                    <span
-                      className={`num text-[13px] font-semibold ${
-                        isAdd ? 'text-ok' : isUse ? 'text-warn' : 'text-accent-2'
-                      }`}
-                    >
-                      {isAdd ? `+${mov.amount}` : isUse ? `−${mov.amount}` : `=${mov.quantityAfter}`}
-                    </span>
-                    <span className="ml-1 text-[10px] text-fg-3">{unit}</span>
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12.5px] font-medium text-fg">
-                      {mov.itemName}
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] text-fg-3">
-                      <span className="truncate">{mov.userDisplayName}</span>
-                      <span className="text-line-2">·</span>
-                      <span className="num flex shrink-0 items-center gap-1">
-                        {mov.quantityBefore}
-                        <ArrowRight className="h-2.5 w-2.5" strokeWidth={2} />
-                        {mov.quantityAfter}
-                      </span>
-                      {mov.note && (
-                        <>
-                          <span className="text-line-2">·</span>
-                          <span className="truncate italic">{mov.note}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 text-right">
-                    <div className="num text-[11px] text-fg-2">{formatDate(mov.timestamp)}</div>
-                    <div className="mt-0.5 text-[10px] uppercase tracking-wide text-fg-3">
-                      {mov.type}
-                    </div>
-                  </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
         )}
       </section>

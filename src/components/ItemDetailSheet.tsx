@@ -87,7 +87,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-fade sm:items-center sm:p-4">
-      <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-xl border border-line bg-surface animate-sheet sm:rounded-lg">
+      <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-xl border border-line bg-surface animate-sheet sm:rounded-[14px]">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
@@ -100,7 +100,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
             aria-label="Κλείσιμο"
           >
             <X className="h-4 w-4" />
@@ -117,7 +117,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
 
           {/* Τρέχουσα αναφορά + «Ακύρωση αναφοράς» (μόνο Διαχειριστής — το ελέγχει και ο server). */}
           {isAdmin && isShortage(item) && (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2">
+            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-line px-3 py-2">
               <div className="min-w-0">
                 <div className={`text-[11.5px] font-medium ${isOut ? 'text-danger' : 'text-warn'}`}>
                   {isOut ? REPORT_LABEL.out : REPORT_LABEL.low}
@@ -154,7 +154,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
 
           {/* Ανοιχτή βλάβη μηχανήματος — ολόκληρη η περιγραφή (στη λίστα κόβεται στις 2 γραμμές). */}
           {hasOpenFault(item) && (
-            <div className="rounded-md border border-line px-3 py-2">
+            <div className="rounded-[10px] border border-line px-3 py-2">
               <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-danger">
                 <Wrench className="h-3 w-3" strokeWidth={1.75} />
                 Ανοιχτή βλάβη
@@ -168,7 +168,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
           )}
 
           {/* Details */}
-          <div className="overflow-hidden rounded-md border border-line">
+          <div className="overflow-hidden rounded-[10px] border border-line">
             {details.map(({ label, value, icon: Icon }, index) => (
               <div
                 key={label}
@@ -219,7 +219,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
             {itemMovements.length === 0 ? (
               <p className="py-3 text-[12px] text-fg-3">Καμία κίνηση ακόμη.</p>
             ) : (
-              <div className="max-h-52 overflow-y-auto rounded-md border border-line">
+              <div className="max-h-52 overflow-y-auto rounded-[10px] border border-line">
                 {itemMovements.slice(0, 10).map((m) => {
                   const isAdd = m.type === 'προσθήκη';
                   const isUse = m.type === 'χρήση';

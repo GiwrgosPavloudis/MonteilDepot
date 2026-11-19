@@ -51,7 +51,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-fade sm:items-center sm:p-4">
-      <div className="w-full max-w-sm rounded-t-xl border border-line bg-surface p-4 safe-bottom animate-sheet sm:rounded-lg">
+      <div className="w-full max-w-sm rounded-t-xl border border-line bg-surface p-4 safe-bottom animate-sheet sm:rounded-[14px]">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 pb-3">
           <div className="min-w-0">
@@ -60,7 +60,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
             aria-label="Κλείσιμο"
           >
             <X className="h-4 w-4" />
@@ -68,7 +68,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
         </div>
 
         {/* Display */}
-        <div className="mb-3 rounded-md border border-line bg-canvas py-4 text-center">
+        <div className="mb-3 rounded-[10px] border border-line bg-canvas py-4 text-center">
           <div className="flex items-baseline justify-center gap-1.5">
             <span className="num text-[32px] font-semibold leading-none tracking-tight text-fg">
               {val}
@@ -84,7 +84,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
               key={digit}
               type="button"
               onClick={() => handleDigit(digit)}
-              className="h-12 rounded-md bg-surface-2 text-[16px] font-medium text-fg transition-colors hover:bg-surface-3 active:bg-surface-3"
+              className="h-12 rounded-[10px] bg-surface-2 text-[16px] font-medium text-fg transition-colors hover:bg-surface-3 active:bg-surface-3"
             >
               {digit}
             </button>
@@ -93,7 +93,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
           <button
             type="button"
             onClick={handleClear}
-            className="h-12 rounded-md text-[12px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg active:bg-surface-2"
+            className="h-12 rounded-[10px] text-[12px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg active:bg-surface-2"
           >
             C
           </button>
@@ -101,7 +101,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
           <button
             type="button"
             onClick={() => handleDigit('0')}
-            className="h-12 rounded-md bg-surface-2 text-[16px] font-medium text-fg transition-colors hover:bg-surface-3 active:bg-surface-3"
+            className="h-12 rounded-[10px] bg-surface-2 text-[16px] font-medium text-fg transition-colors hover:bg-surface-3 active:bg-surface-3"
           >
             0
           </button>
@@ -109,7 +109,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
           <button
             type="button"
             onClick={handleBackspace}
-            className="grid h-12 place-items-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg active:bg-surface-2"
+            className="grid h-12 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg active:bg-surface-2"
             aria-label="Διαγραφή"
           >
             <Delete className="h-4 w-4" />
@@ -119,7 +119,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
         <button
           type="button"
           onClick={handleConfirm}
-          className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-fg text-[13px] font-medium text-canvas transition-colors hover:bg-white active:bg-fg/90"
+          className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-[10px] border border-primary-line bg-primary text-[13.5px] font-semibold text-fg transition-colors hover:bg-white active:bg-fg/90"
         >
           <Check className="h-4 w-4" strokeWidth={2.25} />
           <span>Αποθήκευση</span>

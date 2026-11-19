@@ -55,7 +55,7 @@ export const JobSummaryStep: React.FC<{
       <JobTotals bottles={bottles} costs={costs} />
 
       {warnings.map((warning) => (
-        <div key={warning.productId} role="status" data-anomaly={warning.productName} className="rounded-lg border border-warn/50 bg-warn/10 px-3 py-2.5">
+        <div key={warning.productId} role="status" data-anomaly={warning.productName} className="rounded-[14px] border border-warn/50 bg-warn/10 px-3 py-2.5">
           <p className="flex items-center gap-1.5 text-[13px] font-medium text-warn">
             <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
             <span className="min-w-0">{warning.productName}: πάνω από το συνηθισμένο</span>
@@ -96,6 +96,8 @@ export const JobSummaryStep: React.FC<{
         ))}
 
       <StickyAction
+        projectName={job.locationName}
+        materials={summarizeBottles(bottles).length}
         onClick={() => {
           submitJob(job, note);
           writeStored(noteKey(job.id), '');

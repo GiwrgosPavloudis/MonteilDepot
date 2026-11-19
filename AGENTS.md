@@ -260,32 +260,50 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 ## Κανόνες UI (μη τους αλλάξεις χωρίς λόγο)
 
 ### Design system
-Όλα τα tokens είναι στο `src/index.css` (`@theme`). Μην χρησιμοποιείς `slate-*` / `sky-*` — έχουν
-αντικατασταθεί.
+Όλα τα tokens είναι στο `src/index.css` (`@theme`, και aliases `--bg`, `--text`, `--gold`… στο `:root`). Μην χρησιμοποιείς `slate-*` / `sky-*` — έχουν
+αντικατασταθεί. Τα ονόματα των utilities μένουν· αλλάζουν μόνο οι τιμές.
 
-| Token | Χρήση |
-|---|---|
-| `bg-canvas` `#08090b` | φόντο σελίδας |
-| `bg-surface` / `surface-2` / `surface-3` | επίπεδα επιφάνειας (panel → κελί → hover) |
-| `border-line` / `line-2` | hairline περιγράμματα |
-| `text-fg` / `fg-2` / `fg-3` | πρωτεύον / δευτερεύον / muted κείμενο |
-| `accent` / `accent-2` | ένα accent, μόνο για focus/πληροφορία |
-| `danger` / `warn` / `ok` | σήματα κατάστασης |
+| Token | Τιμή | Χρήση |
+|---|---|---|
+| `bg-canvas` | `#0F0C0D` | φόντο σελίδας |
+| `bg-surface` / `surface-2` / `surface-3` | `#161112` / `#1D1617` / `#261D1F` | κάρτες, πίνακες, inputs / hover, επιλεγμένα, banner / hover πάνω σε surface-2 |
+| `border-line` / `line-2` | `#2C2325` / `#3B2F31` | διαχωριστικά, πίνακες / inputs, κουμπιά |
+| `text-fg` / `fg-2` / `fg-3` | `#F3ECE0` / `#B0A497` / `#968A7E` | κρεμ πρωτεύον / muted / dim (ετικέτες, placeholders) |
+| `text-gold` (= `accent`) | `#C9A06A` | accent: ενεργή καρτέλα, εικονίδια, eyebrows, έμφαση |
+| `bg-primary` / `border-primary-line` | `#7A2334` / `#9B3A4C` | μόνο τα κύρια κουμπιά (μπορντό) |
+| `danger` / `warn` / `ok` / `pending` | `#E88E8E` / `#DDAA60` / `#97BC9E` / `#B0A497` | «Τελείωσε» / «Λίγο έμεινε» / «Επαρκεί» / «Αναμένεται παραλαβή» |
 
 Έτοιμες κλάσεις: `.panel`, `.btn` + `.btn-primary|outline|ghost|danger`, `.input`, `.label`,
-`.num` (tabular numerals), `.touch-btn`, `.animate-fade`, `.animate-sheet`.
+`.num` (lining + tabular nums), `.num-serif` (αριθμοί ποσοτήτων σε serif), `.font-title` (τίτλοι σελίδας), `.eyebrow`, `.th` (επικεφαλίδα πίνακα),
+`.touch-btn`, `.animate-fade`, `.animate-sheet`. Components: `LogoMark`/`Wordmark` (`LogoMark.tsx`), `PageHeader`, `StatusPill`.
+
+**Γραμματοσειρές** (self-hosted, `src/fonts.css`· **ποτέ Google Fonts** — `font-src 'self' data:`): Inter για το UI· `--font-serif` = «Cormorant Garamond», «EB Garamond»,
+Georgia για τίτλους, logo και **όλους τους αριθμούς ποσοτήτων**. Η Cormorant **δεν έχει ελληνικά**: τα ελληνικά πέφτουν ανά χαρακτήρα στην EB Garamond (γι' αυτό δύο
+πακέτα: `@fontsource/cormorant-garamond` latin + latin-ext, `@fontsource/eb-garamond` greek + greek-ext, βάρη 500/600/700). Οι αριθμοί σε serif **πάντα** με
+`lining-nums tabular-nums` (`.num-serif`), αλλιώς τα ψηφία βγαίνουν μικρά και δεν στοιχίζονται.
+**Μετρητές κάτω από 18px** (πλήθη σε chips, καρτέλες, κεφαλίδες πινάκων) **σε Inter** (`.num`, `font-bold`), όχι Cormorant: το «0» της Cormorant σε μικρό μέγεθος μοιάζει με «()». Cormorant μόνο από ~18px και πάνω.
+**Σελίδες:** κάθε οθόνη ανοίγει με `PageHeader` (eyebrow χρυσό, τίτλος serif, υπότιτλος, ενέργειες δεξιά): Αποθήκη/Απόθεμα, Προμήθειες/Λίστα παραγγελίας, Εξοπλισμός/Βλάβες, Καταγραφή/Ιστορικό κινήσεων, Διαχείριση/… (JobsAdminView). Στο Απόθεμα η κεφαλίδα κρύβεται στο κινητό.
+**Έργα στις Εργασίες:** κάρτες-radio (`<label>` με πραγματικό `<input type="radio">` που καλύπτει την κάρτα, `opacity-0`· όχι `sr-only`, γιατί δεν πατιέται από τα e2e) κάτω από το πεδίο `#job-project`. Η επιλογή γίνεται αμέσως, άρα το radio είναι πάντα `checked={false}` (στα e2e `.click()`, όχι `.check()`). Το «Νέο έργο «…»» μένει `role="option"`.
+**Σενάρια e2e και CSS `text-transform`:** το `innerText` επιστρέφει κεφαλαία σε στοιχεία με `.eyebrow`/`.th`· διάβασε `textContent` (π.χ. `[data-step-indicator]`).
+**Οθόνες σύνδεσης/αίτησης/αναμονής/επαναφοράς κωδικού:** `LogoMark` 44px + `Wordmark` 32px στην κορυφή, panel έως 360px, inputs 48px, primary 52px. Μόνο εμφάνιση· τα μηνύματα και η λογική του `AuthContext` δεν αλλάζουν. Radii: `rounded-lg`→14px, `rounded-md`→10px σε όλα τα components.
+**Seed των e2e** (`tests/e2e/seed-items.mjs`): ρεαλιστικές ποσότητες/ελάχιστα, ώστε να φαίνονται σωστά ο αριθμός και η μπάρα «Υπάρχουν».
+
+**Logo:** `LogoMark` (αψίδα με Μ-πόρτα, ύψος = πλάτος × 1.28) και `Wordmark`: «Monteil» σε `text-fg` και «Depot» σε `text-gold`, **στο ίδιο μέγεθος** (28px desktop, 23px
+κινητό), Cormorant 600. **Ποτέ «DEPOT» με μικρά, αραιά κεφαλαία.** Εικονίδια εφαρμογής: πηγή `public/app-icon.svg`, PNG με `node scripts/make-icons.mjs` (headless Chrome/Edge, μία φορά
+μετά από αλλαγή του SVG): `pwa-192`, `pwa-512` (στρογγυλεμένο), `pwa-maskable-512` και `apple-touch-icon` (χωρίς γωνίες).
 
 ### Κανόνες
 - **Dark-only.** Καμία light mode, κανένα theme switcher.
 - **Πυκνό και ήσυχο:** λίστες σε ένα `.panel` με `divide-y`, όχι μία κάρτα ανά γραμμή.
-  Radii 6–8px (`rounded-md` / `rounded-lg`). **Ποτέ `rounded-2xl`/`3xl` σε κάρτες ή κουμπιά.**
+  Radii: κουμπιά/inputs 10–12px, κάρτες/πίνακες 14–16px, pills 999px. **Ποτέ `rounded-2xl`/`3xl` σε κάρτες ή κουμπιά.** Χωρίς gradients.
 - **Χωρίς glow.** Σκιές μόνο σε overlays/dropdowns (`shadow-lg shadow-black/40`).
+- **Κατάσταση = χρώμα ΚΑΙ σχήμα** (`StatusPill`): «Λίγο έμεινε» κενός ρόμβος, «Τελείωσε» γεμάτος ρόμβος, «Επαρκεί» τικ, «Αναμένεται παραλαβή» ρολόι.
 - **Χρώμα μόνο ως σήμα:** μια κουκκίδα, ένα νούμερο ή ένα badge — ποτέ γεμάτο κόκκινο/πορτοκαλί
   φόντο σε ολόκληρη γραμμή. Κόκκινο όταν `status === 'out'`, πορτοκαλί όταν `status === 'low'`.
-- **Ένα primary κουμπί ανά οθόνη**, σε `bg-fg text-canvas` (όχι μπλε). Τα υπόλοιπα `btn-outline`/`btn-ghost`.
+- **Ένα primary κουμπί ανά οθόνη**, μπορντό (`btn-primary`: `bg-primary`, border `primary-line`, κείμενο κρεμ). Τα υπόλοιπα `btn-outline`/`btn-ghost`. Χρυσό (`gold`) μόνο για accent/έμφαση, όχι γέμισμα κουμπιών.
 - **Τυπογραφία:** 13px βάση για περιεχόμενο, 11–12px για meta, 10.5px uppercase tracking για
-  table headers. Ποτέ `font-black`. Αριθμοί πάντα με `.num`.
-- **Touch targets:** κουμπιά αναφοράς **48px** (`h-12`)· ≥44px για τα υπόλοιπα κύρια χειριστήρια
+  table headers (`.th`). Τίτλοι σελίδων σε serif 500 (`.font-title`) με eyebrow πάνω (`.eyebrow`, χρυσό). Ποτέ `font-black`. Αριθμοί πάντα με `.num` ή `.num-serif`.
+- **Touch targets:** `.btn` και `.input` έχουν ελάχιστο ύψος 44px· κουμπιά αναφοράς **48px** (`h-12`)· ≥44px για τα υπόλοιπα κύρια χειριστήρια
   («Αναίρεση», αστέρι, login, καρτέλες στο κινητό). Τα εικονίδια σε κουμπιά είναι 14–16px.
 - **Κινητό πρώτα (360px):** καμία οριζόντια κύλιση σελίδας. Τα κουμπιά αναφοράς μπαίνουν κάτω
   από το όνομα (όλο το πλάτος) και δίπλα του μόνο από `sm`. Η αναζήτηση + κατηγορίες είναι
@@ -430,7 +448,7 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
    - **Στο UI «Έργο», στη βάση `location*`** (απόφαση του χρήστη, 7/11/2026): η μετονομασία είναι
      μόνο στις ετικέτες — **μη μετονομάσεις** τα πεδία χωρίς να ρωτήσεις. Το «Τοποθεσία» της
      φόρμας είδους, της καρτέλας είδους και του CSV παραγγελίας είναι θέση στην αποθήκη, όχι έργο.
-   - **Τρία βήματα** (`JobEntryPage`), κάτω από το πεδίο «Έργο» (combobox: προτείνει υπάρχοντα
+   - **Τρία βήματα** (`JobEntryPage`), κάτω από το πεδίο «Έργο» (πεδίο + κάρτες-radio: προτείνει υπάρχοντα
      χωρίς τόνους, ή «Νέο έργο «…»»). Χωρίς έργο τα βήματα είναι ανενεργά.
      **Το βήμα προκύπτει από την κατάσταση της εργασίας** (`jobStep`, απόφαση του χρήστη,
      7/11/2026): χωρίς εργασία ή ανατεθειμένη → 1, `in_progress` → 2. Το «πίσω στο 1» και το
@@ -608,9 +626,9 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 
 ## PWA και συνεδρία
 
-- Εικονίδια: πηγή το `public/app-icon.svg` (κουτί της σύνδεσης σε φόντο canvas, μέσα στη ζώνη
-  ασφαλείας 80%)· PNG `pwa-192.png`, `pwa-512.png` (any + maskable) και `apple-touch-icon.png`
-  (180, iPhone — το iOS δεν δέχεται SVG). Αν αλλάξει το SVG, ξαναβγάλε τα PNG.
+- Εικονίδια: πηγή το `public/app-icon.svg` (σήμα Μ-πόρτα σε μπορντό, μέσα στη ζώνη ασφαλείας 80%)·
+  PNG `pwa-192.png`, `pwa-512.png`, `pwa-maskable-512.png` και `apple-touch-icon.png` (180, iPhone — το iOS
+  δεν δέχεται SVG). Αν αλλάξει το SVG: `node scripts/make-icons.mjs`. `theme_color`/`background_color` = `#0F0C0D`.
 - Manifest στο `vite.config.ts` (όνομα «Monteil Depot», `standalone`, portrait).
   Ελεγμένο με τον έλεγχο εγκαταστασιμότητας του Chrome (κανένα σφάλμα) και άνοιγμα χωρίς δίκτυο.
 - **Η συνεδρία δεν λήγει:** ο χρήστης μένει συνδεδεμένος μέχρι «Αποσύνδεση» ή διαγραφή του

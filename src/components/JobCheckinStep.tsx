@@ -196,7 +196,7 @@ export const JobCheckinStep: React.FC<{
         Διάλεξε τι παίρνεις μαζί σου. Αν ένα προϊόν δεν έχει μέγεθος, θα σε ρωτήσουμε μία φορά.
       </p>
 
-      <StickyAction disabled={total === 0} onClick={proceed}>
+      <StickyAction disabled={total === 0} onClick={proceed} projectName={project.name} materials={selected.length}>
         {started ? 'Συνέχεια' : 'Έναρξη εργασίας'} · <span className="num">{total}</span> τεμ.
       </StickyAction>
 

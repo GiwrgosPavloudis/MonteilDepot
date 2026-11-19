@@ -93,7 +93,7 @@ const ChannelToggle: React.FC<{
     aria-checked={on}
     onClick={() => onChange(!on)}
     className={clsx(
-      'flex h-11 flex-1 items-center justify-center gap-2 rounded-md border text-[13px] font-medium transition-colors',
+      'flex h-11 flex-1 items-center justify-center gap-2 rounded-[10px] border text-[13px] font-medium transition-colors',
       on ? 'border-fg-3 bg-surface-3 text-fg' : 'border-line bg-surface-2 text-fg-3 hover:text-fg-2'
     )}
   >

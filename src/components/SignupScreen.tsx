@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Package } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { MAX_PASSWORD_LENGTH, passwordProblem } from '../lib/password';
 import { PasswordHint } from './PasswordHint';
+import { LogoMark, Wordmark } from './LogoMark';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -73,26 +74,26 @@ export const SignupScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => 
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
-      <div className="w-full max-w-[320px]">
+      <div className="w-full max-w-[360px]">
         <div className="mb-8 flex flex-col items-center">
-          <div className="mb-3 grid h-9 w-9 place-items-center rounded-lg bg-fg text-canvas">
-            <Package className="h-5 w-5" strokeWidth={2} />
-          </div>
-          <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">Monteil Depot</h1>
-          <p className="mt-1 text-[11.5px] text-fg-3">Αίτηση για νέο οργανισμό</p>
+          <LogoMark width={44} className="mb-4" />
+          <h1>
+            <Wordmark size={32} />
+          </h1>
+          <p className="mt-2 text-[13px] text-fg-2">Αίτηση για νέο οργανισμό</p>
         </div>
 
-        <form className="panel p-5" onSubmit={handleSubmit} noValidate>
+        <form className="panel p-6" onSubmit={handleSubmit} noValidate>
           <label className="label" htmlFor="signup-org">
             Όνομα εταιρείας
           </label>
-          <input id="signup-org" type="text" autoComplete="organization" maxLength={80} value={orgName} onChange={changed(setOrgName)} className="input h-11" />
+          <input id="signup-org" type="text" autoComplete="organization" maxLength={80} value={orgName} onChange={changed(setOrgName)} className="input h-12" />
 
           <div className="mt-3">
             <label className="label" htmlFor="signup-name">
               Ονοματεπώνυμο
             </label>
-            <input id="signup-name" type="text" autoComplete="name" maxLength={60} value={name} onChange={changed(setName)} className="input h-11" />
+            <input id="signup-name" type="text" autoComplete="name" maxLength={60} value={name} onChange={changed(setName)} className="input h-12" />
           </div>
 
           <div className="mt-3">
@@ -110,7 +111,7 @@ export const SignupScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => 
               placeholder="π.χ. nikos@example.com"
               value={email}
               onChange={changed(setEmail)}
-              className="input h-11"
+              className="input h-12"
             />
           </div>
 
@@ -129,7 +130,7 @@ export const SignupScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => 
                 spellCheck={false}
                 value={password}
                 onChange={changed(setPassword)}
-                className="input h-11 pr-11"
+                className="input h-12 pr-12"
               />
               {toggle}
             </div>
@@ -150,26 +151,26 @@ export const SignupScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => 
               spellCheck={false}
               value={confirm}
               onChange={changed(setConfirm)}
-              className="input h-11"
+              className="input h-12"
             />
           </div>
 
           <div className="mt-2">
             <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[12.5px] text-fg">
-              <input id="signup-remember" type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 shrink-0 accent-fg" />
+              <input id="signup-remember" type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 shrink-0 accent-gold" />
               Να παραμείνω συνδεδεμένος
             </label>
-            <p className="-mt-1 pl-[26px] text-[11px] leading-4 text-fg-3">Απενεργοποίησέ το σε κοινόχρηστη συσκευή</p>
+            <p className="-mt-1 pl-[26px] text-[12px] leading-4 text-fg-3">Απενεργοποίησέ το σε κοινόχρηστη συσκευή</p>
           </div>
 
           <p
             role={error ? 'alert' : 'status'}
-            className={`my-3 min-h-4 text-center text-[11px] font-medium ${error ? 'text-danger animate-shake' : 'text-fg-3'}`}
+            className={`my-3 min-h-4 text-center text-[12px] font-medium ${error ? 'text-danger animate-shake' : 'text-fg-3'}`}
           >
             {status}
           </p>
 
-          <button type="submit" disabled={isSending} className="btn btn-primary h-12 w-full">
+          <button type="submit" disabled={isSending} className="btn btn-primary h-[52px] w-full">
             Υποβολή αίτησης
           </button>
 
@@ -178,7 +179,7 @@ export const SignupScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => 
           </button>
         </form>
 
-        <p className="mt-3 text-center text-[10.5px] text-fg-3">Η αίτηση εξετάζεται πριν δημιουργηθεί ο οργανισμός</p>
+        <p className="mt-3 text-center text-[11.5px] text-fg-3">Η αίτηση εξετάζεται πριν δημιουργηθεί ο οργανισμός</p>
       </div>
     </div>
   );

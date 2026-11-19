@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fonts.css";
 
 /* Inter, self-hosted (@fontsource-variable/inter): μόνο latin και greek, ώστε το CSP να μένει font-src 'self' και η γραμματοσειρά
    να δουλεύει offline (τα .woff2 μπαίνουν στο precache του service worker). */
@@ -21,44 +22,68 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Τίτλοι, logo και αριθμοί. Η Cormorant δεν έχει ελληνικά: τα ελληνικά πέφτουν (ανά χαρακτήρα) στην EB Garamond. */
+  --font-serif: "Cormorant Garamond", "EB Garamond", Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Consolas, monospace;
 
-  /* Neutral scale — near-black canvas, barely separated surfaces */
-  --color-canvas: #08090b;
-  --color-surface: #0d0f12;
-  --color-surface-2: #131619;
-  --color-surface-3: #191d22;
+  /* Επιφάνειες — θερμό σκούρο */
+  --color-canvas: #0f0c0d;
+  --color-surface: #161112;
+  --color-surface-2: #1d1617;
+  --color-surface-3: #261d1f;
 
   /* Hairlines */
-  --color-line: #242930;
-  --color-line-2: #333941;
+  --color-line: #2c2325;
+  --color-line-2: #3b2f31;
 
-  /* Text */
-  --color-fg: #e8eaed;
-  --color-fg-2: #9ba2ab;
-  --color-fg-3: #666d77;
+  /* Κείμενο: κρεμ / muted / dim */
+  --color-fg: #f3ece0;
+  --color-fg-2: #b0a497;
+  --color-fg-3: #968a7e;
 
-  /* Single accent, desaturated */
-  --color-accent: #5b6ad0;
-  --color-accent-2: #7d89e0;
+  /* Accent: χρυσό (ενεργή καρτέλα, εικονίδια, eyebrows) */
+  --color-accent: #c9a06a;
+  --color-accent-2: #d9b583;
+  --color-gold: #c9a06a;
 
-  /* Semantic — used as signals only, never as large fills */
-  --color-danger: #e5484d;
-  --color-warn: #d5a13c;
-  --color-ok: #46a758;
+  /* Κύρια κουμπιά: μπορντό */
+  --color-primary: #7a2334;
+  --color-primary-line: #9b3a4c;
+
+  /* Σήματα κατάστασης — μόνο ως σήμα, ποτέ μεγάλο γέμισμα */
+  --color-danger: #e88e8e;
+  --color-warn: #ddaa60;
+  --color-ok: #97bc9e;
+  --color-pending: #b0a497;
 }
 
 /* Εφεδρικά χρώματα σε hex, εκτός @layer: παλιά Safari (κάτω από 15.4) αγνοούν ολόκληρα τα @layer, άρα και τα tokens
    του @theme. Ίδιες τιμές με --color-canvas / --color-fg, οπότε δεν αλλάζει τίποτα στους νεότερους browsers. */
 html,
 body {
-  background-color: #08090b;
-  color: #e8eaed;
+  background-color: #0f0c0d;
+  color: #f3ece0;
 }
 
 @layer base {
   :root {
     color-scheme: dark;
+    /* Ονόματα του design brief, ίδιες τιμές με τα --color-* του @theme. */
+    --bg: var(--color-canvas);
+    --surface: var(--color-surface);
+    --surface-2: var(--color-surface-2);
+    --line: var(--color-line);
+    --line-2: var(--color-line-2);
+    --text: var(--color-fg);
+    --muted: var(--color-fg-2);
+    --dim: var(--color-fg-3);
+    --primary: var(--color-primary);
+    --primary-line: var(--color-primary-line);
+    --gold: var(--color-gold);
+    --status-low: var(--color-warn);
+    --status-out: var(--color-danger);
+    --status-ok: var(--color-ok);
+    --status-pending: var(--color-pending);
   }
 
   html {
@@ -68,6 +93,7 @@ body {
   body {
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-variant-numeric: lining-nums;
     background-color: var(--color-canvas);
     color: var(--color-fg);
     -webkit-font-smoothing: antialiased;
@@ -111,7 +137,7 @@ body {
   .panel {
     background-color: var(--color-surface);
     border: 1px solid var(--color-line);
-    border-radius: 8px;
+    border-radius: 14px;
   }
 
   .btn {
@@ -119,12 +145,11 @@ body {
     align-items: center;
     justify-content: center;
     gap: 0.375rem;
-    height: 2.25rem;
-    padding: 0 0.75rem;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    letter-spacing: -0.005em;
+    min-height: 2.75rem;
+    padding: 0 1.125rem;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 600;
     white-space: nowrap;
     transition:
       background-color 120ms ease,
@@ -139,17 +164,19 @@ body {
   }
 
   .btn-primary {
-    background-color: var(--color-fg);
-    color: var(--color-canvas);
+    background-color: var(--color-primary);
+    border: 1px solid var(--color-primary-line);
+    color: var(--color-fg);
   }
 
   .btn-primary:hover {
-    background-color: #ffffff;
+    background-color: #8b2a3d;
   }
 
   .btn-outline {
-    border: 1px solid var(--color-line);
-    color: var(--color-fg-2);
+    border: 1px solid var(--color-line-2);
+    background-color: var(--color-surface);
+    color: var(--color-fg);
   }
 
   .btn-outline:hover {
@@ -178,11 +205,11 @@ body {
 
   .input {
     width: 100%;
-    height: 2.25rem;
-    padding: 0 0.625rem;
-    border-radius: 6px;
-    border: 1px solid var(--color-line);
-    background-color: var(--color-canvas);
+    height: 2.75rem;
+    padding: 0 0.875rem;
+    border-radius: 10px;
+    border: 1px solid var(--color-line-2);
+    background-color: var(--color-surface);
     color: var(--color-fg);
     font-size: 13px;
     transition:
@@ -201,7 +228,7 @@ body {
 
   select.input {
     appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666d77' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23968a7e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.5rem center;
     background-size: 14px;
@@ -211,7 +238,7 @@ body {
 
   .input:focus {
     outline: none;
-    border-color: var(--color-line-2);
+    border-color: var(--color-gold);
     background-color: var(--color-surface);
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 16%, transparent);
   }
@@ -225,8 +252,41 @@ body {
   }
 
   .num {
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum";
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "tnum", "lnum";
+  }
+
+  /* Αριθμοί ποσοτήτων: Cormorant, πάντα lining + tabular (αλλιώς τα ψηφία βγαίνουν μικρά και δεν στοιχίζονται). */
+  .num-serif {
+    font-family: var(--font-serif);
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum", "tnum";
+  }
+
+  /* Τίτλοι σελίδων. */
+  .font-title {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum", "tnum";
+  }
+
+  /* Eyebrow πάνω από τον τίτλο σελίδας. */
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--color-gold);
+  }
+
+  /* Επικεφαλίδες πινάκων. */
+  .th {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-fg-3);
   }
 
   /* Minimum comfortable touch target (44px per platform guidance) */

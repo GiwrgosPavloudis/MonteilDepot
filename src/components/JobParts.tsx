@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, ArrowLeft } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight } from 'lucide-react';
 import clsx from 'clsx';
 
 import {
@@ -51,7 +51,7 @@ export const BottleCard: React.FC<{
                 disabled={!onRemaining}
                 onClick={() => onRemaining?.(option.value)}
                 className={clsx(
-                  'h-12 min-w-0 rounded-md border text-[12px] font-medium transition-colors',
+                  'h-12 min-w-0 rounded-[10px] border text-[12px] font-medium transition-colors',
                   active && 'border-accent bg-accent text-white',
                   !active && onRemaining && 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
                   !active && !onRemaining && 'border-line bg-surface-2 text-fg-3'
@@ -92,7 +92,7 @@ export const BottleCard: React.FC<{
               disabled={!onRemaining}
               onClick={() => onRemaining?.(option.value)}
               className={clsx(
-                'h-12 min-w-0 rounded-md border text-[12px] font-medium transition-colors',
+                'h-12 min-w-0 rounded-[10px] border text-[12px] font-medium transition-colors',
                 active && 'border-accent bg-accent text-white',
                 !active && onRemaining && 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
                 !active && !onRemaining && 'border-line bg-surface-2 text-fg-3'
@@ -194,7 +194,7 @@ export const AnomalyCard: React.FC<{ productName: string; consumed: number; aver
   consumed,
   average,
 }) => (
-  <div role="status" data-anomaly={productName} className="rounded-lg border border-warn/50 bg-warn/10 px-3 py-2.5">
+  <div role="status" data-anomaly={productName} className="rounded-[14px] border border-warn/50 bg-warn/10 px-3 py-2.5">
     <p className="flex items-center gap-1.5 text-[13px] font-medium text-warn">
       <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
       Πάνω από το συνηθισμένο
@@ -206,39 +206,58 @@ export const AnomalyCard: React.FC<{ productName: string; consumed: number; aver
   </div>
 );
 
-/** Κεφαλίδα βήματος: ένδειξη, τίτλος, υπότιτλος και, από το βήμα 2, κουμπί «Πίσω». */
+/** Κεφαλίδα βήματος: μπάρα προόδου, ένδειξη (eyebrow), τίτλος, υπότιτλος και, από το βήμα 2, κουμπί «Πίσω». */
 export const JobStepHeader: React.FC<{
   indicator: string;
   title: string;
   subtitle?: string;
   onBack?: () => void;
-}> = ({ indicator, title, subtitle, onBack }) => (
-  <div className="flex items-start gap-1">
-    {onBack && (
-      <button type="button" onClick={onBack} aria-label="Πίσω" className="btn btn-ghost -ml-2 h-11 w-11 shrink-0 p-0">
-        <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
-      </button>
-    )}
-    <div className="min-w-0">
-      <p data-step-indicator className="text-[11.5px] font-medium text-accent-2">{indicator}</p>
-      <h2 className="mt-0.5 text-[17px] font-semibold tracking-[-0.01em] text-fg">{title}</h2>
-      {subtitle && <p className="mt-0.5 truncate text-[12px] text-fg-3">{subtitle}</p>}
+}> = ({ indicator, title, subtitle, onBack }) => {
+  // «Βήμα 1 από 2 · …» → τρέχον βήμα 1· η σύνοψη («Check-out · Σύνοψη») ανήκει στο δεύτερο βήμα.
+  const current = /^Βήμα (\d)/.exec(indicator)?.[1] === '1' ? 1 : 2;
+  return (
+    <div>
+      <div className="flex items-center gap-1">
+        {onBack && (
+          <button type="button" onClick={onBack} aria-label="Πίσω" className="btn btn-ghost -ml-3 w-11 shrink-0 p-0">
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
+        <div className="flex w-[220px] max-w-full gap-1.5" role="presentation" aria-hidden="true">
+          <span className="h-1 flex-1 rounded-full bg-gold" />
+          <span className={`h-1 flex-1 rounded-full ${current === 2 ? 'bg-gold' : 'bg-line-2'}`} />
+        </div>
+      </div>
+      <p data-step-indicator className="eyebrow mt-4">{indicator}</p>
+      <h2 className="font-title mt-2 text-[34px] leading-[1.05] text-fg sm:text-[48px]">{title}</h2>
+      {subtitle && <p className="mt-2 truncate text-[14px] text-fg-2">{subtitle}</p>}
     </div>
-  </div>
-);
+  );
+};
 
 /** Το κύριο κουμπί του βήματος, κολλημένο στο κάτω μέρος της οθόνης. */
 export const StickyAction: React.FC<{
   disabled?: boolean;
   onClick: () => void;
   children: React.ReactNode;
-}> = ({ disabled, onClick, children }) => (
-  <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
+  /** Μικρή γραμμή πάνω από το κουμπί: «Έργο: <όνομα> · N υλικά». */
+  projectName?: string;
+  materials?: number;
+}> = ({ disabled, onClick, children, projectName, materials }) => (
+  <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
     {/* Ίδιο πλάτος με το <main>: max-w-5xl μαζί με το padding, όχι έξω από αυτό. */}
     <div className="mx-auto max-w-5xl px-4">
-      <button type="button" disabled={disabled} onClick={onClick} className="btn btn-primary h-12 w-full">
-        {children}
-      </button>
+      <div className="mx-auto max-w-[760px]">
+        {projectName !== undefined && materials !== undefined && (
+          <p data-sticky-summary className="mb-2 truncate text-[12px] text-fg-2">
+            Έργο: {projectName} · <span className="num">{materials}</span> {materials === 1 ? 'υλικό' : 'υλικά'}
+          </p>
+        )}
+        <button type="button" disabled={disabled} onClick={onClick} className="btn btn-primary h-[52px] w-full">
+          {children}
+          <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+        </button>
+      </div>
     </div>
   </div>
 );

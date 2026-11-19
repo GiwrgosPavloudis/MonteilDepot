@@ -4,7 +4,9 @@ import { InstallBanner } from './InstallBanner';
 import { SearchAndCategoryChips } from './SearchAndCategoryChips';
 import { CompactStatsStrip } from './CompactStatsStrip';
 import { LowStockStrip } from './LowStockStrip';
-import { StockCard } from './StockCard';
+import { StockCard, STOCK_ROW_COLUMNS } from './StockCard';
+import { PageHeader } from './PageHeader';
+import { LogoMark } from './LogoMark';
 import { ItemDetailSheet } from './ItemDetailSheet';
 import { ItemModal } from './ItemModal';
 import { ImportModal } from './ImportModal';
@@ -24,7 +26,7 @@ import { useStock } from '../context/StockContext';
 import type { StockItem } from '../types';
 import { hasOpenFault, isLowStock, isOutOfStock, isShortage, statusRank } from '../lib/stockStatus';
 import { FAVORITES_CATEGORY, matchesCategory, matchesSearch } from '../lib/search';
-import { Boxes, Check, FileUp, ListChecks, Plus, Trash2 } from 'lucide-react';
+import { Check, FileUp, ListChecks, Plus, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 
 type Tab = 'stock' | 'jobs' | 'orders' | 'faults' | 'movements' | 'jobsAdmin' | 'projects' | 'usage' | 'codes' | 'settings';
@@ -91,6 +93,11 @@ export const MainContent: React.FC = () => {
   const totalWarehouseLow = useMemo(() => {
     return items.filter(isShortage).length;
   }, [items]);
+
+  // Σύνολα για τον υπότιτλο και τις κάρτες (όλη η αποθήκη / τα αστέρια του χρήστη, μόνο υπαρκτά είδη).
+  const warehouseLowCount = useMemo(() => items.filter(isLowStock).length, [items]);
+  const warehouseOutCount = useMemo(() => items.filter(isOutOfStock).length, [items]);
+  const favoriteCount = useMemo(() => items.filter((item) => favorites.has(item.id)).length, [items, favorites]);
 
   // Ανοιχτές βλάβες μηχανημάτων (αριθμός στην καρτέλα «Βλάβες»· δεν μετράνε στην έλλειψη).
   const openFaultCount = useMemo(() => items.filter(hasOpenFault).length, [items]);
@@ -229,9 +236,7 @@ export const MainContent: React.FC = () => {
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas">
-        <div className="grid h-8 w-8 place-items-center rounded-lg bg-fg text-canvas">
-          <Boxes className="h-4 w-4" strokeWidth={2.25} />
-        </div>
+        <LogoMark width={40} />
       </div>
     );
   }
@@ -311,10 +316,33 @@ export const MainContent: React.FC = () => {
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-4 safe-bottom">
         {activeTab === 'stock' && (
-          <div className="space-y-3">
+          <div className="space-y-4">
+            {/* Τίτλος σελίδας: μόνο από `sm` (στο κινητό το header + η αναζήτηση αρκούν). */}
+            <div className="hidden pb-1 pt-4 sm:block">
+              <PageHeader
+                eyebrow="Αποθήκη"
+                title="Απόθεμα"
+                subtitle={`${items.length} ${items.length === 1 ? 'είδος' : 'είδη'} · ${warehouseLowCount} με λίγο απόθεμα · ${warehouseOutCount} ${warehouseOutCount === 1 ? 'τελείωσε' : 'τελείωσαν'}`}
+                actions={
+                  isAdmin ? (
+                    <>
+                      <button type="button" onClick={() => setIsImportOpen(true)} className="btn btn-outline">
+                        <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Εισαγωγή</span>
+                      </button>
+                      <button type="button" onClick={handleOpenAddItem} className="btn btn-primary">
+                        <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                        <span>Νέο είδος</span>
+                      </button>
+                    </>
+                  ) : undefined
+                }
+              />
+            </div>
+
             {/* Αναζήτηση + κατηγορίες μένουν σταθερές κάτω από το header κατά την κύλιση.
                 Το -mt-4 «τρώει» το padding του main ώστε να ακουμπά στο header. */}
-            <div className="sticky top-(--app-header-h) z-30 -mx-4 -mt-4 border-b border-line bg-canvas/95 px-4 pb-2.5 pt-3 backdrop-blur-xl">
+            <div className="sticky top-(--app-header-h) z-30 -mx-4 -mt-4 border-b border-line bg-canvas/95 px-4 pb-3 pt-3 backdrop-blur-xl sm:mt-0 sm:border-transparent">
               <SearchAndCategoryChips
                 onRefresh={handleManualRefresh}
                 isRefreshing={isRefreshing}
@@ -325,6 +353,7 @@ export const MainContent: React.FC = () => {
               totalCount={segmentedTotalCount}
               lowCount={segmentedLowCount}
               outCount={segmentedOutCount}
+              favoriteCount={favoriteCount}
             />
 
             {/* Ο Εργάτης βλέπει μόνο το πλήθος· τον σύνδεσμο «Λίστα παραγγελίας» μόνο ο Διαχειριστής. */}
@@ -335,20 +364,20 @@ export const MainContent: React.FC = () => {
 
             <section className="panel overflow-hidden">
               {selecting ? (
-                <div className="flex h-10 items-center justify-between border-b border-line pl-3 pr-1.5">
+                <div className="flex h-12 items-center justify-between border-b border-line pl-4 pr-1.5">
                   <button
                     type="button"
                     onClick={toggleSelectAll}
                     disabled={displayedItems.length === 0}
-                    className="flex h-8 items-center gap-2 rounded pr-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:text-fg disabled:opacity-40"
+                    className="flex h-11 items-center gap-2 rounded pr-2 text-[12px] font-medium text-fg-2 transition-colors hover:text-fg disabled:opacity-40"
                   >
                     <span
                       className={clsx(
                         'grid h-5 w-5 place-items-center rounded border transition-colors',
-                        allVisibleSelected ? 'border-fg bg-fg text-canvas' : 'border-line-2 bg-surface-2'
+                        allVisibleSelected ? 'border-gold bg-gold text-canvas' : 'border-line-2 bg-surface-2'
                       )}
                     >
-                      {allVisibleSelected && <Check className="h-3.5 w-3.5" strokeWidth={2.75} />}
+                      {allVisibleSelected && <Check className="h-3.5 w-3.5" strokeWidth={2.75} aria-hidden="true" />}
                     </span>
                     <span>
                       Επιλογή όλων <span className="num text-fg-3">({displayedItems.length})</span>
@@ -358,72 +387,76 @@ export const MainContent: React.FC = () => {
                   <button
                     type="button"
                     onClick={exitSelection}
-                    className="flex h-7 items-center rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                    className="flex h-11 items-center rounded px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
                   >
                     Τέλος
                   </button>
                 </div>
               ) : (
-              <div className="flex h-10 items-center justify-between border-b border-line pl-3 pr-1.5">
+              <div className="flex h-12 items-center justify-between border-b border-line pl-4 pr-1.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3">
-                    Είδη
-                  </span>
-                  <span className="num text-[11px] text-fg-3">{displayedItems.length}</span>
+                  <span className="th">Είδη</span>
+                  <span className="num text-[12px] font-bold text-fg-2">{displayedItems.length}</span>
                 </div>
 
-                {/* Ενέργειες Διαχειριστή — ο server τις απορρίπτει και για Εργάτη. */}
+                {/* Ενέργειες Διαχειριστή — ο server τις απορρίπτει και για Εργάτη. Το «Εισαγωγή» και το «Νέο είδος»
+                    του desktop είναι στην κεφαλίδα της σελίδας· εδώ μόνο η «Επιλογή» και, στο κινητό, η εισαγωγή. */}
                 {isAdmin && (
                 <div className="flex items-center gap-1">
                   {items.length > 0 && (
                     <button
                       onClick={() => setSelecting(true)}
-                      className="flex h-7 items-center gap-1 rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                      className="flex h-11 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
                       title="Επιλογή ειδών για διαγραφή"
                     >
-                      <ListChecks className="h-3.5 w-3.5" strokeWidth={2} />
-                      <span className="hidden sm:inline">Επιλογή</span>
+                      <ListChecks className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                      <span>Επιλογή</span>
                     </button>
                   )}
 
                   <button
                     onClick={() => setIsImportOpen(true)}
-                    className="flex h-7 items-center gap-1 rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                    className="grid h-11 w-11 place-items-center rounded-[10px] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg sm:hidden"
                     title="Εισαγωγή από αρχείο"
+                    aria-label="Εισαγωγή από αρχείο"
                   >
-                    <FileUp className="h-3.5 w-3.5" strokeWidth={2} />
-                    <span className="hidden sm:inline">Εισαγωγή</span>
-                  </button>
-
-                  <button
-                    onClick={handleOpenAddItem}
-                    className="hidden h-7 items-center gap-1 rounded px-2 text-[11.5px] font-medium text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg sm:flex"
-                  >
-                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-                    <span>Νέο είδος</span>
+                    <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   </button>
                 </div>
                 )}
               </div>
               )}
 
+              {/* Επικεφαλίδες στηλών (desktop) — ίδιες στήλες με τη γραμμή του StockCard. */}
+              {!selecting && displayedItems.length > 0 && (
+                <div
+                  className={clsx('hidden items-center gap-x-5 border-b border-line px-4 py-2.5 sm:grid', STOCK_ROW_COLUMNS)}
+                  aria-hidden="true"
+                >
+                  <span className="th pl-8">Είδος</span>
+                  <span className="th text-right">Υπάρχουν</span>
+                  <span className="th text-right">Ελάχιστο</span>
+                  <span className="th">Αναφορά</span>
+                </div>
+              )}
+
               {items.length === 0 ? (
-                <div className="flex flex-col items-center px-4 py-16 text-center">
-                  <Boxes className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.75} />
-                  <p className="text-[12.5px] font-medium text-fg">Η αποθήκη είναι άδεια</p>
-                  <p className="mt-1 max-w-[260px] text-[11.5px] leading-5 text-fg-3">
+                <div className="flex flex-col items-center px-4 py-16 text-center sm:py-20">
+                  <LogoMark width={52} />
+                  <h2 className="font-title mt-6 text-[34px] leading-tight text-fg sm:text-[42px]">Η αποθήκη είναι άδεια</h2>
+                  <p className="mt-3 max-w-[420px] text-[15px] leading-6 text-fg-2">
                     {isAdmin
                       ? 'Προσθέστε το πρώτο είδος χειροκίνητα ή ανεβάστε αρχείο CSV, PDF ή Word με όλα τα είδη μαζί.'
                       : 'Ο Διαχειριστής δεν έχει προσθέσει ακόμη είδη.'}
                   </p>
                   {isAdmin && (
-                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                     <button onClick={handleOpenAddItem} className="btn btn-primary">
-                      <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                      <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                       <span>Προσθήκη είδους</span>
                     </button>
                     <button onClick={() => setIsImportOpen(true)} className="btn btn-outline">
-                      <FileUp className="h-3.5 w-3.5" strokeWidth={2} />
+                      <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                       <span>Εισαγωγή από αρχείο</span>
                     </button>
                   </div>
@@ -512,20 +545,22 @@ export const MainContent: React.FC = () => {
                   </div>
                 </div>
               </>
-            ) : isAdmin && (
+            ) : isAdmin && items.length > 0 && (
               <>
-                {/* Χώρος στο τέλος της λίστας ώστε το «+» να μην καλύπτει τα κουμπιά
-                    αναφοράς του τελευταίου είδους (μόνο στο κινητό, όπου υπάρχει το «+»). */}
-                <div className="h-16 sm:hidden" aria-hidden />
-                {/* Mobile-only primary action */}
-                <button
-                  onClick={handleOpenAddItem}
-                  className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-5 z-40 grid h-12 w-12 place-items-center rounded-full bg-fg text-canvas shadow-lg shadow-black/50 transition-colors hover:bg-white active:bg-fg/90 sm:hidden"
-                  title="Προσθήκη νέου είδους"
-                  aria-label="Προσθήκη νέου είδους"
-                >
-                  <Plus className="h-5 w-5" strokeWidth={2.25} />
-                </button>
+                {/* Χώρος στο τέλος της λίστας ώστε το σταθερό κουμπί να μην καλύπτει τα κουμπιά
+                    αναφοράς του τελευταίου είδους (μόνο στο κινητό). */}
+                <div className="h-20 sm:hidden" aria-hidden />
+                {/* Mobile-only primary action: σταθερό κάτω, όλο το πλάτος, 52px */}
+                <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:hidden">
+                  <button
+                    onClick={handleOpenAddItem}
+                    className="btn btn-primary h-[52px] w-full"
+                    aria-label="Προσθήκη νέου είδους"
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+                    <span>Νέο είδος</span>
+                  </button>
+                </div>
               </>
             )}
           </div>
@@ -540,7 +575,7 @@ export const MainContent: React.FC = () => {
 
         {isAdmin && activeTab === 'orders' && <OrderListView />}
 
-        {isAdmin && activeTab === 'faults' && <FaultsView />}
+        {isAdmin && activeTab === 'faults' && <FaultsView onOpenDetails={handleOpenDetails} />}
 
         {isAdmin && activeTab === 'movements' && <MovementsLogView />}
 

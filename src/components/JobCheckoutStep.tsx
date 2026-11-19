@@ -4,7 +4,7 @@ import { Camera, CloudOff } from 'lucide-react';
 import { PHOTO_UNUSABLE_MESSAGE, PhotoUnusableError } from '../lib/jobPhotos';
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
-import { bottleLabels, isCheckoutReady, isPieceBottle } from '../lib/consumption';
+import { bottleLabels, isCheckoutReady, isPieceBottle, summarizeBottles } from '../lib/consumption';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { Job, JobConsumable } from '../types';
 import { BottleCard, JobStepHeader, StickyAction } from './JobParts';
@@ -69,7 +69,7 @@ export const JobCheckoutStep: React.FC<{
       <input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
       {hasPhoto ? (
         <section data-photo className="panel flex items-center gap-3 p-2">
-          <JobPhoto key={photoVersion} job={job} className="h-14 w-14 shrink-0 rounded-md border border-line object-cover" />
+          <JobPhoto key={photoVersion} job={job} className="h-14 w-14 shrink-0 rounded-[10px] border border-line object-cover" />
           <span className="min-w-0 flex-1 text-[12px] text-fg-2">Φωτογραφία απόδειξης</span>
           <button
             type="button"
@@ -99,7 +99,12 @@ export const JobCheckoutStep: React.FC<{
       )}
 
       {/* Όσο αποθηκεύεται φωτογραφία περιμένει, αλλιώς η εργασία θα έφευγε χωρίς αυτή. */}
-      <StickyAction disabled={savingPhoto || !isCheckoutReady(bottles, hasPhoto)} onClick={onComplete}>
+      <StickyAction
+        disabled={savingPhoto || !isCheckoutReady(bottles, hasPhoto)}
+        onClick={onComplete}
+        projectName={job.locationName}
+        materials={summarizeBottles(bottles).length}
+      >
         Ολοκλήρωση · <span className="num">{ready}</span> από <span className="num">{bottles.length}</span> έτοιμα
       </StickyAction>
     </>

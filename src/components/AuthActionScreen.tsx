@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { confirmPasswordReset, verifyPasswordResetCode } from 'firebase/auth';
-import { Check, Eye, EyeOff, Loader2, Package, TriangleAlert } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2, TriangleAlert } from 'lucide-react';
 
 import { auth, firebaseReady } from '../lib/firebase';
 
 import { checkPassword, MAX_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS_MESSAGE } from '../lib/password';
 import { PasswordHint } from './PasswordHint';
+import { LogoMark, Wordmark } from './LogoMark';
 
 const ERROR_MESSAGES: Record<string, string> = {
   'auth/expired-action-code': 'Ο σύνδεσμος έληξε. Ζήτησε νέο από την οθόνη σύνδεσης.',
@@ -26,13 +27,13 @@ const goHome = () => window.location.assign('/');
 
 const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
-    <div className="w-full max-w-[320px]">
+    <div className="w-full max-w-[360px]">
       <div className="mb-8 flex flex-col items-center">
-        <div className="mb-3 grid h-9 w-9 place-items-center rounded-lg bg-fg text-canvas">
-          <Package className="h-5 w-5" strokeWidth={2} />
-        </div>
-        <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">Monteil Depot</h1>
-        <p className="mt-1 text-[11.5px] text-fg-3">Πρόσβαση αποθήκης</p>
+        <LogoMark width={44} className="mb-4" />
+          <h1>
+            <Wordmark size={32} />
+          </h1>
+        <p className="mt-2 text-[13px] text-fg-2">Πρόσβαση αποθήκης</p>
       </div>
       {children}
     </div>
@@ -40,7 +41,7 @@ const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 const Problem: React.FC<{ title: string; message?: string }> = ({ title, message }) => (
-  <section className="panel p-5 text-center">
+  <section className="panel p-6 text-center">
     <TriangleAlert className="mx-auto mb-2 h-5 w-5 text-warn" />
     <h2 className="text-[13px] font-semibold text-fg">{title}</h2>
     {message && (
@@ -124,7 +125,7 @@ export const AuthActionScreen: React.FC = () => {
   if (phase === 'done') {
     return (
       <Shell>
-        <section className="panel p-5 text-center">
+        <section className="panel p-6 text-center">
           <Check className="mx-auto mb-2 h-5 w-5 text-ok" />
           <p role="status" className="text-[13px] font-medium text-fg">
             Ο κωδικός άλλαξε. Μπορείς να συνδεθείς.
@@ -174,7 +175,7 @@ export const AuthActionScreen: React.FC = () => {
 
   return (
     <Shell>
-      <form className="panel p-5" onSubmit={handleSubmit} noValidate>
+      <form className="panel p-6" onSubmit={handleSubmit} noValidate>
         <h2 className="text-[13px] font-semibold text-fg">Νέος κωδικός</h2>
         <p className="mb-4 mt-1 break-all text-[12px] text-fg-2">για {email}</p>
 
@@ -195,7 +196,7 @@ export const AuthActionScreen: React.FC = () => {
               setPassword(e.target.value);
               setSaveError('');
             }}
-            className="input h-11 pr-11"
+            className="input h-12 pr-12"
           />
           <button
             type="button"
@@ -226,17 +227,17 @@ export const AuthActionScreen: React.FC = () => {
             setConfirm(e.target.value);
             setSaveError('');
           }}
-          className="input h-11"
+          className="input h-12"
         />
 
         <p
           role={saveError ? 'alert' : 'status'}
-          className={`my-3 min-h-4 text-center text-[11px] font-medium ${hintTone}`}
+          className={`my-3 min-h-4 text-center text-[12px] font-medium ${hintTone}`}
         >
           {hint}
         </p>
 
-        <button type="submit" disabled={!valid || saving} className="btn btn-primary h-12 w-full">
+        <button type="submit" disabled={!valid || saving} className="btn btn-primary h-[52px] w-full">
           {saving ? 'Αποθήκευση…' : 'Αποθήκευση κωδικού'}
         </button>
         <button type="button" onClick={goHome} className="btn btn-ghost mt-2 h-11 w-full text-[12px]">

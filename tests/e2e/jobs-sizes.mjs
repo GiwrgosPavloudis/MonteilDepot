@@ -312,7 +312,7 @@ await worker.context().setOffline(false);
 check('Επανέρχεται η σύνδεση: toast λάθους με το όνομα', await toast(worker, 'Το «Ζελέ» δεν αποθηκεύτηκε. Πρόσθεσέ το ξανά.'));
 await audit(worker, '305-bottle-rejected');
 check('Το μπουκάλι δεν φαίνεται πια', await waitFor(async () => (await worker.locator('[data-bottle="Ζελέ"]').count()) === 0));
-check('Η οθόνη γύρισε στο βήμα 1', await waitFor(async () => (await worker.locator('[data-step-indicator]').innerText()) === 'Βήμα 1 από 2 · Check-in'));
+check('Η οθόνη γύρισε στο βήμα 1', await waitFor(async () => (await worker.locator('[data-step-indicator]').textContent()) === 'Βήμα 1 από 2 · Check-in'));
 check('Στον server δεν υπάρχει εργασία', (await jobsAt('Απόρριψη')).length === 0);
 check('Χωρίς γενικό μήνυμα «ελέγξτε τη σύνδεση»', (await worker.locator('[role="status"], [role="alert"]', { hasText: 'Ελέγξτε τη σύνδεση' }).count()) === 0);
 await search(worker).fill('ζελε');
@@ -374,7 +374,7 @@ check('Το είδος φεύγει από τη λίστα', await waitFor(async
 await changeProject(worker).catch(() => undefined);
 await worker.waitForTimeout(300);
 await field(worker).fill('Γραφεία');
-await worker.getByRole('option', { name: /^Γραφεία/ }).click();
+await worker.getByRole('radio', { name: /^Γραφεία/ }).click();
 await worker.getByPlaceholder('Αναζήτηση προϊόντος').waitFor();
 await add(worker, 'Απορρυπαντικό');
 check('Μετά τον ορισμό: ένα πάτημα, 750 ml', (await sheet(worker).count()) === 0 && /Μπουκάλι 750 ml/.test(await product(worker, 'Απορρυπαντικό').innerText()));

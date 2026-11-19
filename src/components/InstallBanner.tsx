@@ -33,24 +33,25 @@ export const InstallBanner: React.FC = () => {
   if (!visible) return null;
 
   return (
-    <div className="border-b border-line bg-surface">
-      <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-1.5">
-        <Smartphone className="h-3.5 w-3.5 shrink-0 text-fg-3" strokeWidth={1.75} />
-        <p className="min-w-0 flex-1 truncate text-[11.5px] text-fg-2">
+    <div className="border-b border-line bg-surface-2">
+      <div className="mx-auto flex h-11 max-w-5xl items-center gap-3 px-4">
+        <Smartphone className="h-4 w-4 shrink-0 text-gold" strokeWidth={1.75} aria-hidden="true" />
+        <p className="min-w-0 flex-1 truncate text-[12px] text-fg-2">
           Εγκατάσταση στην αρχική οθόνη για γρήγορη πρόσβαση
         </p>
         <button
           onClick={() => setExpanded((v) => !v)}
-          className="shrink-0 rounded px-1.5 py-0.5 text-[11.5px] font-medium text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+          aria-expanded={expanded}
+          className="flex h-11 shrink-0 items-center px-1.5 text-[12px] font-semibold text-gold transition-colors hover:text-accent-2"
         >
           {expanded ? 'Απόκρυψη' : 'Οδηγίες'}
         </button>
         <button
           onClick={handleDismiss}
-          className="grid h-6 w-6 shrink-0 place-items-center rounded text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
           aria-label="Κλείσιμο"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
