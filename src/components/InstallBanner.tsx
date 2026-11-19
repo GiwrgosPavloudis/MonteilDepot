@@ -6,7 +6,12 @@ export const InstallBanner: React.FC = () => {
   const [expanded, setExpanded] = useState<boolean>(false);
 
   useEffect(() => {
-    const dismissed = localStorage.getItem('stocktracer_pwa_banner_seen');
+    let dismissed: string | null = null;
+    try {
+      dismissed = localStorage.getItem('stocktracer_pwa_banner_seen');
+    } catch {
+      // Χωρίς localStorage (ιδιωτικό παράθυρο κ.λπ.) το banner απλώς ξαναεμφανίζεται.
+    }
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as { standalone?: boolean }).standalone;
@@ -17,7 +22,11 @@ export const InstallBanner: React.FC = () => {
   }, []);
 
   const handleDismiss = () => {
-    localStorage.setItem('stocktracer_pwa_banner_seen', 'true');
+    try {
+      localStorage.setItem('stocktracer_pwa_banner_seen', 'true');
+    } catch {
+      // Δεν θυμόμαστε ότι το έκλεισε.
+    }
     setVisible(false);
   };
 

@@ -19,6 +19,86 @@
   </head>
   <body class="bg-canvas text-fg antialiased min-h-screen overscroll-none">
     <div id="root"></div>
+    <noscript>
+      <p style="padding:24px 16px;color:#ffffff;background:#08090b;font-family:system-ui,sans-serif">Η εφαρμογή χρειάζεται JavaScript. Ενεργοποίησέ το στις ρυθμίσεις του browser.</p>
+    </noscript>
+    <script>
+      (function () {
+        var root = document.getElementById('root');
+        var shown = false;
+        function empty() { return !root || root.childNodes.length === 0; }
+        function clearAndReload() {
+          var done = function () { window.location.reload(); };
+          var clearCaches = function () {
+            try {
+              if (window.caches && caches.keys) {
+                caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                }).then(done, done);
+                return;
+              }
+            } catch (e) {}
+            done();
+          };
+          try {
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.unregister(); }));
+              }).then(clearCaches, clearCaches);
+              return;
+            }
+          } catch (e) {}
+          clearCaches();
+        }
+        function show(title, detail, withButton) {
+          if (shown || !root) return;
+          shown = true;
+          try {
+            root.innerHTML = '';
+            var box = document.createElement('div');
+            box.style.cssText = 'min-height:100vh;box-sizing:border-box;padding:24px 16px;background:#08090b;color:#ffffff;font-family:system-ui,-apple-system,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center';
+            var h = document.createElement('h1');
+            h.style.cssText = 'font-size:16px;font-weight:600;margin:0 0 12px';
+            h.appendChild(document.createTextNode(title));
+            box.appendChild(h);
+            if (detail) {
+              var p = document.createElement('p');
+              p.style.cssText = 'font-size:11px;line-height:1.5;margin:0 0 16px;max-width:320px;word-break:break-word;color:#cfd3d8';
+              p.appendChild(document.createTextNode(String(detail).slice(0, 300)));
+              box.appendChild(p);
+            }
+            if (withButton) {
+              var b = document.createElement('button');
+              b.type = 'button';
+              b.style.cssText = 'min-height:48px;padding:0 20px;border:0;border-radius:8px;background:#e8eaed;color:#08090b;font-size:14px;font-weight:600;font-family:inherit';
+              b.appendChild(document.createTextNode('Καθαρισμός και επαναφόρτωση'));
+              b.onclick = clearAndReload;
+              box.appendChild(b);
+            }
+            root.appendChild(box);
+          } catch (e) {}
+        }
+        function report(message) {
+          if (empty()) show('Κάτι πήγε στραβά', message, true);
+        }
+        window.onerror = function (message) { report(message); };
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason;
+          report(reason && reason.message ? reason.message : reason);
+        });
+        var missing = [];
+        if (typeof Promise === 'undefined') missing.push('Promise');
+        if (!Object.hasOwn) missing.push('Object.hasOwn');
+        if (!Array.prototype.at) missing.push('Array.prototype.at');
+        if (missing.length) {
+          show('Η συσκευή σου χρειάζεται ενημέρωση λογισμικού για να ανοίξει η εφαρμογή', 'Λείπει: ' + missing.join(', '), false);
+        }
+        window.setTimeout(function () {
+          if (empty()) show('Η εφαρμογή δεν φόρτωσε', 'Δεν εμφανίστηκε περιεχόμενο μέσα σε 10 δευτερόλεπτα.', true);
+        }, 10000);
+      })();
+    
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

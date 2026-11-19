@@ -21,19 +21,26 @@ const FirebaseMissing: React.FC = () => (
 );
 
 export const App: React.FC = () => {
+  // Το ErrorBoundary τυλίγει τα πάντα: σφάλμα σε provider ή στην οθόνη συνδέσμων δεν αφήνει λευκή οθόνη.
   // Σύνδεσμοι email του Firebase Auth: μόνο η δική μας σελίδα, χωρίς providers (καμία συνεδρία, κανένας listener).
-  if (window.location.pathname === '/auth/action') return <AuthActionScreen />;
+  if (window.location.pathname === '/auth/action') {
+    return (
+      <ErrorBoundary>
+        <AuthActionScreen />
+      </ErrorBoundary>
+    );
+  }
   if (!firebaseReady) return <FirebaseMissing />;
   return (
-    <AuthProvider>
-      <StockProvider>
-        <JobsProvider>
-          <ErrorBoundary>
+    <ErrorBoundary>
+      <AuthProvider>
+        <StockProvider>
+          <JobsProvider>
             <MainContent />
-          </ErrorBoundary>
-        </JobsProvider>
-      </StockProvider>
-    </AuthProvider>
+          </JobsProvider>
+        </StockProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 };
 
