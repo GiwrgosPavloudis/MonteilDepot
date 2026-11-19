@@ -176,6 +176,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 |---|---|---|---|
 | 2026-11-19 | `edeee35` (main) | functions (14, με νέα την `beforeUserCreated`), `firestore:rules`, `storage`, hosting `https://monteil-depot.web.app` | Περιλαμβάνει App Check (`APP_CHECK_ENFORCE=false`, χωρίς enforce) και πολιτική κωδικού (8–128, κεφαλαίο A–Z, σύμβολο). Το Console → Authentication → Settings → Blocking functions και η ενεργή μέθοδος μόνο Email/Password επιβεβαιώνονται από το Console. |
 | 2026-11-19 | `b865d5c` (main) | **μόνο hosting** `https://monteil-depot.web.app` (νέο UI: μπορντό/χρυσό, serif, νέο logo· διόρθωση λευκής οθόνης) | Το bundle άλλαξε από `index-CtRKxcf-.js` σε `index-CtqZ9ebL.js`. Οι Functions μένουν από το `edeee35`: η αλλαγή logging του `password-reset-logic.ts` (PR #14) δεν έχει ανέβει ακόμη. Rollback: Console → Hosting → Release history → προηγούμενη release (`edeee35`) → Rollback. |
+| 2026-11-19 | `1d1c964` (main) | **μόνο hosting** `https://monteil-depot.web.app` (άδεια αποθήκη χωρίς φίλτρα, μηδενικά σε dim, Noto Serif Display για τα ελληνικά αντί EB Garamond) | Bundle `index-D7d3wvu4.js` (πριν `index-CtqZ9ebL.js`). Οι Functions μένουν από το `edeee35`. Rollback: Console → Hosting → Release history → προηγούμενη release (`b865d5c`) → Rollback. |
 
 ## Αν κάτι πάει στραβά
 
