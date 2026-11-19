@@ -229,7 +229,7 @@ export const JobStepHeader: React.FC<{
         </div>
       </div>
       <p data-step-indicator className="eyebrow mt-4">{indicator}</p>
-      <h2 className="font-title mt-2 text-[34px] leading-[1.05] text-fg sm:text-[48px]">{title}</h2>
+      <h2 className="font-title mt-2 text-[31px] leading-[1.05] text-fg sm:text-[44px]">{title}</h2>
       {subtitle && <p className="mt-2 truncate text-[14px] text-fg-2">{subtitle}</p>}
     </div>
   );

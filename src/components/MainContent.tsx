@@ -447,7 +447,7 @@ export const MainContent: React.FC = () => {
               {items.length === 0 ? (
                 <div className="flex flex-col items-center px-4 py-16 text-center sm:py-20">
                   <LogoMark width={52} />
-                  <h2 className="font-title mt-6 text-[34px] leading-tight text-fg sm:text-[42px]">Η αποθήκη είναι άδεια</h2>
+                  <h2 className="font-title mt-6 text-[31px] leading-tight text-fg sm:text-[38px]">Η αποθήκη είναι άδεια</h2>
                   <p className="mt-3 max-w-[420px] text-[15px] leading-6 text-fg-2">
                     {isAdmin
                       ? 'Προσθέστε το πρώτο είδος χειροκίνητα ή ανεβάστε αρχείο CSV, PDF ή Word με όλα τα είδη μαζί.'

@@ -22,8 +22,8 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  /* Τίτλοι, logo και αριθμοί. Η Cormorant δεν έχει ελληνικά: τα ελληνικά πέφτουν (ανά χαρακτήρα) στην EB Garamond. */
-  --font-serif: "Cormorant Garamond", "EB Garamond", Georgia, serif;
+  /* Τίτλοι, logo και αριθμοί. Η Cormorant δεν έχει ελληνικά: τα ελληνικά πέφτουν (ανά χαρακτήρα) στη Noto Serif Display. */
+  --font-serif: "Cormorant Garamond", "Noto Serif Display", Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Consolas, monospace;
 
   /* Επιφάνειες — θερμό σκούρο */
