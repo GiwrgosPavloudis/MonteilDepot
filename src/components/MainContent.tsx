@@ -95,6 +95,7 @@ export const MainContent: React.FC = () => {
   }, [items]);
 
   // Σύνολα για τον υπότιτλο και τις κάρτες (όλη η αποθήκη / τα αστέρια του χρήστη, μόνο υπαρκτά είδη).
+  const isEmpty = items.length === 0;
   const warehouseLowCount = useMemo(() => items.filter(isLowStock).length, [items]);
   const warehouseOutCount = useMemo(() => items.filter(isOutOfStock).length, [items]);
   const favoriteCount = useMemo(() => items.filter((item) => favorites.has(item.id)).length, [items, favorites]);
@@ -322,7 +323,7 @@ export const MainContent: React.FC = () => {
               <PageHeader
                 eyebrow="Αποθήκη"
                 title="Απόθεμα"
-                subtitle={`${items.length} ${items.length === 1 ? 'είδος' : 'είδη'} · ${warehouseLowCount} με λίγο απόθεμα · ${warehouseOutCount} ${warehouseOutCount === 1 ? 'τελείωσε' : 'τελείωσαν'}`}
+                subtitle={isEmpty ? 'Δεν υπάρχουν ακόμα είδη' : `${items.length} ${items.length === 1 ? 'είδος' : 'είδη'} · ${warehouseLowCount} με λίγο απόθεμα · ${warehouseOutCount} ${warehouseOutCount === 1 ? 'τελείωσε' : 'τελείωσαν'}`}
                 actions={
                   isAdmin ? (
                     <>
@@ -349,12 +350,15 @@ export const MainContent: React.FC = () => {
               />
             </div>
 
-            <CompactStatsStrip
-              totalCount={segmentedTotalCount}
-              lowCount={segmentedLowCount}
-              outCount={segmentedOutCount}
-              favoriteCount={favoriteCount}
-            />
+            {/* Χωρίς είδη δεν υπάρχει τίποτα να φιλτράρει: μένουν μόνο η κεφαλίδα, η αναζήτηση και η κάρτα «άδεια». */}
+            {!isEmpty && (
+              <CompactStatsStrip
+                totalCount={segmentedTotalCount}
+                lowCount={segmentedLowCount}
+                outCount={segmentedOutCount}
+                favoriteCount={favoriteCount}
+              />
+            )}
 
             {/* Ο Εργάτης βλέπει μόνο το πλήθος· τον σύνδεσμο «Λίστα παραγγελίας» μόνο ο Διαχειριστής. */}
             <LowStockStrip
@@ -363,7 +367,7 @@ export const MainContent: React.FC = () => {
             />
 
             <section className="panel overflow-hidden">
-              {selecting ? (
+              {isEmpty ? null : selecting ? (
                 <div className="flex h-12 items-center justify-between border-b border-line pl-4 pr-1.5">
                   <button
                     type="button"

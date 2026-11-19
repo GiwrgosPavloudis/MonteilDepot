@@ -19,6 +19,8 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
   // Μόνο υπαρκτά είδη (ένα αστέρι μπορεί να έχει μείνει σε είδος που διαγράφηκε).
   const favoriteCount = items.filter((item) => favorites.has(item.id)).length;
   const favoritesActive = filters.category === FAVORITES_CATEGORY;
+  // Χωρίς είδη μένει μόνο η αναζήτηση (τίποτα να φιλτράρει).
+  const isEmpty = items.length === 0;
 
   // Συντόμευση «/»: εστίαση στην αναζήτηση (όταν δεν γράφεις ήδη κάπου).
   const searchRef = useRef<HTMLInputElement>(null);
@@ -82,14 +84,15 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
         </div>
 
         {/* Segmented «Συχνά / Όλα» (desktop): ίδια λογική με το φίλτρο κατηγορίας «Συχνά». */}
+        {!isEmpty && (
         <div
           role="group"
           aria-label="Συχνά ή όλα τα είδη"
-          className="hidden h-12 shrink-0 items-center gap-1 rounded-[12px] border border-line-2 bg-surface p-1 md:flex"
+          className="hidden h-12 shrink-0 items-center gap-1 rounded-[12px] border border-line-2 bg-surface p-1 sm:flex"
         >
           {[
             { id: 'fav', label: 'Συχνά', active: favoritesActive, category: FAVORITES_CATEGORY as ItemCategory },
-            { id: 'all', label: 'Όλα', active: !favoritesActive, category: 'all' as ItemCategory },
+            { id: 'all', label: 'Όλα', active: filters.category === 'all', category: 'all' as ItemCategory },
           ].map(({ id, label, active, category }) => (
             <button
               key={id}
@@ -106,7 +109,9 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
           ))}
         </div>
 
-        {onRefresh && (
+        )}
+
+        {onRefresh && !isEmpty && (
           <button
             onClick={onRefresh}
             className="grid h-12 w-12 shrink-0 place-items-center rounded-[12px] border border-line-2 bg-surface text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
@@ -123,6 +128,7 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
       </div>
 
       {/* Ορατή μπάρα κύλισης από κάτω όταν οι κατηγορίες δεν χωράνε (HorizontalScroller). */}
+      {!isEmpty && (
       <HorizontalScroller
         className="-mx-1 flex gap-2 px-1"
         activeKey={filters.category}
@@ -134,7 +140,7 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
           onClick={() => setFilters((prev) => ({ ...prev, category: FAVORITES_CATEGORY }))}
           aria-pressed={favoritesActive}
           data-active={favoritesActive}
-          className={clsx(chipClass(favoritesActive), 'md:hidden')}
+          className={clsx(chipClass(favoritesActive), 'sm:hidden')}
         >
           <Star className="h-3.5 w-3.5" strokeWidth={2} fill={favoriteCount > 0 ? 'currentColor' : 'none'} aria-hidden="true" />
           <span>Συχνά</span>
@@ -166,13 +172,14 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
                   category: cat === 'all' ? 'all' : (cat as ItemCategory),
                 }))
               }
-              className={chipClass(active)}
+              className={clsx(chipClass(active), cat === 'all' && 'sm:hidden')}
             >
               {cat === 'all' ? 'Όλα' : cat}
             </button>
           );
         })}
       </HorizontalScroller>
+      )}
     </div>
   );
 };

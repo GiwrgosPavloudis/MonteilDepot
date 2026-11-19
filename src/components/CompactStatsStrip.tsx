@@ -51,7 +51,7 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
               className={cardClass(active)}
             >
               <span className="th">{cardLabel}</span>
-              <span className="num-serif text-[46px] font-medium leading-none" style={{ color }}>
+              <span className="num-serif text-[46px] font-medium leading-none" style={{ color: count > 0 ? color : 'var(--color-fg-3)' }}>
                 {count}
               </span>
             </button>
@@ -69,7 +69,7 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
           className={cardClass(favoritesActive)}
         >
           <span className="th">Συχνά</span>
-          <span className="num-serif text-[46px] font-medium leading-none text-gold">{favoriteCount}</span>
+          <span className={`num-serif text-[46px] font-medium leading-none ${favoriteCount > 0 ? 'text-gold' : 'text-fg-3'}`}>{favoriteCount}</span>
         </button>
       </div>
 
