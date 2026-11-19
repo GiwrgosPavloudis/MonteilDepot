@@ -5,6 +5,7 @@ import {
   connectFirestoreEmulator,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
@@ -97,6 +98,15 @@ const setupAppCheck = (firebaseApp: FirebaseApp) => {
   }
 };
 
+/** Έλεγχος πριν το init: ανιχνεύει μόνο το σενάριο όπου το IndexedDB λείπει ή η πρόσβαση πετά σφάλμα. */
+const hasIndexedDb = (): boolean => {
+  try {
+    return typeof indexedDB !== 'undefined' && indexedDB !== null;
+  } catch {
+    return false;
+  }
+};
+
 // Χωρίς ρυθμίσεις το App δείχνει μόνο μήνυμα (`firebaseReady`), οπότε κανείς δεν τα διαβάζει κενά.
 let app!: FirebaseApp;
 let db!: Firestore;
@@ -116,9 +126,10 @@ if (isFirebaseConfigured) {
         // Τα προαιρετικά πεδία (description, supplier, note) έρχονται ως undefined·
         // χωρίς αυτό η Firestore απορρίπτει ολόκληρη την εγγραφή.
         ignoreUndefinedProperties: true,
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        // Χωρίς IndexedDB (ιδιωτική περιήγηση, αποκλεισμένα δεδομένα) η cache μένει στη μνήμη: δουλεύει, αλλά χωρίς offline.
+        localCache: hasIndexedDb()
+          ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+          : memoryLocalCache(),
       });
       if (useEmulators) connectFirestoreEmulator(firestore, '127.0.0.1', FIRESTORE_PORT);
     } catch {

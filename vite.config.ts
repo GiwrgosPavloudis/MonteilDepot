@@ -25,6 +25,11 @@ export default defineConfig(({ command, mode }) => {
     }
   }
   return {
+  build: {
+    // Παλιά κινητά (Safari 15, παλιό Android WebView): το προεπιλεγμένο target του Vite είναι Safari 16.4+.
+    target: ['es2020', 'safari15', 'chrome100'],
+    cssTarget: ['safari15'],
+  },
   plugins: [
     react(),
     tailwindcss(),

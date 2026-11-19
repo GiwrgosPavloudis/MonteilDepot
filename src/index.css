@@ -48,6 +48,14 @@
   --color-ok: #46a758;
 }
 
+/* Εφεδρικά χρώματα σε hex, εκτός @layer: παλιά Safari (κάτω από 15.4) αγνοούν ολόκληρα τα @layer, άρα και τα tokens
+   του @theme. Ίδιες τιμές με --color-canvas / --color-fg, οπότε δεν αλλάζει τίποτα στους νεότερους browsers. */
+html,
+body {
+  background-color: #08090b;
+  color: #e8eaed;
+}
+
 @layer base {
   :root {
     color-scheme: dark;

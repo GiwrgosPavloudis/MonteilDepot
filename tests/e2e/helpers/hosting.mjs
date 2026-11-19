@@ -43,8 +43,16 @@ export const startHosting = async ({ dir, config, port, extraConnect = [] }) => 
     try {
       if (!file.startsWith(dir) || !(await stat(file)).isFile()) throw new Error('missing');
     } catch {
-      // rewrite "**" → /index.html, μόνο όταν δεν υπάρχει αρχείο
-      file = path.join(dir, 'index.html');
+      // rewrites του firebase.json (πρώτο που ταιριάζει), μόνο όταν δεν υπάρχει αρχείο· αλλιώς 404
+      const rewrite = (hosting.rewrites ?? []).find((rule) => rule.destination && matchesGlob(pathname, rule.source));
+      if (!rewrite) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        for (const [key, value] of headersFor(pathname)) res.setHeader(key, value);
+        res.end('Not Found');
+        return;
+      }
+      file = path.join(dir, rewrite.destination);
     }
     const body = await readFile(file);
     res.statusCode = 200;
