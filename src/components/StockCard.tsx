@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Check, CloudOff, Star, Truck, Wrench } from 'lucide-react';
+import { Check, CloudOff, Star, Wrench } from 'lucide-react';
 import clsx from 'clsx';
 import type { StockItem } from '../types';
 import { useStock } from '../context/StockContext';
+import { StatusPill } from './StatusPill';
 import {
   describeFault,
   describeReport,
@@ -23,6 +24,9 @@ interface StockCardProps {
   selected?: boolean;
   onToggleSelect?: (item: StockItem) => void;
 }
+
+/** Οι στήλες της γραμμής στο desktop· τις μοιράζεται με την επικεφαλίδα του πίνακα στο MainContent. */
+export const STOCK_ROW_COLUMNS = 'sm:grid-cols-[minmax(0,1fr)_96px_72px_264px]';
 
 export const StockCard: React.FC<StockCardProps> = ({
   item,
@@ -65,36 +69,32 @@ export const StockCard: React.FC<StockCardProps> = ({
     closeFaultForm();
   };
 
+  const showOrderedPill = ordered && !item.pending && !faultLine;
+
   const identity = (
     <>
-      <div className="truncate text-[13px] font-medium leading-5 text-fg">{item.name}</div>
+      <div className="truncate text-[14px] font-medium leading-5 text-fg">{item.name}</div>
       {/* Η τοποθεσία δεν εμφανίζεται στη λίστα (μένει στη βάση και στην καρτέλα είδους). Η
           γραμμή υπάρχει μόνο όταν υπάρχει ένδειξη — είδος χωρίς αναφορά δείχνει μόνο το όνομα. */}
-      {(isOut || isLow || faultOpen) && (
-        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-4">
-          {isOut && <span className="shrink-0 font-medium text-danger">Εξαντλήθηκε</span>}
-          {isLow && <span className="shrink-0 font-medium text-warn">Έλλειψη</span>}
-          {faultOpen && <span className="shrink-0 font-medium text-danger">Βλάβη</span>}
+      {(isOut || isLow || faultOpen || showOrderedPill) && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {isOut && <StatusPill kind="out">Εξαντλήθηκε</StatusPill>}
+          {isLow && <StatusPill kind="low">Έλλειψη</StatusPill>}
+          {faultOpen && <StatusPill kind="out">Βλάβη</StatusPill>}
+          {showOrderedPill && <StatusPill kind="pending">Παραγγέλθηκε — αναμένεται παραλαβή</StatusPill>}
         </div>
       )}
       {item.pending ? (
         // Η αλλαγή δεν έχει φτάσει στον server (χωρίς σύνδεση) — δεν τη δείχνουμε ως οριστική.
-        <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium leading-4 text-warn">
-          <CloudOff className="h-3 w-3 shrink-0" strokeWidth={2} />
+        <div className="mt-1 flex items-center gap-1 text-[11px] font-medium leading-4 text-warn">
+          <CloudOff className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
           <span className="truncate">Δεν έχει αποθηκευτεί ακόμη</span>
         </div>
       ) : faultLine ? (
         // Η περιγραφή μετράει: έως δύο γραμμές αντί για αποκοπή.
-        <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-fg-2">{faultLine}</div>
-      ) : ordered ? (
-        <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium leading-4 text-accent-2">
-          <Truck className="h-3 w-3 shrink-0" strokeWidth={2} />
-          <span className="truncate">Παραγγέλθηκε — αναμένεται παραλαβή</span>
-        </div>
+        <div className="mt-1 line-clamp-2 text-[11.5px] leading-4 text-fg-2">{faultLine}</div>
       ) : (
-        reportedBy && (
-          <div className="mt-0.5 truncate text-[11px] leading-4 text-fg-3">{reportedBy}</div>
-        )
+        reportedBy && <div className="mt-1 truncate text-[11.5px] leading-4 text-fg-3">{reportedBy}</div>
       )}
     </>
   );
@@ -106,27 +106,34 @@ export const StockCard: React.FC<StockCardProps> = ({
         onClick={() => onToggleSelect?.(item)}
         aria-pressed={selected}
         className={clsx(
-          'flex min-h-[60px] w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
-          selected ? 'bg-surface-2/70' : 'hover:bg-surface-2/40'
+          'flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors',
+          selected ? 'bg-surface-2' : 'hover:bg-surface-2/60'
         )}
       >
         <span
           className={clsx(
             'grid h-5 w-5 shrink-0 place-items-center rounded border transition-colors',
-            selected ? 'border-fg bg-fg text-canvas' : 'border-line-2 bg-surface-2'
+            selected ? 'border-gold bg-gold text-canvas' : 'border-line-2 bg-surface-2'
           )}
         >
-          {selected && <Check className="h-3.5 w-3.5" strokeWidth={2.75} />}
+          {selected && <Check className="h-3.5 w-3.5" strokeWidth={2.75} aria-hidden="true" />}
         </span>
         <span className="min-w-0 flex-1 py-0.5">{identity}</span>
       </button>
     );
   }
 
+  // «Υπάρχουν»: ποσότητα ως πληροφορία (δεν καθορίζει την κατάσταση, κανόνας 4) και μπάρα
+  // υπάρχουν / (ελάχιστο × 2) στο χρώμα της κατάστασης. Τα μηχανήματα δεν έχουν ποσότητα.
+  const quantity = Math.max(0, Math.round(item.quantity || 0));
+  const minimum = Math.max(0, Math.round(item.minQuantity || 0));
+  const barRatio = minimum > 0 ? Math.min(1, quantity / (minimum * 2)) : quantity > 0 ? 1 : 0;
+  const barColor = isOut ? 'var(--color-danger)' : isLow ? 'var(--color-warn)' : 'var(--color-ok)';
+
   return (
-    <div className="group px-3 py-2.5 transition-colors hover:bg-surface-2/40">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <div className="flex min-w-0 flex-1 items-center">
+    <div className="group px-4 py-3 transition-colors hover:bg-surface-2/60">
+      <div className={clsx('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-3', STOCK_ROW_COLUMNS)}>
+        <div className="flex min-w-0 items-center">
           {/* «Συχνά»: αστέρι ανά χρήστη (αποθηκεύεται στον λογαριασμό του). */}
           <button
             type="button"
@@ -135,21 +142,37 @@ export const StockCard: React.FC<StockCardProps> = ({
             aria-label={isFavorite ? `Αφαίρεση «${item.name}» από τα Συχνά` : `Προσθήκη «${item.name}» στα Συχνά`}
             title={isFavorite ? 'Αφαίρεση από τα Συχνά' : 'Προσθήκη στα Συχνά'}
             className={clsx(
-              '-ml-2.5 grid h-11 w-11 shrink-0 place-items-center rounded-md transition-colors hover:bg-surface-3',
-              isFavorite ? 'text-fg' : 'text-fg-3 hover:text-fg-2'
+              '-ml-3 grid h-11 w-11 shrink-0 place-items-center rounded-[10px] transition-colors hover:bg-surface-3',
+              isFavorite ? 'text-gold' : 'text-fg-3 hover:text-fg-2'
             )}
           >
-            <Star className="h-4 w-4" strokeWidth={1.75} fill={isFavorite ? 'currentColor' : 'none'} />
+            <Star className="h-4 w-4" strokeWidth={1.75} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
           </button>
 
           {/* Identity */}
-          <button
-            onClick={() => onOpenDetails(item)}
-            className="min-w-0 flex-1 py-0.5 text-left"
-          >
+          <button onClick={() => onOpenDetails(item)} className="min-w-0 flex-1 py-0.5 text-left">
             {identity}
           </button>
         </div>
+
+        {isMachine ? (
+          <>
+            <span className="hidden text-right text-fg-3 sm:block" aria-hidden="true">—</span>
+            <span className="hidden text-right text-fg-3 sm:block" aria-hidden="true">—</span>
+          </>
+        ) : (
+          <>
+            <div className="flex flex-col items-end gap-1.5" title={`Υπάρχουν: ${quantity} ${item.unit}`}>
+              <span className="num-serif text-[30px] font-semibold leading-none text-fg sm:text-[26px]">{quantity}</span>
+              <span className="block h-[3px] w-12 overflow-hidden rounded-full bg-line-2 sm:w-[72px]" aria-hidden="true">
+                <span className="block h-full rounded-full" style={{ width: `${barRatio * 100}%`, backgroundColor: barColor }} />
+              </span>
+            </div>
+            <div className="hidden text-right sm:block">
+              <span className="num-serif text-[20px] font-medium leading-none text-fg-3">{minimum}</span>
+            </div>
+          </>
+        )}
 
         {isMachine ? (
           // Ένα κουμπί σε όλο το πλάτος (48px). Όσο υπάρχει ανοιχτή βλάβη μένει ανενεργό —
@@ -161,20 +184,20 @@ export const StockCard: React.FC<StockCardProps> = ({
             disabled={faultOpen}
             title={faultOpen ? 'Υπάρχει ήδη ανοιχτή βλάβη' : undefined}
             className={clsx(
-              'inline-flex h-12 w-full shrink-0 items-center justify-center gap-1.5 rounded-md border px-2 text-[13px] font-medium transition-colors disabled:cursor-not-allowed sm:w-[264px]',
+              'col-span-2 inline-flex h-12 w-full shrink-0 items-center justify-center gap-1.5 rounded-[10px] border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed sm:col-span-1',
               faultOpen
-                ? 'border-danger/60 bg-danger/15 text-danger'
-                : 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
+                ? 'border-danger/40 bg-danger/10 text-danger'
+                : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
               faultOpen && item.pending && 'border-dashed'
             )}
           >
-            <Wrench className="h-4 w-4" strokeWidth={1.75} />
+            <Wrench className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             {faultOpen ? 'Βλάβη δηλώθηκε' : 'Αναφορά βλάβης'}
           </button>
         ) : (
           // Αναφορά κατάστασης: ένα πάτημα. Στο κινητό σε δική τους σειρά κάτω από το όνομα,
           // σε όλο το πλάτος· δίπλα στο όνομα μόνο όταν χωράνε (≥ sm). Ύψος 48px.
-          <div className="grid shrink-0 grid-cols-2 gap-2 sm:w-[264px]">
+          <div className="col-span-2 grid shrink-0 grid-cols-2 gap-2 sm:col-span-1">
             <button
               type="button"
               onClick={() => reportStatus(item.id, 'low')}
@@ -182,10 +205,10 @@ export const StockCard: React.FC<StockCardProps> = ({
               disabled={ordered}
               title={ordered ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
               className={clsx(
-                'h-12 rounded-md border px-2 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                'h-12 rounded-[10px] border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                 item.status === 'low'
-                  ? 'border-warn/60 bg-warn/15 text-warn'
-                  : 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
+                  ? 'border-warn/40 bg-warn/10 text-warn'
+                  : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
                 // Διακεκομμένο όσο δεν έχει αποθηκευτεί — όχι «ολοκληρωμένη» εμφάνιση.
                 item.status === 'low' && item.pending && 'border-dashed'
               )}
@@ -199,10 +222,10 @@ export const StockCard: React.FC<StockCardProps> = ({
               disabled={ordered}
               title={ordered ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
               className={clsx(
-                'h-12 rounded-md border px-2 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                'h-12 rounded-[10px] border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                 item.status === 'out'
-                  ? 'border-danger/60 bg-danger/15 text-danger'
-                  : 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
+                  ? 'border-danger/40 bg-danger/10 text-danger'
+                  : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
                 item.status === 'out' && item.pending && 'border-dashed'
               )}
             >
@@ -217,7 +240,7 @@ export const StockCard: React.FC<StockCardProps> = ({
         <form
           onSubmit={submitFault}
           noValidate
-          className="mt-2 space-y-2 rounded-lg border border-line bg-surface-2/60 p-2.5 animate-fade"
+          className="mt-2 space-y-2 rounded-[12px] border border-line bg-surface-2 p-3 animate-fade"
         >
           <label htmlFor={`fault-${item.id}`} className="label">
             Τι πρόβλημα έχει; *

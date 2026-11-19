@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Search, X, RotateCw, Star } from 'lucide-react';
+import clsx from 'clsx';
 import { useStock } from '../context/StockContext';
 import { FAVORITES_CATEGORY } from '../lib/search';
 import { HorizontalScroller } from './HorizontalScroller';
@@ -17,42 +18,105 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
   const { filters, setFilters, categories, favorites, items } = useStock();
   // Μόνο υπαρκτά είδη (ένα αστέρι μπορεί να έχει μείνει σε είδος που διαγράφηκε).
   const favoriteCount = items.filter((item) => favorites.has(item.id)).length;
+  const favoritesActive = filters.category === FAVORITES_CATEGORY;
+
+  // Συντόμευση «/»: εστίαση στην αναζήτηση (όταν δεν γράφεις ήδη κάπου).
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const chipClass = (active: boolean) =>
+    clsx(
+      'flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[12px] font-semibold transition-colors',
+      active
+        ? 'border-gold bg-gold/10 text-fg'
+        : 'border-line-2 bg-surface text-fg-2 hover:bg-surface-2 hover:text-fg'
+    );
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
+          <label htmlFor="stock-search" className="sr-only">
+            Αναζήτηση είδους
+          </label>
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
             strokeWidth={1.75}
+            aria-hidden="true"
           />
           <input
+            ref={searchRef}
+            id="stock-search"
             type="text"
             placeholder="Αναζήτηση είδους"
             value={filters.search}
             onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
-            className="input pl-8 pr-8"
+            className="input h-12 rounded-[12px] pl-10 pr-12"
           />
-          {filters.search && (
+          {filters.search ? (
             <button
               onClick={() => setFilters((prev) => ({ ...prev, search: '' }))}
-              className="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
+              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
               aria-label="Καθαρισμός αναζήτησης"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
+          ) : (
+            <kbd
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 top-1/2 hidden h-6 min-w-6 -translate-y-1/2 place-items-center rounded-[10px] border border-line-2 px-1.5 font-sans text-[11px] font-semibold text-fg-3 sm:grid"
+            >
+              /
+            </kbd>
           )}
+        </div>
+
+        {/* Segmented «Συχνά / Όλα» (desktop): ίδια λογική με το φίλτρο κατηγορίας «Συχνά». */}
+        <div
+          role="group"
+          aria-label="Συχνά ή όλα τα είδη"
+          className="hidden h-12 shrink-0 items-center gap-1 rounded-[12px] border border-line-2 bg-surface p-1 md:flex"
+        >
+          {[
+            { id: 'fav', label: 'Συχνά', active: favoritesActive, category: FAVORITES_CATEGORY as ItemCategory },
+            { id: 'all', label: 'Όλα', active: !favoritesActive, category: 'all' as ItemCategory },
+          ].map(({ id, label, active, category }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setFilters((prev) => ({ ...prev, category }))}
+              className={clsx(
+                'h-full rounded-[9px] px-4 text-[12.5px] font-semibold transition-colors',
+                active ? 'bg-surface-3 text-fg' : 'text-fg-2 hover:text-fg'
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         {onRefresh && (
           <button
             onClick={onRefresh}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-md border border-line text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-[12px] border border-line-2 bg-surface text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
             title="Επαναφορά σειράς"
+            aria-label="Επαναφορά σειράς"
           >
             <RotateCw
-              className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-fg' : ''}`}
+              className={`h-4 w-4 ${isRefreshing ? 'animate-spin text-gold' : ''}`}
               strokeWidth={1.75}
+              aria-hidden="true"
             />
           </button>
         )}
@@ -60,25 +124,21 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
 
       {/* Ορατή μπάρα κύλισης από κάτω όταν οι κατηγορίες δεν χωράνε (HorizontalScroller). */}
       <HorizontalScroller
-        className="-mx-1 flex gap-1 px-1"
+        className="-mx-1 flex gap-2 px-1"
         activeKey={filters.category}
         contentKey={`${categories.length}-${favoriteCount}`}
         ariaLabel="Κατηγορίες"
       >
-        {/* «Συχνά» πρώτο: τα είδη με αστέρι του συγκεκριμένου χρήστη. */}
+        {/* «Συχνά» πρώτο στο κινητό: τα είδη με αστέρι του συγκεκριμένου χρήστη. Στο desktop υπάρχει η κάρτα και το segmented. */}
         <button
           onClick={() => setFilters((prev) => ({ ...prev, category: FAVORITES_CATEGORY }))}
-          aria-pressed={filters.category === FAVORITES_CATEGORY}
-          data-active={filters.category === FAVORITES_CATEGORY}
-          className={`flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[11.5px] font-medium transition-colors ${
-            filters.category === FAVORITES_CATEGORY
-              ? 'bg-surface-3 text-fg'
-              : 'text-fg-3 hover:bg-surface-2 hover:text-fg-2'
-          }`}
+          aria-pressed={favoritesActive}
+          data-active={favoritesActive}
+          className={clsx(chipClass(favoritesActive), 'md:hidden')}
         >
-          <Star className="h-3 w-3" strokeWidth={2} fill={favoriteCount > 0 ? 'currentColor' : 'none'} />
+          <Star className="h-3.5 w-3.5" strokeWidth={2} fill={favoriteCount > 0 ? 'currentColor' : 'none'} aria-hidden="true" />
           <span>Συχνά</span>
-          <span className="num text-[10.5px] text-fg-3">{favoriteCount}</span>
+          <span className="num text-[11px] font-bold text-fg-3">{favoriteCount}</span>
         </button>
 
         {(
@@ -99,17 +159,14 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
             <button
               key={cat}
               data-active={active}
+              aria-pressed={active}
               onClick={() =>
                 setFilters((prev) => ({
                   ...prev,
                   category: cat === 'all' ? 'all' : (cat as ItemCategory),
                 }))
               }
-              className={`h-7 shrink-0 whitespace-nowrap rounded-md px-2.5 text-[11.5px] font-medium transition-colors ${
-                active
-                  ? 'bg-surface-3 text-fg'
-                  : 'text-fg-3 hover:bg-surface-2 hover:text-fg-2'
-              }`}
+              className={chipClass(active)}
             >
               {cat === 'all' ? 'Όλα' : cat}
             </button>
