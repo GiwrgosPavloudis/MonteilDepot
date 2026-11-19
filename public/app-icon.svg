@@ -1,14 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Εικονίδιο εφαρμογής: το κουτί της οθόνης σύνδεσης (bg-fg / text-canvas) σε φόντο canvas.
-       Ολόκληρο το τετράγωνο γεμάτο (το λειτουργικό στρογγυλεύει τις γωνίες)· το κεντρικό σχήμα
-       (288px, διαγώνιος ~407px) χωράει στη ζώνη ασφαλείας 80% των maskable εικονιδίων. -->
-  <rect width="512" height="512" fill="#08090b"/>
-  <rect x="112" y="112" width="288" height="288" rx="64" fill="#e8eaed"/>
-  <g transform="translate(160 160) scale(8)" fill="none" stroke="#08090b" stroke-width="2"
-     stroke-linecap="round" stroke-linejoin="round">
-    <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/>
-    <path d="M12 22V12"/>
-    <path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/>
-    <path d="m7.5 4.27 9 5.15"/>
+<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <rect width="512" height="512" rx="112" fill="#7A2334"/>
+  <g transform="translate(156 128) scale(2)">
+    <path d="M6 124 V50 A44 44 0 0 1 94 50 V124 Z" fill="#F3ECE0"/>
+    <path d="M30 124 V64 L50 90 L70 64 V124" fill="none" stroke="#7A2334" stroke-width="9"/>
+    <circle cx="50" cy="30" r="7" fill="#C9A06A"/>
   </g>
 </svg>
