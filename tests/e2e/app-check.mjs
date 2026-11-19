@@ -10,7 +10,7 @@
 // χωρίς να ελέγξει την υπογραφή (άρα ούτε «άκυρο token» δοκιμάζεται εδώ: ένα ασυνάρτητο token δεν ρίχνει σφάλμα σε αυτή τη λειτουργία). Αυτό δοκιμάζει ότι το enforcement είναι ενεργό και ότι η συνδεσμολογία (`onAppCheckedCall`)
 // φτάνει στον χειριστή· την πραγματική επαλήθευση υπογραφής την κάνει η Google στην παραγωγή.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -45,7 +45,15 @@ const call = async (name, data, appCheckToken) =>
     })
   ).json();
 
+// Το functions/.env (τοπικό, gitignored — π.χ. για deploy) ΥΠΕΡΙΣΧΥΕΙ της μεταβλητής περιβάλλοντος στον emulator, άρα το
+// `APP_CHECK_ENFORCE` του σεναρίου αγνοούνταν. Το `.env.<project>` υπερισχύει του `.env` (μόνο το `.env.local` είναι πάνω από αυτό·
+// δεν ορίζει την τιμή), γι' αυτό γράφουμε εκεί την τιμή της δοκιμής και το σβήνουμε στο τέλος.
+const PROJECT_ENV = path.join(REPO, 'functions', '.env.demo-stocktracer');
+
 const startEmulator = async (enforce) => {
+  if (existsSync(PROJECT_ENV)) throw new Error(`Υπάρχει ήδη το ${PROJECT_ENV}· σβήστε το πριν τρέξετε το σενάριο.`);
+  writeFileSync(PROJECT_ENV, `APP_CHECK_ENFORCE=${enforce ? 'true' : 'false'}
+`);
   const cwd = mkdtempSync(path.join(os.tmpdir(), 'stocktracer-appcheck-'));
   let log = '';
   const child = spawn('firebase', ['emulators:start', '--only', 'functions', '--config', CONFIG, '--project', 'demo-stocktracer'], {
@@ -60,7 +68,10 @@ const startEmulator = async (enforce) => {
   });
   child.stdout.on('data', (chunk) => (log += chunk));
   child.stderr.on('data', (chunk) => (log += chunk));
-  const stop = () => spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  const stop = () => {
+    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    rmSync(PROJECT_ENV, { force: true });
+  };
   const deadline = Date.now() + 120_000;
   for (;;) {
     try {

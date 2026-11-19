@@ -92,7 +92,7 @@ await worker.waitForTimeout(1500);
 // 2. Παραγγελία ανά είδος (Διαχειριστής)
 await admin.locator('nav button', { hasText: 'Παραγγελία' }).click();
 await admin.getByText('Προς παραγγελία', { exact: true }).waitFor();
-const orderRow = (name) => admin.locator('div.space-y-2', { has: admin.getByText(name, { exact: true }) }).first();
+const orderRow = (name) => admin.locator('[data-order-row]', { has: admin.getByText(name, { exact: true }) }).first();
 check('Η λίστα δείχνει τα 3 δηλωμένα «Προς παραγγελία»', (await admin.locator('section', { hasText: 'Προς παραγγελία' }).locator('div.divide-y > div').count()) === 3);
 await noOverflow(admin, '20-orders-to-order');
 await orderRow('Υγρό τζαμιών').getByRole('button', { name: 'Παραγγέλθηκε' }).click();
@@ -164,7 +164,7 @@ await admin.locator('nav button', { hasText: 'Ιστορικό' }).click();
 await admin.getByPlaceholder('Αναζήτηση σε κινήσεις ή χρήστες').fill('Υγρό τζαμιών');
 await admin.waitForTimeout(500);
 const lines = (await admin.locator('section .divide-y > div').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
-const steps = lines.map((t) => (t.match(/^(Τελείωσε|Λίγο έμεινε|Παραγγέλθηκε|Παρελήφθη)/) || ['?'])[0]).reverse();
+const steps = lines.map((t) => (t.match(/(Τελείωσε|Λίγο έμεινε|Παραγγέλθηκε|Παρελήφθη)/) || ['?'])[0]).reverse();
 check('7. Ιστορικό: Τελείωσε → Παραγγέλθηκε → Παρελήφθη', steps.join(' → ') === 'Τελείωσε → Παραγγέλθηκε → Παρελήφθη', steps.join(' → '));
 check('…με τον χρήστη κάθε βήματος και τις συσκευασίες',
   /Μαρία/.test(lines[2] || '') && /Διαχειριστής/.test(lines[1] || '') && /Κλειστές συσκευασίες στην αποθήκη: 3/.test(lines[0] || ''));

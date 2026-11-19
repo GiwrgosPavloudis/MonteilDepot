@@ -86,7 +86,7 @@ const jobsOf = async (u, status) => (await list('jobs')).filter((d) => d.fields.
 const bottlesOf = async (jobId) => (await list('jobConsumables')).filter((d) => d.fields.jobId?.stringValue === jobId);
 const openTab = (page) => page.locator('nav button', { hasText: 'Εργασίες' }).click();
 const field = (page) => page.locator('#job-project');
-const indicator = (page) => page.locator('[data-step-indicator]').innerText();
+const indicator = (page) => page.locator('[data-step-indicator]').textContent();
 const mainText = async (page) => (await page.locator('main').innerText()).replace(/\s+/g, ' ');
 const action = (page, re) => page.locator('.fixed.bottom-0 button', { hasText: re });
 const back = (page) => page.getByRole('button', { name: 'Πίσω', exact: true }).click();
@@ -166,15 +166,21 @@ await worker.getByPlaceholder('Αναζήτηση προϊόντος').waitFor()
 check('Το πρόχειρο είναι ανά έργο', /0\s*τεμ/.test(await action(worker, /Έναρξη εργασίας/).innerText()));
 await worker.getByRole('button', { name: 'Αλλαγή έργου' }).click();
 await field(worker).fill('Γραφεία Αθηνάς');
-await worker.getByRole('option', { name: /Γραφεία Αθηνάς/ }).click();
+await worker.getByRole('radio', { name: /Γραφεία Αθηνάς/ }).click();
 await worker.getByPlaceholder('Αναζήτηση προϊόντος').waitFor();
 check('Επιστροφή στο έργο: το πρόχειρο εκεί', /3\s*τεμ/.test(await action(worker, /Έναρξη εργασίας/).innerText()));
 
+// Γραμμή πάνω από το κουμπί: «Έργο: <όνομα> · N υλικά» (N = διαφορετικά προϊόντα· το κείμενο του κουμπιού μένει ίδιο).
+const summaryLine = (await worker.locator('[data-sticky-summary]').textContent())?.replace(/\s+/g, ' ').trim() ?? '';
+const productRows = await worker.locator('[data-product]').count();
+check('Γραμμή «Έργο: … · N υλικά» στο βήμα 1', summaryLine === `Έργο: Γραφεία Αθηνάς · ${productRows} ${productRows === 1 ? 'υλικό' : 'υλικά'}` && productRows > 0, summaryLine);
 // ── 4. Έναρξη ──
 const beforeStart = Date.now();
 await action(worker, /Έναρξη εργασίας/).click();
 await bottle(worker, 'Χλωρίνη').waitFor({ timeout: 5000 });
 check('4. Έναρξη: ανοίγει το βήμα 2', (await indicator(worker)) === 'Βήμα 2 από 2 · Check-out');
+const summaryLine2 = (await worker.locator('[data-sticky-summary]').textContent())?.replace(/\s+/g, ' ').trim() ?? '';
+check('Γραμμή «Έργο: … · N υλικά» και στο βήμα 2', /^Έργο: Γραφεία Αθηνάς · \d+ υλικ(ά|ό)$/.test(summaryLine2), summaryLine2);
 await waitFor(async () => (await jobsOf(maria)).length === 1 && (await bottlesOf(idOf((await jobsOf(maria))[0]))).length === 3);
 const [job1] = await jobsOf(maria);
 const job1Id = idOf(job1);
@@ -272,7 +278,7 @@ check('«Τελευταία υποβολή» μένει', (await worker.locator(
 await worker.getByRole('button', { name: 'Αλλαγή έργου' }).click();
 await worker.waitForTimeout(200);
 check('«Ολοκληρωμένες» μένει όταν δεν υπάρχει έργο', (await worker.locator('[data-job]').count()) === 1);
-await worker.getByRole('option', { name: /Γραφεία Αθηνάς/ }).click();
+await worker.getByRole('radio', { name: /Γραφεία Αθηνάς/ }).click();
 await worker.getByPlaceholder('Αναζήτηση προϊόντος').waitFor();
 
 // ── 7. Ανωμαλία ──
@@ -367,8 +373,8 @@ const nik = await phone();
 await login(nik, 'Νίκος', '2222');
 await openTab(nik);
 await nik.waitForTimeout(500);
-const assigned = nik.getByRole('option', { name: /Γραφεία Αθηνάς/ });
-check('Ο εργάτης βλέπει το έργο με «Ανατέθηκε»', /Ανατέθηκε/.test(await assigned.innerText()));
+const assigned = nik.getByRole('radio', { name: /Γραφεία Αθηνάς/ });
+check('Ο εργάτης βλέπει το έργο με «Ανατέθηκε»', /Ανατέθηκε/.test(await assigned.locator('xpath=ancestor::label').innerText()));
 await assigned.click();
 await nik.getByPlaceholder('Αναζήτηση προϊόντος').waitFor();
 check('Ανατεθειμένη: βήμα 1 με «Έναρξη»', (await indicator(nik)) === 'Βήμα 1 από 2 · Check-in' && (await action(nik, /Έναρξη εργασίας/).count()) === 1);

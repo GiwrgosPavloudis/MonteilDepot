@@ -137,7 +137,7 @@ for (const width of [768, 1280, 1920]) {
   await login(wide, 'Μαρία', '1111');
   await wide.locator('nav button', { hasText: 'Εργασίες' }).click();
   await wide.locator('#job-project').fill('Με');
-  await wide.getByRole('option', { name: /^Με/ }).click();
+  await wide.getByRole('radio', { name: /^Με/ }).click();
   await wide.getByPlaceholder('Αναζήτηση προϊόντος').waitFor();
   await widths(wide, `${width}px`);
   if (width === 1280) await wide.screenshot({ path: path.join(OUT, '403-sticky-1280.png') });

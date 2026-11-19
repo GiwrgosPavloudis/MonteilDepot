@@ -71,7 +71,7 @@ const closeSheet = async (page) => {
 };
 const runJob = async (page, project, { isNew = true, picks, values, photo, note }) => {
   await page.locator('#job-project').fill(project);
-  await page.getByRole('option', { name: isNew ? new RegExp(`Νέο έργο «${project}»`) : new RegExp(`^${project}`) }).click();
+  await (isNew ? page.getByRole('option', { name: new RegExp(`Νέο έργο «${project}»`) }) : page.getByRole('radio', { name: new RegExp(`^${project}`) })).click();
   await page.getByPlaceholder('Αναζήτηση προϊόντος').waitFor();
   for (const name of picks) {
     const card = page.locator(`[data-product="${name}"]`);
@@ -168,7 +168,7 @@ await audit(worker, '503-photo-fullscreen', '[data-photo-fullscreen]');
 await full.getByRole('button', { name: 'Κλείσιμο φωτογραφίας' }).click();
 check('Κλείνει και μένει το φύλλο', (await full.count()) === 0 && (await sheet(worker).count()) === 1);
 await closeSheet(worker);
-check('Κλείσιμο φύλλου: η ροή δεν άλλαξε', (await worker.locator('[data-step-indicator]').innerText()) === 'Βήμα 1 από 2 · Check-in');
+check('Κλείσιμο φύλλου: η ροή δεν άλλαξε', (await worker.locator('[data-step-indicator]').textContent()) === 'Βήμα 1 από 2 · Check-in');
 
 // 3. Χωρίς φωτογραφία, μέσα από τις «Ολοκληρωμένες»
 await clearProject(worker);

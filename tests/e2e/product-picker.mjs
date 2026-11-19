@@ -56,7 +56,7 @@ const toProject = async (page) => {
   await page.locator('nav button', { hasText: 'Εργασίες' }).click();
   await page.waitForTimeout(300);
   await page.locator('#job-project').fill('Γραφεία');
-  await page.getByRole('option', { name: /^Γραφεία/ }).click();
+  await page.getByRole('radio', { name: /^Γραφεία/ }).click();
   await page.getByRole('combobox', { name: 'Αναζήτηση προϊόντος' }).waitFor();
 };
 const input = (page) => page.getByRole('combobox', { name: 'Αναζήτηση προϊόντος' });
@@ -71,7 +71,7 @@ await login(page, 'Μαρία', '1111');
 await page.locator('nav button', { hasText: 'Εργασίες' }).click();
 await page.waitForTimeout(300);
 await page.locator('#job-project').fill('Γραφεία');
-await page.getByRole('option', { name: /^Γραφεία/ }).click();
+await page.getByRole('radio', { name: /^Γραφεία/ }).click();
 await input(page).waitFor();
 await page.waitForTimeout(300);
 
@@ -243,7 +243,7 @@ await small.locator('nav button', { hasText: 'Εργασίες' }).click();
 await input(small).waitFor({ timeout: 10000 }).catch(() => undefined);
 if (!(await input(small).count())) {
   await small.locator('#job-project').fill('Γραφεία');
-  await small.getByRole('option', { name: /^Γραφεία/ }).click();
+  await small.getByRole('radio', { name: /^Γραφεία/ }).click();
 }
 await small.waitForTimeout(200);
 await input(small).click();

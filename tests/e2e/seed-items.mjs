@@ -14,6 +14,8 @@ const items = [
   ['Αλατοκαθαριστικό (όξινο)', 'Υγρά και απορρυπαντικά καθαρισμού', 'Ράφι Α2'],
 ];
 const str = (v) => ({ stringValue: v });
+// Ρεαλιστικές ποσότητες [υπάρχουν, ελάχιστο], για να φαίνονται σωστά ο αριθμός και η μπάρα στο Απόθεμα.
+const QUANTITIES = [[12, 6], [4, 8], [30, 10], [18, 6], [2, 5], [9, 12], [24, 8], [7, 10], [15, 5], [3, 6]];
 for (const [i, [name, category, location]] of items.entries()) {
   const id = `ui-${i}`;
   await fetch(`${base}/items/${id}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
@@ -24,7 +26,7 @@ for (const [i, [name, category, location]] of items.entries()) {
       fields: {
         name: str(name), category: str(category), location: str(location), unit: str('τεμ.'),
         kind: str(category === 'Μηχανήματα' ? 'machine' : 'consumable'),
-        status: str('none'), quantity: { integerValue: '0' }, minQuantity: { integerValue: '5' },
+        status: str('none'), quantity: { integerValue: String(QUANTITIES[i % QUANTITIES.length][0]) }, minQuantity: { integerValue: String(QUANTITIES[i % QUANTITIES.length][1]) },
         updatedBy: str('Διαχειριστής'),
       },
     }),
