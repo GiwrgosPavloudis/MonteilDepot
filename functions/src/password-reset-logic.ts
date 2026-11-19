@@ -114,10 +114,41 @@ export const processPasswordReset = async (deps: PasswordResetDeps, data: unknow
     // Άγνωστος χρήστης: σιωπηλά. Οτιδήποτε άλλο: μόνο ο κωδικός σφάλματος στο log, ποτέ το email ή το link.
     // (Το Admin SDK δίνει `auth/email-not-found` για άγνωστο email στο generatePasswordResetLink.)
     if (!UNKNOWN_USER_CODES.has((err as { code?: string } | null)?.code ?? '')) {
-      deps.warn(`password reset failed: ${(err as { code?: string } | null)?.code ?? (err instanceof Error ? err.name : 'unknown')}`);
+      deps.warn(describeResetError(err, email));
     }
     return { ok: true, sent: false };
   }
+};
+
+const MAX_DETAIL = 600;
+
+/** Αφαιρεί από κείμενο σφάλματος ό,τι θα έβγαζε προσωπικά δεδομένα ή μυστικά: email, URL, oobCode. */
+export const scrubDetail = (text: string, email: string): string => {
+  let out = text;
+  if (email) out = out.split(email).join('<email>');
+  out = out
+    .replace(/https?:\/\/\S+/gi, '<url>')
+    .replace(/[^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+/g, '<email>')
+    .replace(/oobCode["'=:\s]+[A-Za-z0-9_-]+/gi, 'oobCode=<hidden>');
+  return out.length > MAX_DETAIL ? `${out.slice(0, MAX_DETAIL)}…` : out;
+};
+
+const safeJson = (value: unknown): string => {
+  try {
+    return JSON.stringify(value) ?? '';
+  } catch {
+    return '';
+  }
+};
+
+/** Η γραμμή warn για αποτυχία του generateLink: code, message, errorInfo — χωρίς email, link ή oobCode. */
+export const describeResetError = (err: unknown, email: string): string => {
+  const e = (err ?? {}) as { code?: unknown; message?: unknown; errorInfo?: unknown };
+  const code = typeof e.code === 'string' ? e.code : err instanceof Error ? err.name : 'unknown';
+  const parts = [`password reset failed: ${code}`];
+  if (typeof e.message === 'string' && e.message) parts.push(`message=${scrubDetail(e.message, email)}`);
+  if (e.errorInfo !== undefined) parts.push(`errorInfo=${scrubDetail(safeJson(e.errorInfo), email)}`);
+  return parts.join(' | ');
 };
 
 const UNKNOWN_USER_CODES = new Set(['auth/user-not-found', 'auth/email-not-found']);
