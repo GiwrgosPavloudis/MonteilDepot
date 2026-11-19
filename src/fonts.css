@@ -1,5 +1,5 @@
-/* Cormorant Garamond (latin) + EB Garamond (greek): η Cormorant δεν έχει ελληνικά. Self-hosted (CSP font-src 'self').
-   Δημιουργήθηκε από τα @fontsource/cormorant-garamond και @fontsource/eb-garamond· μόνο τα subsets που χρειάζονται. */
+/* Cormorant Garamond (latin) + Noto Serif Display (greek): η Cormorant δεν έχει ελληνικά. Self-hosted (CSP font-src 'self').
+   Από τα @fontsource/cormorant-garamond και @fontsource/noto-serif-display· μόνο τα subsets που χρειάζονται. */
 @font-face {
   font-family: "Cormorant Garamond";
   font-style: normal;
@@ -15,22 +15,6 @@
   font-weight: 500;
   src: url("../node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-ext-500-normal.woff2") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
-}
-@font-face {
-  font-family: "EB Garamond";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("../node_modules/@fontsource/eb-garamond/files/eb-garamond-greek-500-normal.woff2") format("woff2");
-  unicode-range: U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF;
-}
-@font-face {
-  font-family: "EB Garamond";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("../node_modules/@fontsource/eb-garamond/files/eb-garamond-greek-ext-500-normal.woff2") format("woff2");
-  unicode-range: U+1F00-1FFF;
 }
 @font-face {
   font-family: "Cormorant Garamond";
@@ -49,22 +33,6 @@
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 @font-face {
-  font-family: "EB Garamond";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("../node_modules/@fontsource/eb-garamond/files/eb-garamond-greek-600-normal.woff2") format("woff2");
-  unicode-range: U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF;
-}
-@font-face {
-  font-family: "EB Garamond";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("../node_modules/@fontsource/eb-garamond/files/eb-garamond-greek-ext-600-normal.woff2") format("woff2");
-  unicode-range: U+1F00-1FFF;
-}
-@font-face {
   font-family: "Cormorant Garamond";
   font-style: normal;
   font-display: swap;
@@ -81,18 +49,34 @@
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 @font-face {
-  font-family: "EB Garamond";
+  font-family: "Noto Serif Display";
   font-style: normal;
   font-display: swap;
-  font-weight: 700;
-  src: url("../node_modules/@fontsource/eb-garamond/files/eb-garamond-greek-700-normal.woff2") format("woff2");
+  font-weight: 500;
+  src: url("../node_modules/@fontsource/noto-serif-display/files/noto-serif-display-greek-500-normal.woff2") format("woff2");
   unicode-range: U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF;
 }
 @font-face {
-  font-family: "EB Garamond";
+  font-family: "Noto Serif Display";
   font-style: normal;
   font-display: swap;
-  font-weight: 700;
-  src: url("../node_modules/@fontsource/eb-garamond/files/eb-garamond-greek-ext-700-normal.woff2") format("woff2");
+  font-weight: 500;
+  src: url("../node_modules/@fontsource/noto-serif-display/files/noto-serif-display-greek-ext-500-normal.woff2") format("woff2");
+  unicode-range: U+1F00-1FFF;
+}
+@font-face {
+  font-family: "Noto Serif Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("../node_modules/@fontsource/noto-serif-display/files/noto-serif-display-greek-600-normal.woff2") format("woff2");
+  unicode-range: U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF;
+}
+@font-face {
+  font-family: "Noto Serif Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("../node_modules/@fontsource/noto-serif-display/files/noto-serif-display-greek-ext-600-normal.woff2") format("woff2");
   unicode-range: U+1F00-1FFF;
 }

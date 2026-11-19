@@ -277,9 +277,9 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 `.num` (lining + tabular nums), `.num-serif` (αριθμοί ποσοτήτων σε serif), `.font-title` (τίτλοι σελίδας), `.eyebrow`, `.th` (επικεφαλίδα πίνακα),
 `.touch-btn`, `.animate-fade`, `.animate-sheet`. Components: `LogoMark`/`Wordmark` (`LogoMark.tsx`), `PageHeader`, `StatusPill`.
 
-**Γραμματοσειρές** (self-hosted, `src/fonts.css`· **ποτέ Google Fonts** — `font-src 'self' data:`): Inter για το UI· `--font-serif` = «Cormorant Garamond», «EB Garamond»,
-Georgia για τίτλους, logo και **όλους τους αριθμούς ποσοτήτων**. Η Cormorant **δεν έχει ελληνικά**: τα ελληνικά πέφτουν ανά χαρακτήρα στην EB Garamond (γι' αυτό δύο
-πακέτα: `@fontsource/cormorant-garamond` latin + latin-ext, `@fontsource/eb-garamond` greek + greek-ext, βάρη 500/600/700). Οι αριθμοί σε serif **πάντα** με
+**Γραμματοσειρές** (self-hosted, `src/fonts.css`· **ποτέ Google Fonts** — `font-src 'self' data:`): Inter για το UI· `--font-serif` = «Cormorant Garamond», «Noto Serif Display»,
+Georgia για τίτλους, logo και **όλους τους αριθμούς ποσοτήτων**. Η Cormorant **δεν έχει ελληνικά**: τα ελληνικά πέφτουν ανά χαρακτήρα στη Noto Serif Display (απόφαση του χρήστη, 19/11/2026· δοκιμάστηκε και η EB Garamond) — γι' αυτό δύο
+πακέτα: `@fontsource/cormorant-garamond` latin + latin-ext (500/600/700), `@fontsource/noto-serif-display` greek + greek-ext (500/600). Η Noto είναι φαρδύτερη, άρα οι ελληνικοί τίτλοι είναι ~10% μικρότεροι: τίτλος σελίδας 31px κινητό / 44px desktop (500), άδεια αποθήκη 31/38px, ονόματα μηχανημάτων στις Βλάβες 24px (600). Οι αριθμοί σε serif **πάντα** με
 `lining-nums tabular-nums` (`.num-serif`), αλλιώς τα ψηφία βγαίνουν μικρά και δεν στοιχίζονται.
 **Μετρητές κάτω από 18px** (πλήθη σε chips, καρτέλες, κεφαλίδες πινάκων) **σε Inter** (`.num`, `font-bold`), όχι Cormorant: το «0» της Cormorant σε μικρό μέγεθος μοιάζει με «()». Cormorant μόνο από ~18px και πάνω.
 **Σελίδες:** κάθε οθόνη ανοίγει με `PageHeader` (eyebrow χρυσό, τίτλος serif, υπότιτλος, ενέργειες δεξιά): Αποθήκη/Απόθεμα, Προμήθειες/Λίστα παραγγελίας, Εξοπλισμός/Βλάβες, Καταγραφή/Ιστορικό κινήσεων, Διαχείριση/… (JobsAdminView). Στο Απόθεμα η κεφαλίδα κρύβεται στο κινητό.

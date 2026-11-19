@@ -52,7 +52,7 @@ export const FaultsView: React.FC<FaultsViewProps> = ({ onOpenDetails }) => {
             return (
               <article key={item.id} className="rounded-[16px] border border-line bg-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <h3 className="num-serif min-w-0 break-words text-[26px] font-semibold leading-tight text-fg">
+                  <h3 className="num-serif min-w-0 break-words text-[24px] font-semibold leading-tight text-fg">
                     {item.name}
                   </h3>
                   {days >= 1 ? (
