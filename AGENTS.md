@@ -65,6 +65,7 @@ src/
   context/AuthContext.tsx    # σύνδεση email/κωδικός, χρήστες (Διαχειριστής), συνεδρία χωρίς λήξη
   context/StockContext.tsx   # items/movements/categories state, debounce, optimistic UI
   components/                # MainContent + παρουσιακά components
+                             # NumpadModal.tsx: ΑΧΡΗΣΤΟ — δεν το εισάγει κανένα component (έλεγχος 20/11/2026). Μην το χρησιμοποιείς χωρίς απόφαση· συντηρείται μόνο για το design system.
 functions/src/index.ts       # Cloud Functions: διαχείριση χρηστών (createAccessCode, resetAccessCode, setAccessCodeRole/Email, deleteAccessCode)
 functions/src/paths.ts       # ΟΛΕΣ οι διαδρομές Firestore του server και των scripts (θέλουν Node ≥ 22.18)
 tests/e2e/paths.mjs          # οι διαδρομές Firestore των σεναρίων browser
