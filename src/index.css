@@ -421,3 +421,9 @@ body,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Ένα κουμπί cognac ανά οθόνη: όσο είναι ανοιχτή η φόρμα βλάβης, η σταθερή μπάρα «Νέο είδος» (κινητό) γίνεται outline. */
+body:has([data-fault-form]) [data-add-bar] .btn-primary {
+  background-color: transparent;
+  border-color: var(--color-line-2);
+}

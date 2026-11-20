@@ -13,7 +13,7 @@ import { PasswordHint } from './PasswordHint';
 
 const ROLE_HINT: Record<Role, string> = {
   worker: 'Βλέπει το Απόθεμα και κάνει αναφορές.',
-  admin: 'Πλήρης πρόσβαση, μαζί με παραγγελίες, ιστορικό και χρήστες.',
+  admin: 'Πλήρης πρόσβαση, μαζί με παραγγελίες, ιστορικό και μέλη ομάδας.',
 };
 
 type Panel = { id: string; kind: 'password' | 'email' };
@@ -74,7 +74,7 @@ export const AccessCodesView: React.FC = () => {
       return;
     }
     closePanel();
-    showToast(kind === 'password' ? `Ο κωδικός του χρήστη ${name} άλλαξε` : `Το email του χρήστη ${name} ορίστηκε`);
+    showToast(kind === 'password' ? `Ο κωδικός του μέλους ${name} άλλαξε` : `Το email του μέλους ${name} ορίστηκε`);
   };
 
   // Ίδια callable με την οθόνη σύνδεσης (`requestPasswordReset`): ο server απαντά πάντα ok, άρα δεν φαίνεται αν το email
@@ -83,7 +83,7 @@ export const AccessCodesView: React.FC = () => {
     setSendingReset(id);
     const result = await resetPassword(address);
     setSendingReset(null);
-    showToast(result.success ? `Στάλθηκε email επαναφοράς στον χρήστη ${name}` : (result.message ?? 'Η αποστολή του email απέτυχε.'), {
+    showToast(result.success ? `Στάλθηκε email επαναφοράς στο μέλος ${name}` : (result.message ?? 'Η αποστολή του email απέτυχε.'), {
       tone: result.success ? 'ok' : 'error',
     });
   };
@@ -115,7 +115,7 @@ export const AccessCodesView: React.FC = () => {
       return;
     }
 
-    showToast(`Ο χρήστης προστέθηκε (${ROLE_LABEL[role]})`);
+    showToast(`Το μέλος προστέθηκε (${ROLE_LABEL[role]})`);
     setShowForm(false);
     resetForm();
   };
@@ -137,7 +137,7 @@ export const AccessCodesView: React.FC = () => {
   const handleRemove = async (id: string) => {
     const result = await removeCode(id);
     setPendingDelete(null);
-    showToast(result.success ? 'Ο χρήστης διαγράφηκε' : result.message || 'Η διαγραφή απέτυχε.', {
+    showToast(result.success ? 'Το μέλος διαγράφηκε' : result.message || 'Η διαγραφή απέτυχε.', {
       tone: result.success ? 'ok' : 'error',
     });
   };
@@ -162,7 +162,7 @@ export const AccessCodesView: React.FC = () => {
         <div>
           <h2 className="text-[14px] font-semibold text-fg">Μέλη ομάδας</h2>
           <p className="mt-0.5 text-[11.5px] text-fg-3">
-            {codes.length} {codes.length === 1 ? 'χρήστης' : 'χρήστες'} · {adminCount}{' '}
+            {codes.length} {codes.length === 1 ? 'μέλος' : 'μέλη'} · {adminCount}{' '}
             {adminCount === 1 ? 'Διαχειριστής' : 'Διαχειριστές'}
           </p>
         </div>
@@ -299,8 +299,8 @@ export const AccessCodesView: React.FC = () => {
         {codes.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-14 text-center">
             <KeyRound className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.4} />
-            <p className="text-[12.5px] font-medium text-fg">Δεν υπάρχει χρήστης</p>
-            <p className="mt-1 text-[11.5px] text-fg-3">Προσθέστε έναν χρήστη για να μπορεί να συνδεθεί.</p>
+            <p className="text-[12.5px] font-medium text-fg">Δεν υπάρχει μέλος</p>
+            <p className="mt-1 text-[11.5px] text-fg-3">Προσθέστε ένα μέλος για να μπορεί να συνδεθεί.</p>
           </div>
         ) : (
           <div className="divide-y divide-line">
@@ -331,7 +331,7 @@ export const AccessCodesView: React.FC = () => {
                           value={entry.role}
                           onChange={(e) => handleRoleChange(entry.id, e.target.value as Role)}
                           disabled={changingRole === entry.id || roleLocked}
-                          aria-label={`Ρόλος του χρήστη ${entry.label}`}
+                          aria-label={`Ρόλος του μέλους ${entry.label}`}
                           title={
                             isCurrent
                               ? 'Δεν μπορείτε να αλλάξετε τον δικό σας ρόλο'
@@ -373,7 +373,7 @@ export const AccessCodesView: React.FC = () => {
                             onClick={() => handleRemove(entry.id)}
                             className="btn btn-danger h-11 px-2.5 text-[12px]"
                           >
-                            Διαγραφή χρήστη
+                            Διαγραφή μέλους
                           </button>
                         </>
                       ) : (
@@ -394,7 +394,7 @@ export const AccessCodesView: React.FC = () => {
                               disabled={sendingReset === entry.id}
                               className="btn btn-ghost h-11 min-w-11 px-2.5 text-[12px] disabled:opacity-60"
                               title={`Αποστολή email επαναφοράς στο ${entry.email}`}
-                              aria-label={`Αποστολή email επαναφοράς στον χρήστη ${entry.label}`}
+                              aria-label={`Αποστολή email επαναφοράς στο μέλος ${entry.label}`}
                             >
                               <Mail className="h-3.5 w-3.5" strokeWidth={1.4} />
                               <span className="hidden sm:inline">Email επαναφοράς</span>
@@ -412,9 +412,9 @@ export const AccessCodesView: React.FC = () => {
                                 ? 'Δεν μπορείτε να διαγράψετε τον εαυτό σας'
                                 : lastAdmin
                                   ? 'Ο τελευταίος Διαχειριστής δεν διαγράφεται'
-                                  : 'Διαγραφή χρήστη'
+                                  : 'Διαγραφή μέλους'
                             }
-                            aria-label={`Διαγραφή του χρήστη ${entry.label}`}
+                            aria-label={`Διαγραφή του μέλους ${entry.label}`}
                           >
                             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                             <span className="hidden sm:inline">Διαγραφή</span>
@@ -472,8 +472,8 @@ export const AccessCodesView: React.FC = () => {
                       {panelError && <p className="text-[11.5px] font-medium text-danger">{panelError}</p>}
                       <p className="text-[11px] leading-5 text-fg-3">
                         {open === 'password'
-                          ? 'Ο παλιός κωδικός σταματά να ισχύει και ο χρήστης αποσυνδέεται από τις συσκευές του. Δώστε του τον νέο — δεν θα εμφανιστεί ξανά πουθενά.'
-                          : 'Με αυτό το email θα συνδέεται ο χρήστης και θα παίρνει σύνδεσμο επαναφοράς κωδικού.'}
+                          ? 'Ο παλιός κωδικός σταματά να ισχύει και το μέλος αποσυνδέεται από τις συσκευές του. Δώστε του τον νέο — δεν θα εμφανιστεί ξανά πουθενά.'
+                          : 'Με αυτό το email θα συνδέεται το μέλος και θα παίρνει σύνδεσμο επαναφοράς κωδικού.'}
                       </p>
                       <div className="grid grid-cols-2 gap-2">
                         <button type="button" onClick={closePanel} className="btn btn-ghost h-11">
@@ -497,13 +497,13 @@ export const AccessCodesView: React.FC = () => {
         έκανε κάθε κίνηση. Ο <strong className="font-medium text-fg-2">Εργάτης</strong> βλέπει
         το Απόθεμα και κάνει αναφορές· ο{' '}
         <strong className="font-medium text-fg-2">Διαχειριστής</strong> έχει πλήρη πρόσβαση και
-        διαχειρίζεται τους χρήστες. Πρέπει να υπάρχει πάντα τουλάχιστον ένας Διαχειριστής.
+        διαχειρίζεται τα μέλη. Πρέπει να υπάρχει πάντα τουλάχιστον ένας Διαχειριστής.
         Οι κωδικοί δεν εμφανίζονται ποτέ· αν κάποιος ξεχάσει τον δικό του, ορίστε του νέο ή στείλτε του
         email επαναφοράς.
         {pendingDelete && (
           <span className="text-warn">
             {' '}
-            Ο χρήστης θα αποσυνδεθεί αμέσως από κάθε συσκευή.
+            Το μέλος θα αποσυνδεθεί αμέσως από κάθε συσκευή.
           </span>
         )}
       </p>

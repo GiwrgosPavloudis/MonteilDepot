@@ -238,7 +238,7 @@ export const StockCard: React.FC<StockCardProps> = ({
       {/* Υποχρεωτική σύντομη περιγραφή — ο Διαχειριστής τη βλέπει στη λίστα «Βλάβες». */}
       {isMachine && faultFormOpen && !faultOpen && (
         <form
-          onSubmit={submitFault}
+          onSubmit={submitFault} data-fault-form
           noValidate
           className="mt-2 space-y-2 rounded-[2px] border border-line bg-surface-2 p-3 animate-fade"
         >
