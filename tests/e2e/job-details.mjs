@@ -139,7 +139,7 @@ const radios = sheet(worker).getByRole('radio');
 check('Όλα τα κουμπιά υπολοίπου ανενεργά', await radios.evaluateAll((els) => els.length === 15 && els.every((e) => e.disabled)));
 const selectedBg = await b0.getByRole('radio', { name: 'Άδειο', exact: true }).evaluate((e) => getComputedStyle(e).backgroundColor);
 const idleBg = await b0.getByRole('radio', { name: '½', exact: true }).evaluate((e) => getComputedStyle(e).backgroundColor);
-check('Το επιλεγμένο τονισμένο όπως στο βήμα 2', selectedBg !== idleBg && (await b0.getByRole('radio', { name: 'Άδειο', exact: true }).evaluate((e) => e.classList.contains('bg-accent'))), selectedBg);
+check('Το επιλεγμένο τονισμένο (bg-surface-3, accent περίγραμμα) όπως στο βήμα 2', selectedBg !== idleBg && (await b0.getByRole('radio', { name: 'Άδειο', exact: true }).evaluate((e) => e.classList.contains('bg-surface-3'))), selectedBg);
 await b0.getByRole('radio', { name: '¼', exact: true }).click({ force: true }).catch(() => undefined);
 await worker.waitForTimeout(400);
 const after = (await list('jobConsumables')).filter((d) => d.fields.productName?.stringValue === 'Χλωρίνη').map((d) => d.fields.remainingFraction).map((v) => Number(v.doubleValue ?? v.integerValue)).sort().join(',');

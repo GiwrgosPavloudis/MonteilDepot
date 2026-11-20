@@ -112,7 +112,7 @@ check('Ομάδες μόνο όσες έχουν αποτέλεσμα', (await p
 await input(page).fill('zzzz');
 await page.waitForTimeout(100);
 const empty = page.locator('[data-checkin-empty]');
-check('Κενό αποτέλεσμα: το μήνυμα, χωρίς «Νέο είδος» για Εργάτη', /Δεν βρέθηκε\. Ζήτησε από τον Διαχειριστή να το προσθέσει στο Απόθεμα\./.test(await empty.innerText()) && (await empty.getByRole('button').count()) === 0);
+check('Κενό αποτέλεσμα: το μήνυμα, χωρίς «Νέο είδος» για Εργάτη', /Δεν βρέθηκε\. Ζητήστε από τον Διαχειριστή να το προσθέσει στο Απόθεμα\./.test(await empty.innerText()) && (await empty.getByRole('button').count()) === 0);
 await page.screenshot({ path: path.join(OUT, '601-picker-empty.png') });
 
 // ── 5. Κλείσιμο ──

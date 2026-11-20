@@ -5,9 +5,9 @@ export type PillKind = 'low' | 'out' | 'ok' | 'pending';
 // Κάθε κατάσταση έχει δικό της σχήμα: ρόμβος 6px (τετράγωνο με rotate 45deg) ή κύκλος 7px. Χωρίς χρωματιστά φόντα.
 const KINDS: Record<PillKind, { mark: React.ReactNode; text: string; markColor: string }> = {
   ok: {
-    // Επαρκεί: ρόμβος με περίγραμμα #8A8377, κείμενο --text-3
+    // Επαρκεί: ρόμβος με περίγραμμα --text-3, κείμενο --text-3
     mark: <span className="diamond" />,
-    markColor: '#8a8377',
+    markColor: 'var(--color-fg-3)',
     text: 'text-fg-3',
   },
   low: {

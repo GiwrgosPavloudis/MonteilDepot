@@ -17,9 +17,9 @@ export const LogoMark: React.FC<LogoMarkProps> = ({ width = 32, className }) => 
     focusable="false"
     className={className}
   >
-    <circle cx="50" cy="50" r="47" fill="none" stroke="#A8865A" strokeWidth="2.4" />
-    <circle cx="50" cy="50" r="41" fill="none" stroke="#A8865A" strokeWidth="1.2" />
-    <path d="M27 69V31l11.5 22L50 31v38M50 31l23 38V31" fill="none" stroke="#A8865A" strokeWidth="3.2" />
+    <circle cx="50" cy="50" r="47" fill="none" className="stroke-gold" strokeWidth="2.4" />
+    <circle cx="50" cy="50" r="41" fill="none" className="stroke-gold" strokeWidth="1.2" />
+    <path d="M27 69V31l11.5 22L50 31v38M50 31l23 38V31" fill="none" className="stroke-gold" strokeWidth="3.2" />
   </svg>
 );
 

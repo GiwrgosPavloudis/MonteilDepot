@@ -1,7 +1,7 @@
 // Μία φορά, με το χέρι: node scripts/make-icons.mjs
 // Βγάζει τα PNG από το public/app-icon.svg με headless Chrome/Edge (καμία dependency).
 //   pwa-192.png, pwa-512.png      — στρογγυλεμένες γωνίες (purpose any)
-//   pwa-maskable-512.png          — χωρίς γωνίες, γεμάτο φόντο (purpose maskable· το σήμα είναι μέσα στη ζώνη ασφαλείας 80%)
+//   pwa-maskable-512.png          — χωρίς γωνίες, γεμάτο φόντο (purpose maskable· το μονόγραμμα (~60% του πλάτους) είναι μέσα στη ζώνη ασφαλείας 80%)
 //   apple-touch-icon.png (180)    — χωρίς γωνίες (το iOS στρογγυλεύει μόνο του)
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

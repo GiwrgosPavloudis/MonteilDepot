@@ -394,7 +394,7 @@ export const OrderListView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => confirmReceived(item)}
-                            className="btn btn-primary"
+                            className="btn btn-outline"
                           >
                             <PackageCheck className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                             <span>Επιβεβαίωση παραλαβής</span>

@@ -95,7 +95,7 @@ export const FaultsView: React.FC<FaultsViewProps> = ({ onOpenDetails }) => {
                       Λεπτομέρειες
                     </button>
                   )}
-                  <button type="button" onClick={() => markRepaired(item.id)} className="btn btn-primary">
+                  <button type="button" onClick={() => markRepaired(item.id)} className="btn btn-outline">
                     <Check className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
                     <span>Σήμανση ως επισκευασμένο</span>
                   </button>
