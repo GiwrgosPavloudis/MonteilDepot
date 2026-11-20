@@ -129,7 +129,7 @@ export const JobProductPicker: React.FC<{
 
   return (
     <div ref={rootRef} className="relative scroll-mt-[calc(var(--app-header-h,0px)+0.5rem)]">
-      <Search className="pointer-events-none absolute left-2.5 top-3.5 h-4 w-4 text-fg-3" strokeWidth={1.75} />
+      <Search className="pointer-events-none absolute left-2.5 top-3.5 h-4 w-4 text-fg-3" strokeWidth={1.4} />
       <input
         ref={inputRef}
         type="text"
@@ -170,11 +170,11 @@ export const JobProductPicker: React.FC<{
           style={{ maxHeight }}
           // Το πάτημα μέσα στο πλαίσιο δεν παίρνει το focus από το πεδίο.
           onMouseDown={(e) => e.preventDefault()}
-          className="panel absolute inset-x-0 top-full z-[45] mt-1 overflow-y-auto overscroll-contain shadow-lg shadow-black/40"
+          className="panel absolute inset-x-0 top-full z-[45] mt-1 overflow-y-auto overscroll-contain"
         >
           {options.length === 0 ? (
             <div data-checkin-empty id={LIST_ID} className="space-y-3 px-4 py-6 text-center">
-              <p className="text-[12px] leading-5 text-fg-3">Δεν βρέθηκε. Ζήτησε από τον Διαχειριστή να το προσθέσει στο Απόθεμα.</p>
+              <p className="text-[12px] leading-5 text-fg-3">Δεν βρέθηκε. Ζητήστε από τον Διαχειριστή να το προσθέσει στο Απόθεμα.</p>
               {onNewItem && (
                 <button
                   type="button"
@@ -184,7 +184,7 @@ export const JobProductPicker: React.FC<{
                   }}
                   className="btn btn-outline h-11 px-4"
                 >
-                  <Plus className="h-4 w-4" strokeWidth={2} />
+                  <Plus className="h-4 w-4" strokeWidth={1.4} />
                   Νέο είδος
                 </button>
               )}
@@ -219,7 +219,7 @@ export const JobProductPicker: React.FC<{
                           <span className="block truncate text-[11.5px] text-fg-3">{product.sizeLabel}</span>
                         </span>
                         {product.count > 0 && (
-                          <span data-option-count className="num shrink-0 text-[13px] font-semibold text-accent-2">×{product.count}</span>
+                          <span data-option-count className="num shrink-0 text-[13px] font-semibold text-fg-2">×{product.count}</span>
                         )}
                       </div>
                     );

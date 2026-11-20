@@ -157,10 +157,10 @@ export const SignupScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => 
 
           <div className="mt-2">
             <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[12.5px] text-fg">
-              <input id="signup-remember" type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 shrink-0 accent-gold" />
+              <input id="signup-remember" type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 shrink-0 accent-accent" />
               Να παραμείνω συνδεδεμένος
             </label>
-            <p className="-mt-1 pl-[26px] text-[12px] leading-4 text-fg-3">Απενεργοποίησέ το σε κοινόχρηστη συσκευή</p>
+            <p className="-mt-1 pl-[26px] text-[12px] leading-4 text-fg-3">Απενεργοποιήστε το σε κοινόχρηστη συσκευή</p>
           </div>
 
           <p

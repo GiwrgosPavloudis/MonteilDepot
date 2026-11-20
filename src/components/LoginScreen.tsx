@@ -153,11 +153,11 @@ export const LoginScreen: React.FC<{ onSignup?: () => void }> = ({ onSignup }) =
                   type="checkbox"
                   checked={remember}
                   onChange={(e) => setRemember(e.target.checked)}
-                  className="h-4 w-4 shrink-0 accent-gold"
+                  className="h-4 w-4 shrink-0 accent-accent"
                 />
                 Να παραμείνω συνδεδεμένος
               </label>
-              <p className="-mt-1 pl-[26px] text-[12px] leading-4 text-fg-3">Απενεργοποίησέ το σε κοινόχρηστη συσκευή</p>
+              <p className="-mt-1 pl-[26px] text-[12px] leading-4 text-fg-3">Απενεργοποιήστε το σε κοινόχρηστη συσκευή</p>
             </div>
           )}
 
@@ -190,7 +190,7 @@ export const LoginScreen: React.FC<{ onSignup?: () => void }> = ({ onSignup }) =
         </form>
 
         <p className="mt-3 text-center text-[12px] leading-5 text-fg-2">
-          Δεν έχεις λογαριασμό; Ζήτησε από τον Διαχειριστή να σε προσθέσει.
+          Δεν έχετε λογαριασμό; Ζητήστε από τον Διαχειριστή να σας προσθέσει.
         </p>
 
         <p className="mt-2 text-center text-[11.5px] text-fg-3">

@@ -1,45 +1,34 @@
 import React from 'react';
-import { Check, Clock } from 'lucide-react';
 
 export type PillKind = 'low' | 'out' | 'ok' | 'pending';
 
-// Κάθε κατάσταση έχει και δικό της σχήμα, όχι μόνο χρώμα.
-const KINDS: Record<PillKind, { color: string; text: string; icon: React.ReactNode }> = {
+// Κάθε κατάσταση έχει δικό της σχήμα: ρόμβος 6px (τετράγωνο με rotate 45deg) ή κύκλος 7px. Χωρίς χρωματιστά φόντα.
+const KINDS: Record<PillKind, { mark: React.ReactNode; text: string; markColor: string }> = {
+  ok: {
+    // Επαρκεί: ρόμβος με περίγραμμα #8A8377, κείμενο --text-3
+    mark: <span className="diamond" />,
+    markColor: '#8a8377',
+    text: 'text-fg-3',
+  },
   low: {
-    color: 'var(--color-warn)',
+    // Λίγο έμεινε: ρόμβος cognac-light, κείμενο --low
+    mark: <span className="diamond" />,
+    markColor: 'var(--color-accent)',
     text: 'text-warn',
-    icon: <Diamond filled={false} />,
   },
   out: {
-    color: 'var(--color-danger)',
-    text: 'text-danger',
-    icon: <Diamond filled />,
-  },
-  ok: {
-    color: 'var(--color-ok)',
-    text: 'text-ok',
-    icon: <Check className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />,
+    // Τελείωσε: γεμάτος ρόμβος --text, κείμενο --text
+    mark: <span className="diamond diamond-filled" />,
+    markColor: 'var(--color-fg)',
+    text: 'text-fg',
   },
   pending: {
-    color: 'var(--color-pending)',
-    text: 'text-pending',
-    icon: <Clock className="h-3 w-3" strokeWidth={2.25} aria-hidden="true" />,
+    // Αναμένεται παραλαβή: κύκλος 7px με περίγραμμα --text-2
+    mark: <span className="inline-block h-[7px] w-[7px] shrink-0 rounded-full border border-current" />,
+    markColor: 'var(--color-fg-2)',
+    text: 'text-fg-2',
   },
 };
-
-function Diamond({ filled }: { filled: boolean }) {
-  return (
-    <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden="true" focusable="false">
-      <path
-        d="M6 1.2 10.8 6 6 10.8 1.2 6Z"
-        fill={filled ? 'currentColor' : 'none'}
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 interface StatusPillProps {
   kind: PillKind;
@@ -47,20 +36,15 @@ interface StatusPillProps {
   className?: string;
 }
 
-/** Border στο 32% του χρώματος, φόντο στο 7%, κείμενο στο 100%. */
+/** Σήμα + κείμενο, χωρίς περίγραμμα ή φόντο. */
 export const StatusPill: React.FC<StatusPillProps> = ({ kind, children, className }) => {
-  const { color, text, icon } = KINDS[kind];
+  const { mark, text, markColor } = KINDS[kind];
   return (
-    <span
-      className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold ${className ?? ''}`}
-      style={{
-        color,
-        borderColor: `color-mix(in srgb, ${color} 32%, transparent)`,
-        backgroundColor: `color-mix(in srgb, ${color} 7%, transparent)`,
-      }}
-    >
-      {icon}
-      <span className={`truncate ${text}`}>{children}</span>
+    <span className={`inline-flex max-w-full items-center gap-2 text-[12px] font-medium ${text} ${className ?? ''}`}>
+      <span className="inline-flex w-2 shrink-0 items-center justify-center" style={{ color: markColor }} aria-hidden="true">
+        {mark}
+      </span>
+      <span className="truncate">{children}</span>
     </span>
   );
 };

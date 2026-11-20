@@ -21,7 +21,7 @@ const SECTION_TITLE: Record<Section, string> = {
 
 const AnomalyBadge: React.FC = () => (
   <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-warn">
-    <AlertTriangle className="h-3 w-3" strokeWidth={2} />
+    <AlertTriangle className="h-3 w-3" strokeWidth={1.4} />
     Πάνω από το συνηθισμένο
   </span>
 );
@@ -47,7 +47,7 @@ const JobsSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails })
     <>
       {activeLocations.length === 0 ? (
         <section className="panel px-4 py-6 text-center text-[12px] text-fg-3">
-          Πρόσθεσε πρώτα ένα έργο, για να αναθέσεις εργασίες.
+          Προσθέστε πρώτα ένα έργο, για να αναθέσετε εργασίες.
         </section>
       ) : (
         <form onSubmit={assign} className="panel space-y-3 p-3">
@@ -102,7 +102,7 @@ const JobsSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails })
                   aria-label={`Διαγραφή εργασίας: ${job.locationName}`}
                   className="btn btn-ghost h-11 w-11 shrink-0 p-0 text-fg-3"
                 >
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                 </button>
               )}
             </div>

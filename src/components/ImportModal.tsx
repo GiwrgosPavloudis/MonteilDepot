@@ -185,14 +185,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-fade sm:items-center sm:p-4">
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-xl border border-line bg-surface animate-sheet sm:rounded-[14px]">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2px] border border-line bg-surface animate-sheet sm:rounded-[2px]">
         {/* Header */}
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
           <h2 className="text-[13px] font-medium text-fg">Εισαγωγή από αρχείο</h2>
           <button
             onClick={handleClose}
-            className="grid h-7 w-7 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+            className="grid h-7 w-7 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
             aria-label="Κλείσιμο"
           >
             <X className="h-4 w-4" />
@@ -208,7 +208,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={handleDrop}
-            className={`flex cursor-pointer flex-col items-center justify-center rounded-[14px] border border-dashed px-4 py-7 text-center transition-colors ${
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-[2px] border border-dashed px-4 py-7 text-center transition-colors ${
               dragging
                 ? 'border-fg-3 bg-surface-2'
                 : 'border-line-2 bg-canvas hover:border-fg-3 hover:bg-surface-2/60'
@@ -221,7 +221,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
               onChange={handleFileInput}
               className="sr-only"
             />
-            <FileUp className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.75} />
+            <FileUp className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.4} />
             <span className="text-[12.5px] font-medium text-fg">
               {fileName || 'Επιλέξτε αρχείο ή σύρετέ το εδώ'}
             </span>
@@ -234,15 +234,15 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
           </label>
 
           {parsed?.error && (
-            <p className="flex items-start gap-2 rounded-[10px] border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] leading-5 text-danger">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            <p className="flex items-start gap-2 rounded-[2px] border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] leading-5 text-danger">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.4} />
               <span>{parsed.error}</span>
             </p>
           )}
 
           {fileError && !parsed?.error && (
-            <p className="flex items-start gap-2 rounded-[10px] border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] leading-5 text-danger">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            <p className="flex items-start gap-2 rounded-[2px] border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] leading-5 text-danger">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.4} />
               <span>{fileError}</span>
             </p>
           )}
@@ -288,9 +288,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
               ))}
 
               {parsed.suspect.length > 0 && (
-                <div data-import-suspect className="rounded-[10px] border border-warn/25 bg-warn/5 px-2.5 py-2">
+                <div data-import-suspect className="rounded-[2px] border border-warn/25 bg-warn/5 px-2.5 py-2">
                   <p className="flex items-center gap-1.5 text-[11px] font-medium text-warn">
-                    <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={2} />
+                    <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={1.4} />
                     Ελέγξτε αυτά τα ονόματα ({parsed.suspect.length})
                   </p>
                   <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-[11px] leading-5 text-fg-2">
@@ -304,7 +304,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
               )}
 
               {parsed.joined.length > 0 && (
-                <details data-import-joined className="rounded-[10px] border border-line px-2.5 py-2">
+                <details data-import-joined className="rounded-[2px] border border-line px-2.5 py-2">
                   <summary className="cursor-pointer text-[11px] font-medium text-fg-2">
                     <span className="num">{parsed.joined.length}</span>{' '}
                     {parsed.joined.length === 1 ? 'όνομα ενώθηκε' : 'ονόματα ενώθηκαν'} από{' '}
@@ -322,7 +322,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
               )}
 
               {parsed.ignored.length > 0 && (
-                <div data-import-ignored className="rounded-[10px] border border-line px-2.5 py-2">
+                <div data-import-ignored className="rounded-[2px] border border-line px-2.5 py-2">
                   <p className="text-[11px] font-medium text-fg-2">
                     Γραμμές που αγνοήθηκαν ({parsed.ignored.length})
                   </p>
@@ -337,9 +337,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
               )}
 
               {parsed.warnings.length > 0 && (
-                <div className="rounded-[10px] border border-warn/25 bg-warn/5 px-2.5 py-2">
+                <div className="rounded-[2px] border border-warn/25 bg-warn/5 px-2.5 py-2">
                   <p className="flex items-center gap-1.5 text-[11px] font-medium text-warn">
-                    <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={2} />
+                    <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={1.4} />
                     Προσοχή
                   </p>
                   <ul className="mt-1 space-y-0.5 text-[11px] leading-5 text-fg-2">
@@ -359,7 +359,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
 
               {/* Preview */}
               {previewRows.length > 0 && (
-                <div className="overflow-hidden rounded-[10px] border border-line">
+                <div className="overflow-hidden rounded-[2px] border border-line">
                   <div className="flex h-8 items-center gap-3 border-b border-line bg-surface-2/40 px-2.5 text-[10px] font-medium uppercase tracking-[0.08em] text-fg-3">
                     <span className="flex-1">Είδος · τιμή χωρίς ΦΠΑ</span>
                     <span className="w-24 text-right">Μέγεθος (ml)</span>
@@ -398,11 +398,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
               {/* Mode */}
               <div className="space-y-2 border-t border-line pt-3">
                 <span className="label mb-0">Τρόπος εισαγωγής</span>
-                <div className="inline-flex gap-1 rounded-[10px] border border-line bg-canvas p-0.5">
+                <div className="inline-flex gap-1 rounded-[2px] border border-line bg-canvas p-0.5">
                   <button
                     type="button"
                     onClick={() => setMode('append')}
-                    className={`h-7 rounded px-2.5 text-[11.5px] font-medium transition-colors ${
+                    className={`h-7 rounded-[2px] px-2.5 text-[11.5px] font-medium transition-colors ${
                       mode === 'append'
                         ? 'bg-surface-3 text-fg'
                         : 'text-fg-3 hover:text-fg-2'
@@ -413,7 +413,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
                   <button
                     type="button"
                     onClick={() => setMode('replace')}
-                    className={`h-7 rounded px-2.5 text-[11.5px] font-medium transition-colors ${
+                    className={`h-7 rounded-[2px] px-2.5 text-[11.5px] font-medium transition-colors ${
                       mode === 'replace'
                         ? 'bg-surface-3 text-fg'
                         : 'text-fg-3 hover:text-fg-2'
@@ -431,7 +431,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
 
                 {mode === 'replace' && items.length > 0 && (
                   <p className="flex items-start gap-1.5 text-[11px] leading-5 text-danger">
-                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={2} />
+                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={1.4} />
                     Θα διαγραφούν και τα {items.length} υπάρχοντα είδη. Το ιστορικό κινήσεων
                     διατηρείται.
                   </p>
@@ -444,7 +444,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
             onClick={handleDownloadTemplate}
             className="flex items-center gap-1.5 text-[11.5px] text-fg-3 transition-colors hover:text-fg"
           >
-            <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <Download className="h-3.5 w-3.5" strokeWidth={1.4} />
             <span>Λήψη προτύπου CSV</span>
           </button>
         </div>
@@ -461,7 +461,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
             className="btn btn-primary"
           >
             {isBusy ? (
-              <Upload className="h-3.5 w-3.5 animate-pulse" strokeWidth={2} />
+              <Upload className="h-3.5 w-3.5 animate-pulse" strokeWidth={1.4} />
             ) : (
               <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
             )}

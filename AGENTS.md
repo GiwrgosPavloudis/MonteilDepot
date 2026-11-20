@@ -259,50 +259,53 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 
 ## Κανόνες UI (μη τους αλλάξεις χωρίς λόγο)
 
-### Design system
-Όλα τα tokens είναι στο `src/index.css` (`@theme`, και aliases `--bg`, `--text`, `--gold`… στο `:root`). Μην χρησιμοποιείς `slate-*` / `sky-*` — έχουν
-αντικατασταθεί. Τα ονόματα των utilities μένουν· αλλάζουν μόνο οι τιμές.
+### Design system — Monteil Noir (απόφαση του χρήστη, 20/11/2026· αντικατέστησε το μπορντό/χρυσό/Cormorant)
+Όλα τα tokens είναι στο `src/index.css` (`@theme`, και aliases `--bg`, `--panel`, `--input`, `--selected`, `--cognac`, `--cognac-light`, `--low`, `--gold`… στο `:root`).
+Μην χρησιμοποιείς `slate-*` / `sky-*`. Τα ονόματα των utilities μένουν· αλλάζουν μόνο οι τιμές. **Μόνο εμφάνιση και κείμενα — καμία λειτουργία.**
 
 | Token | Τιμή | Χρήση |
 |---|---|---|
-| `bg-canvas` | `#0F0C0D` | φόντο σελίδας |
-| `bg-surface` / `surface-2` / `surface-3` | `#161112` / `#1D1617` / `#261D1F` | κάρτες, πίνακες, inputs / hover, επιλεγμένα, banner / hover πάνω σε surface-2 |
-| `border-line` / `line-2` | `#2C2325` / `#3B2F31` | διαχωριστικά, πίνακες / inputs, κουμπιά |
-| `text-fg` / `fg-2` / `fg-3` | `#F3ECE0` / `#B0A497` / `#968A7E` | κρεμ πρωτεύον / muted / dim (ετικέτες, placeholders) |
-| `text-gold` (= `accent`) | `#C9A06A` | accent: ενεργή καρτέλα, εικονίδια, eyebrows, έμφαση |
-| `bg-primary` / `border-primary-line` | `#7A2334` / `#9B3A4C` | μόνο τα κύρια κουμπιά (μπορντό) |
-| `danger` / `warn` / `ok` / `pending` | `#E88E8E` / `#DDAA60` / `#97BC9E` / `#B0A497` | «Τελείωσε» / «Λίγο έμεινε» / «Επαρκεί» / «Αναμένεται παραλαβή» |
+| `bg-canvas` | `#000000` | φόντο σελίδας (html, body, root), απόλυτο μαύρο |
+| `bg-surface` / `bg-input` | `#070708` / `#0C0C0D` | πίνακες, κάρτες, κενές καταστάσεις / πεδία, dropdown |
+| `surface-2` / `surface-3` | `#111112` / `#1E1E21` | hover γραμμής / ενεργό φίλτρο, πατημένο κουμπί, hover σε ghost |
+| `border-line` / `line-2` | `rgb(138 131 119 / .22)` / `.35` | διαχωριστικά / πεδία και κουμπιά· **0,5px** (τα `.border*`, `.divide-y` στο `index.css`) |
+| `text-fg` / `fg-2` / `fg-3` | `#F4EFE6` / `#A39C90` / `#8A8377` | Papier (όχι λευκό) / δευτερεύον / βοηθητικό |
+| `text-accent` (`--cognac-light`) | `#D9925F` | ΜΟΝΟ ενεργή καρτέλα (υπογράμμιση + εικονίδιο), links, focus ring |
+| `bg-primary` (`--cognac`) | `#8C4A1E` | φόντο ΜΟΝΟ στο κύριο κουμπί κάθε οθόνης |
+| `text-warn` (`--low`) | `#E6A97E` | κείμενο «Λίγο έμεινε» |
+| `text-gold` | `#A8865A` | ΜΟΝΟ μονόγραμμα, περίγραμμα/γράμμα avatar, ρόλος «Διαχειριστής» |
+| `danger` / `ok` / `pending` | `#F4EFE6` / `#8A8377` / `#A39C90` | ουδέτερα aliases (κανένα κόκκινο/πράσινο/κίτρινο/μπλε στο UI) |
 
-Έτοιμες κλάσεις: `.panel`, `.btn` + `.btn-primary|outline|ghost|danger`, `.input`, `.label`,
-`.num` (lining + tabular nums), `.num-serif` (αριθμοί ποσοτήτων σε serif), `.font-title` (τίτλοι σελίδας), `.eyebrow`, `.th` (επικεφαλίδα πίνακα),
+Γωνίες **2px παντού** (`rounded-[2px]`, εξαίρεση ο κύκλος του avatar και οι κύκλοι κατάστασης), χωρίς σκιές (μόνο το dropdown λογαριασμού: `0 12px 32px rgba(0,0,0,.5)`), χωρίς gradients, focus `outline 1px accent / offset 2px`, hover 280ms ease-out.
+Έτοιμες κλάσεις: `.panel`, `.btn` + `.btn-primary|outline|ghost|danger` (το danger είναι ουδέτερο), `.input` (44px), `.label`, `.num`, `.num-serif`, `.font-title`, `.eyebrow`, `.th`
+(Inter 500, 10px, κεφαλαία, 0.22em), `.diamond` / `.diamond-filled` (ρόμβος 6px), `.toile` (μοτίβο Toile Noir, opacity .06, **μόνο σε κενές καταστάσεις**, ποτέ πίσω από πίνακες/φόρμες),
 `.touch-btn`, `.animate-fade`, `.animate-sheet`. Components: `LogoMark`/`Wordmark` (`LogoMark.tsx`), `PageHeader`, `StatusPill`.
 
-**Γραμματοσειρές** (self-hosted, `src/fonts.css`· **ποτέ Google Fonts** — `font-src 'self' data:`): Inter για το UI· `--font-serif` = «Cormorant Garamond», «Noto Serif Display»,
-Georgia για τίτλους, logo και **όλους τους αριθμούς ποσοτήτων**. Η Cormorant **δεν έχει ελληνικά**: τα ελληνικά πέφτουν ανά χαρακτήρα στη Noto Serif Display (απόφαση του χρήστη, 19/11/2026· δοκιμάστηκε και η EB Garamond) — γι' αυτό δύο
-πακέτα: `@fontsource/cormorant-garamond` latin + latin-ext (500/600/700), `@fontsource/noto-serif-display` greek + greek-ext (500/600). Η Noto είναι φαρδύτερη, άρα οι ελληνικοί τίτλοι είναι ~10% μικρότεροι: τίτλος σελίδας 31px κινητό / 44px desktop (500), άδεια αποθήκη 31/38px, ονόματα μηχανημάτων στις Βλάβες 24px (600). Οι αριθμοί σε serif **πάντα** με
-`lining-nums tabular-nums` (`.num-serif`), αλλιώς τα ψηφία βγαίνουν μικρά και δεν στοιχίζονται.
-**Μετρητές κάτω από 18px** (πλήθη σε chips, καρτέλες, κεφαλίδες πινάκων) **σε Inter** (`.num`, `font-bold`), όχι Cormorant: το «0» της Cormorant σε μικρό μέγεθος μοιάζει με «()». Cormorant μόνο από ~18px και πάνω.
-**Σελίδες:** κάθε οθόνη ανοίγει με `PageHeader` (eyebrow χρυσό, τίτλος serif, υπότιτλος, ενέργειες δεξιά): Αποθήκη/Απόθεμα, Προμήθειες/Λίστα παραγγελίας, Εξοπλισμός/Βλάβες, Καταγραφή/Ιστορικό κινήσεων, Διαχείριση/… (JobsAdminView). Στο Απόθεμα η κεφαλίδα κρύβεται στο κινητό.
+**Γραμματοσειρές** (self-hosted, `src/fonts.css`· **ποτέ Google Fonts** — `font-src 'self' data:`): Inter (σώμα 14px/300, κουμπιά και ενεργή καρτέλα 500) και **GFS Didot** (`--font-serif`, `@fontsource/gfs-didot`
+latin + greek + greek-ext, μόνο βάρος 400, γι' αυτό `font-synthesis-weight: none`): λογότυπο 21px, τίτλοι σελίδων 30px, αριθμοί ποσοτήτων (19–26px, `.num-serif`, πάντα `lining-nums tabular-nums`), γράμμα avatar.
+**Μετρητές κάτω από 18px** (chips, καρτέλες, κεφαλίδες) σε Inter (`.num`, `font-bold`).
+**Καταστάσεις** (`StatusPill`, χωρίς περίγραμμα/φόντο): Επαρκεί κενός ρόμβος `#8A8377`· Λίγο έμεινε ρόμβος `accent` + κείμενο `--low`· Τελείωσε γεμάτος ρόμβος `fg`· Αναμένεται παραλαβή κύκλος 7px `fg-2`.
+Ιστορικό: φίλτρα-chips χωρίς κουκκίδες, ο αριθμός μεταβολής σε GFS Didot και δίπλα ο τύπος σε `fg-2`. «Συχνά»: γεμάτο αστέρι `fg`, αλλιώς περίγραμμα `fg-3`.
+**Φωνή της Maison:** πληθυντικός ευγενείας, χωρίς θαυμαστικά και emoji. Οι χρήστες λέγονται «Μέλη ομάδας» (μενού «Μέλη ομάδας», στήλη «Μέλος»).
+**Σελίδες:** κάθε οθόνη ανοίγει με `PageHeader` (eyebrow `fg-3`, τίτλος serif, υπότιτλος, ενέργειες δεξιά). Στο Απόθεμα η κεφαλίδα κρύβεται στο κινητό.
 **Έργα στις Εργασίες:** κάρτες-radio (`<label>` με πραγματικό `<input type="radio">` που καλύπτει την κάρτα, `opacity-0`· όχι `sr-only`, γιατί δεν πατιέται από τα e2e) κάτω από το πεδίο `#job-project`. Η επιλογή γίνεται αμέσως, άρα το radio είναι πάντα `checked={false}` (στα e2e `.click()`, όχι `.check()`). Το «Νέο έργο «…»» μένει `role="option"`.
 **Σενάρια e2e και CSS `text-transform`:** το `innerText` επιστρέφει κεφαλαία σε στοιχεία με `.eyebrow`/`.th`· διάβασε `textContent` (π.χ. `[data-step-indicator]`).
-**Οθόνες σύνδεσης/αίτησης/αναμονής/επαναφοράς κωδικού:** `LogoMark` 44px + `Wordmark` 32px στην κορυφή, panel έως 360px, inputs 48px, primary 52px. Μόνο εμφάνιση· τα μηνύματα και η λογική του `AuthContext` δεν αλλάζουν. Radii: `rounded-lg`→14px, `rounded-md`→10px σε όλα τα components.
+**Οθόνες σύνδεσης/αίτησης/αναμονής/επαναφοράς κωδικού:** `LogoMark` 44px + `Wordmark` 32px στην κορυφή, panel έως 360px, inputs 48px, primary 52px. Μόνο εμφάνιση.
 **Seed των e2e** (`tests/e2e/seed-items.mjs`): ρεαλιστικές ποσότητες/ελάχιστα, ώστε να φαίνονται σωστά ο αριθμός και η μπάρα «Υπάρχουν».
 
-**Logo:** `LogoMark` (αψίδα με Μ-πόρτα, ύψος = πλάτος × 1.28) και `Wordmark`: «Monteil» σε `text-fg` και «Depot» σε `text-gold`, **στο ίδιο μέγεθος** (28px desktop, 23px
-κινητό), Cormorant 600. **Ποτέ «DEPOT» με μικρά, αραιά κεφαλαία.** Εικονίδια εφαρμογής: πηγή `public/app-icon.svg`, PNG με `node scripts/make-icons.mjs` (headless Chrome/Edge, μία φορά
-μετά από αλλαγή του SVG): `pwa-192`, `pwa-512` (στρογγυλεμένο), `pwa-maskable-512` και `apple-touch-icon` (χωρίς γωνίες).
+**Logo:** `LogoMark` = το μονόγραμμα (διπλός δακτύλιος + Μ, SVG σε `#A8865A`, 32px desktop / 28px κινητό, τετράγωνο) και `Wordmark` «Monteil Depot» σε GFS Didot 21px, χρώμα `fg`.
+Τα εικονίδια εφαρμογής (`public/app-icon.svg` και PNG) **δεν** έχουν ακόμη ενημερωθεί στη νέα ταυτότητα (μένουν με το παλιό σήμα)· πηγή `public/app-icon.svg`, PNG με `node scripts/make-icons.mjs`.
 
 ### Κανόνες
 - **Dark-only.** Καμία light mode, κανένα theme switcher.
 - **Πυκνό και ήσυχο:** λίστες σε ένα `.panel` με `divide-y`, όχι μία κάρτα ανά γραμμή.
-  Radii: κουμπιά/inputs 10–12px, κάρτες/πίνακες 14–16px, pills 999px. **Ποτέ `rounded-2xl`/`3xl` σε κάρτες ή κουμπιά.** Χωρίς gradients.
-- **Χωρίς glow.** Σκιές μόνο σε overlays/dropdowns (`shadow-lg shadow-black/40`).
-- **Κατάσταση = χρώμα ΚΑΙ σχήμα** (`StatusPill`): «Λίγο έμεινε» κενός ρόμβος, «Τελείωσε» γεμάτος ρόμβος, «Επαρκεί» τικ, «Αναμένεται παραλαβή» ρολόι.
-- **Χρώμα μόνο ως σήμα:** μια κουκκίδα, ένα νούμερο ή ένα badge — ποτέ γεμάτο κόκκινο/πορτοκαλί
-  φόντο σε ολόκληρη γραμμή. Κόκκινο όταν `status === 'out'`, πορτοκαλί όταν `status === 'low'`.
-- **Ένα primary κουμπί ανά οθόνη**, μπορντό (`btn-primary`: `bg-primary`, border `primary-line`, κείμενο κρεμ). Τα υπόλοιπα `btn-outline`/`btn-ghost`. Χρυσό (`gold`) μόνο για accent/έμφαση, όχι γέμισμα κουμπιών.
-- **Τυπογραφία:** 13px βάση για περιεχόμενο, 11–12px για meta, 10.5px uppercase tracking για
-  table headers (`.th`). Τίτλοι σελίδων σε serif 500 (`.font-title`) με eyebrow πάνω (`.eyebrow`, χρυσό). Ποτέ `font-black`. Αριθμοί πάντα με `.num` ή `.num-serif`.
+  Radii 2px παντού. Χωρίς gradients.
+- **Χωρίς glow και σκιές**, εκτός από το dropdown λογαριασμού.
+- **Κατάσταση = σχήμα ΚΑΙ ένταση** (`StatusPill`): βλ. «Καταστάσεις» παραπάνω.
+- **Χωρίς έντονα χρώματα:** κανένα κίτρινο, κόκκινο, μπλε ή πράσινο. Η κατάσταση φαίνεται από ρόμβο και κείμενο· `status === 'low'` → `--low`, `status === 'out'` → `fg`.
+- **Ένα primary κουμπί ανά οθόνη**, Cognac (`btn-primary`). Τα υπόλοιπα `btn-outline`/`btn-ghost`. Το χρυσό ΜΟΝΟ όπως στον πίνακα παραπάνω.
+- **Τυπογραφία:** 13–14px βάση για περιεχόμενο, 11–12px για meta, 10px uppercase tracking 0.22em για
+  table headers (`.th`). Τίτλοι σελίδων σε GFS Didot (`.font-title`) με eyebrow πάνω (`.eyebrow`). Ποτέ `font-black`. Αριθμοί πάντα με `.num` ή `.num-serif`.
 - **Touch targets:** `.btn` και `.input` έχουν ελάχιστο ύψος 44px· κουμπιά αναφοράς **48px** (`h-12`)· ≥44px για τα υπόλοιπα κύρια χειριστήρια
   («Αναίρεση», αστέρι, login, καρτέλες στο κινητό). Τα εικονίδια σε κουμπιά είναι 14–16px.
 - **Κινητό πρώτα (360px):** καμία οριζόντια κύλιση σελίδας. Τα κουμπιά αναφοράς μπαίνουν κάτω

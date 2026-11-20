@@ -55,13 +55,13 @@ export const JobSummaryStep: React.FC<{
       <JobTotals bottles={bottles} costs={costs} />
 
       {warnings.map((warning) => (
-        <div key={warning.productId} role="status" data-anomaly={warning.productName} className="rounded-[14px] border border-warn/50 bg-warn/10 px-3 py-2.5">
+        <div key={warning.productId} role="status" data-anomaly={warning.productName} className="rounded-[2px] border border-warn/50 bg-warn/10 px-3 py-2.5">
           <p className="flex items-center gap-1.5 text-[13px] font-medium text-warn">
-            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.4} />
             <span className="min-w-0">{warning.productName}: πάνω από το συνηθισμένο</span>
           </p>
           <p className="mt-1 text-[12px] leading-5 text-fg-2">
-            Ο μέσος όρος για αυτόν τον χώρο είναι <span className="num">{formatAmount(warning.average)}</span>. Πρόσθεσε σχόλιο αν υπήρχε λόγος.
+            Ο μέσος όρος για αυτόν τον χώρο είναι <span className="num">{formatAmount(warning.average)}</span>. Προσθέστε σχόλιο αν υπήρχε λόγος.
           </p>
         </div>
       ))}
@@ -85,12 +85,12 @@ export const JobSummaryStep: React.FC<{
       {hasPhoto &&
         (job.photoPending ? (
           <p data-photo-status className="flex items-center gap-1.5 text-[12px] text-warn">
-            <CloudOff className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            <CloudOff className="h-3.5 w-3.5 shrink-0" strokeWidth={1.4} />
             {online ? 'Η φωτογραφία ανεβαίνει…' : 'Η φωτογραφία θα ανέβει όταν επανέλθει η σύνδεση.'}
           </p>
         ) : (
           <p data-photo-status className="flex items-center gap-1.5 text-[12px] text-ok">
-            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={1.4} />
             Φωτογραφία απόδειξης αποθηκεύτηκε
           </p>
         ))}

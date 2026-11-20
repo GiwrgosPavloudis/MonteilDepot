@@ -51,8 +51,8 @@ export const BottleCard: React.FC<{
                 disabled={!onRemaining}
                 onClick={() => onRemaining?.(option.value)}
                 className={clsx(
-                  'h-12 min-w-0 rounded-[10px] border text-[12px] font-medium transition-colors',
-                  active && 'border-accent bg-accent text-white',
+                  'h-12 min-w-0 rounded-[2px] border text-[12px] font-medium transition-colors',
+                  active && 'border-accent bg-surface-3 text-fg',
                   !active && onRemaining && 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
                   !active && !onRemaining && 'border-line bg-surface-2 text-fg-3'
                 )}
@@ -92,8 +92,8 @@ export const BottleCard: React.FC<{
               disabled={!onRemaining}
               onClick={() => onRemaining?.(option.value)}
               className={clsx(
-                'h-12 min-w-0 rounded-[10px] border text-[12px] font-medium transition-colors',
-                active && 'border-accent bg-accent text-white',
+                'h-12 min-w-0 rounded-[2px] border text-[12px] font-medium transition-colors',
+                active && 'border-accent bg-surface-3 text-fg',
                 !active && onRemaining && 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
                 !active && !onRemaining && 'border-line bg-surface-2 text-fg-3'
               )}
@@ -194,9 +194,9 @@ export const AnomalyCard: React.FC<{ productName: string; consumed: number; aver
   consumed,
   average,
 }) => (
-  <div role="status" data-anomaly={productName} className="rounded-[14px] border border-warn/50 bg-warn/10 px-3 py-2.5">
+  <div role="status" data-anomaly={productName} className="rounded-[2px] border border-warn/50 bg-warn/10 px-3 py-2.5">
     <p className="flex items-center gap-1.5 text-[13px] font-medium text-warn">
-      <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+      <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.4} />
       Πάνω από το συνηθισμένο
     </p>
     <p className="mt-1 text-[12px] leading-5 text-fg-2">
@@ -220,12 +220,12 @@ export const JobStepHeader: React.FC<{
       <div className="flex items-center gap-1">
         {onBack && (
           <button type="button" onClick={onBack} aria-label="Πίσω" className="btn btn-ghost -ml-3 w-11 shrink-0 p-0">
-            <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
           </button>
         )}
         <div className="flex w-[220px] max-w-full gap-1.5" role="presentation" aria-hidden="true">
-          <span className="h-1 flex-1 rounded-full bg-gold" />
-          <span className={`h-1 flex-1 rounded-full ${current === 2 ? 'bg-gold' : 'bg-line-2'}`} />
+          <span className="h-1 flex-1 rounded-[2px] bg-accent" />
+          <span className={`h-1 flex-1 rounded-[2px] ${current === 2 ? 'bg-accent' : 'bg-line-2'}`} />
         </div>
       </div>
       <p data-step-indicator className="eyebrow mt-4">{indicator}</p>
@@ -255,7 +255,7 @@ export const StickyAction: React.FC<{
         )}
         <button type="button" disabled={disabled} onClick={onClick} className="btn btn-primary h-[52px] w-full">
           {children}
-          <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          <ArrowRight className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
         </button>
       </div>
     </div>

@@ -125,7 +125,7 @@ check('Esc: κλείνει', !(await isOpen(page)));
 await input(page).click();
 await panel(page).waitFor();
 check('Πάτημα ξανά στο πεδίο μετά το Esc: ανοίγει', await isOpen(page));
-await page.getByText('Τι παίρνεις μαζί σου;').click();
+await page.getByText('Τι παίρνετε μαζί σας;').click();
 await page.waitForTimeout(100);
 check('Πάτημα έξω: κλείνει', !(await isOpen(page)));
 const xSize = await input(page).evaluate(() => true);

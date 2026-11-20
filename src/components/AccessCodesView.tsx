@@ -160,7 +160,7 @@ export const AccessCodesView: React.FC = () => {
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-[14px] font-semibold text-fg">Χρήστες</h2>
+          <h2 className="text-[14px] font-semibold text-fg">Μέλη ομάδας</h2>
           <p className="mt-0.5 text-[11.5px] text-fg-3">
             {codes.length} {codes.length === 1 ? 'χρήστης' : 'χρήστες'} · {adminCount}{' '}
             {adminCount === 1 ? 'Διαχειριστής' : 'Διαχειριστές'}
@@ -171,8 +171,8 @@ export const AccessCodesView: React.FC = () => {
           onClick={() => (showForm ? cancelForm() : setShowForm(true))}
           className="btn btn-outline"
         >
-          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-          <span>{showForm ? 'Άκυρο' : 'Νέος χρήστης'}</span>
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.4} />
+          <span>{showForm ? 'Άκυρο' : 'Νέο μέλος'}</span>
         </button>
       </div>
 
@@ -180,7 +180,7 @@ export const AccessCodesView: React.FC = () => {
       {showForm && (
         <form onSubmit={handleCreate} className="panel space-y-3 p-4 animate-fade" noValidate>
           {error && (
-            <p className="rounded-[10px] border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] font-medium text-danger">
+            <p className="rounded-[2px] border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] font-medium text-danger">
               {error}
             </p>
           )}
@@ -264,7 +264,7 @@ export const AccessCodesView: React.FC = () => {
                   aria-checked={role === option}
                   onClick={() => setRole(option)}
                   className={clsx(
-                    'h-11 rounded-[10px] border px-2 text-[12.5px] font-medium transition-colors',
+                    'h-11 rounded-[2px] border px-2 text-[12.5px] font-medium transition-colors',
                     role === option
                       ? 'border-fg-3 bg-surface-3 text-fg'
                       : 'border-line bg-surface-2 text-fg-3 hover:text-fg-2'
@@ -292,13 +292,13 @@ export const AccessCodesView: React.FC = () => {
       {/* Users — ο κωδικός δεν εμφανίζεται ποτέ· αν ξεχαστεί, ο Διαχειριστής ορίζει νέο ή στέλνει email επαναφοράς. */}
       <section className="panel overflow-hidden">
         <div className="hidden h-9 items-center gap-3 border-b border-line px-3 text-[10.5px] font-medium uppercase tracking-[0.08em] text-fg-3 sm:flex">
-          <span className="flex-1">Χρήστης</span>
+          <span className="flex-1">Μέλος</span>
           <span className="text-right">Ενέργειες</span>
         </div>
 
         {codes.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-14 text-center">
-            <KeyRound className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.75} />
+            <KeyRound className="mb-2 h-5 w-5 text-fg-3" strokeWidth={1.4} />
             <p className="text-[12.5px] font-medium text-fg">Δεν υπάρχει χρήστης</p>
             <p className="mt-1 text-[11.5px] text-fg-3">Προσθέστε έναν χρήστη για να μπορεί να συνδεθεί.</p>
           </div>
@@ -385,7 +385,7 @@ export const AccessCodesView: React.FC = () => {
                             title="Ορισμός νέου κωδικού (ο παλιός δεν μπορεί να εμφανιστεί)"
                             aria-label={`Ορισμός νέου κωδικού για ${entry.label}`}
                           >
-                            <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <KeyRound className="h-3.5 w-3.5" strokeWidth={1.4} />
                             <span className="hidden sm:inline">Νέος κωδικός</span>
                           </button>
                           {entry.email && (
@@ -396,7 +396,7 @@ export const AccessCodesView: React.FC = () => {
                               title={`Αποστολή email επαναφοράς στο ${entry.email}`}
                               aria-label={`Αποστολή email επαναφοράς στον χρήστη ${entry.label}`}
                             >
-                              <Mail className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              <Mail className="h-3.5 w-3.5" strokeWidth={1.4} />
                               <span className="hidden sm:inline">Email επαναφοράς</span>
                             </button>
                           )}
@@ -416,7 +416,7 @@ export const AccessCodesView: React.FC = () => {
                             }
                             aria-label={`Διαγραφή του χρήστη ${entry.label}`}
                           >
-                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                             <span className="hidden sm:inline">Διαγραφή</span>
                           </button>
                         </>
@@ -430,7 +430,7 @@ export const AccessCodesView: React.FC = () => {
                         e.preventDefault();
                         void handlePanelSubmit(entry.id, entry.label, open);
                       }}
-                      className="mt-2 space-y-2 rounded-[14px] border border-line bg-surface-2/60 p-2.5 animate-fade"
+                      className="mt-2 space-y-2 rounded-[2px] border border-line bg-surface-2/60 p-2.5 animate-fade"
                       noValidate
                     >
                       <label htmlFor={`panel-${entry.id}`} className="label">

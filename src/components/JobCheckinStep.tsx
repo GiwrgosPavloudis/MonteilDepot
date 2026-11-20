@@ -144,7 +144,7 @@ export const JobCheckinStep: React.FC<{
     <>
       <JobStepHeader
         indicator="Βήμα 1 από 2 · Check-in"
-        title="Τι παίρνεις μαζί σου;"
+        title="Τι παίρνετε μαζί σας;"
         subtitle={[project.name, project.address].filter(Boolean).join(' · ')}
       />
 
@@ -173,7 +173,7 @@ export const JobCheckinStep: React.FC<{
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <button type="button" onClick={() => remove(card)} aria-label={`Ένα λιγότερο: ${card.name}`} className="btn btn-outline h-11 w-11 p-0">
-                    <Minus className="h-4 w-4" strokeWidth={2} />
+                    <Minus className="h-4 w-4" strokeWidth={1.4} />
                   </button>
                   <span className="num w-7 text-center text-[14px] font-semibold text-fg">{countOf(card)}</span>
                   <button
@@ -183,7 +183,7 @@ export const JobCheckinStep: React.FC<{
                     aria-label={`Ένα περισσότερο: ${card.name}`}
                     className="btn btn-outline h-11 w-11 p-0"
                   >
-                    <Plus className="h-4 w-4" strokeWidth={2} />
+                    <Plus className="h-4 w-4" strokeWidth={1.4} />
                   </button>
                 </div>
               </div>
@@ -193,7 +193,7 @@ export const JobCheckinStep: React.FC<{
       )}
 
       <p className="text-[11.5px] leading-5 text-fg-3">
-        Διάλεξε τι παίρνεις μαζί σου. Αν ένα προϊόν δεν έχει μέγεθος, θα σε ρωτήσουμε μία φορά.
+        Διαλέξτε τι παίρνετε μαζί σας. Αν ένα προϊόν δεν έχει μέγεθος, θα σας ρωτήσουμε μία φορά.
       </p>
 
       <StickyAction disabled={total === 0} onClick={proceed} projectName={project.name} materials={selected.length}>
