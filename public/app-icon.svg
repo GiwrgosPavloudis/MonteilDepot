@@ -1,8 +1,8 @@
 <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-  <rect width="512" height="512" rx="112" fill="#7A2334"/>
-  <g transform="translate(156 128) scale(2)">
-    <path d="M6 124 V50 A44 44 0 0 1 94 50 V124 Z" fill="#F3ECE0"/>
-    <path d="M30 124 V64 L50 90 L70 64 V124" fill="none" stroke="#7A2334" stroke-width="9"/>
-    <circle cx="50" cy="30" r="7" fill="#C9A06A"/>
+  <rect width="512" height="512" rx="112" fill="#000000"/>
+  <g transform="translate(96 96) scale(3.2)">
+    <circle cx="50" cy="50" r="47" fill="none" stroke="#A8865A" stroke-width="2.4"/>
+    <circle cx="50" cy="50" r="41" fill="none" stroke="#A8865A" stroke-width="1.2"/>
+    <path d="M27 69V31l11.5 22L50 31v38M50 31l23 38V31" fill="none" stroke="#A8865A" stroke-width="3.2"/>
   </g>
 </svg>

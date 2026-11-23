@@ -372,7 +372,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await new Promise((resolve) => setTimeout(resolve, ACTIVATE_RETRY_MS));
       }
       if (!cancelled) {
-        setSessionNotice('Η αίτησή σου εγκρίθηκε, αλλά η πρόσβαση δεν είναι έτοιμη ακόμη. Συνδέσου ξανά.');
+        setSessionNotice('Η αίτησή σας εγκρίθηκε, αλλά η πρόσβαση δεν είναι έτοιμη ακόμη. Συνδεθείτε ξανά.');
         void signOut(auth);
       }
     };

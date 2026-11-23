@@ -18,7 +18,7 @@ const APP = 'http://localhost:5273/';
 const AUTH = 'http://127.0.0.1:9199';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const WRONG = 'Λάθος email ή κωδικός.';
-const HINT = 'Δεν έχεις λογαριασμό; Ζήτησε από τον Διαχειριστή να σε προσθέσει.';
+const HINT = 'Δεν έχετε λογαριασμό; Ζητήστε από τον Διαχειριστή να σας προσθέσει.';
 // Το δοκιμαστικό σετ, ρητά: ποτέ το κανονικό (8080/9099) ή η παραγωγή.
 const TEST_ENV = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8180', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9199', GCLOUD_PROJECT: 'demo-stocktracer' };
 const ADMIN_EMAIL = 'maria.admin@e2e.test';
@@ -117,9 +117,9 @@ check('…χωρίς οριζόντια κύλιση', (await overflow(adminPhon
 await adminPhone.screenshot({ path: path.join(OUT, '702-admin.png') });
 
 await adminPhone.locator('header button', { hasText: 'Μαρία' }).first().click();
-await adminPhone.locator('header .animate-fade button', { hasText: 'Χρήστες' }).click();
+await adminPhone.locator('header .animate-fade button', { hasText: 'Μέλη ομάδας' }).click();
 check('Η σελίδα «Χρήστες» δείχνει την Μαρία «(εσύ)» με το email της', (await adminPhone.getByText('(εσύ)').count()) === 1 && (await adminPhone.getByText(ADMIN_EMAIL, { exact: true }).count()) === 1);
-await adminPhone.getByRole('button', { name: 'Νέος χρήστης' }).first().click();
+await adminPhone.getByRole('button', { name: 'Νέο μέλος' }).first().click();
 const workerRadio = adminPhone.getByRole('radiogroup', { name: 'Ρόλος' }).getByRole('radio', { name: 'Εργάτης' });
 check('Η φόρμα ανοίγει με προεπιλογή Εργάτη', (await workerRadio.getAttribute('aria-checked')) === 'true');
 await adminPhone.locator('#new-user-name').fill('Νίκος');

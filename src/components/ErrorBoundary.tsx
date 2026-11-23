@@ -57,7 +57,7 @@ export class ErrorBoundary extends React.Component<React.PropsWithChildren, Erro
         <section role="alert" className="panel max-w-sm space-y-3 p-4">
           <h1 className="text-[14px] font-semibold text-fg">Κάτι πήγε στραβά</h1>
           <p className="text-[12.5px] leading-5 text-fg-2">
-            Η εφαρμογή αντιμετώπισε ένα απρόσμενο πρόβλημα. Οι αναφορές σου που έχουν σταλεί δεν χάθηκαν. Αν δεν ανοίγει, δοκίμασε
+            Η εφαρμογή αντιμετώπισε ένα απρόσμενο πρόβλημα. Οι αναφορές σας που έχουν σταλεί δεν χάθηκαν. Αν δεν ανοίγει, δοκίμασε
             «Καθαρισμός και επαναφόρτωση» (δεν σβήνει δεδομένα που περιμένουν να σταλούν).
           </p>
           {this.state.detail && <p className="break-words text-[10.5px] leading-4 text-fg-3">{this.state.detail}</p>}

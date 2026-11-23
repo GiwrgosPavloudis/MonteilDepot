@@ -47,12 +47,6 @@ const formatTime = (ts: number) => {
   }
 };
 
-const TypeChip: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span className="inline-flex shrink-0 items-center rounded-full border border-line-2 px-2 py-px text-[10.5px] font-semibold text-fg-2">
-    {children}
-  </span>
-);
-
 export const MovementsLogView: React.FC = () => {
   const { movements, items } = useStock();
   const [search, setSearch] = useState('');
@@ -101,26 +95,26 @@ export const MovementsLogView: React.FC = () => {
       <div className="space-y-3">
         <div className="relative">
           <label htmlFor="movements-search" className="sr-only">
-            Αναζήτηση σε κινήσεις ή χρήστες
+            Αναζήτηση σε κινήσεις ή μέλη
           </label>
           <Search
             className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
-            strokeWidth={1.75}
+            strokeWidth={1.4}
             aria-hidden="true"
           />
           <input
             id="movements-search"
             type="text"
-            placeholder="Αναζήτηση σε κινήσεις ή χρήστες"
+            placeholder="Αναζήτηση σε κινήσεις ή μέλη"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="input h-12 rounded-[12px] pl-10 pr-12"
+            className="input h-12 rounded-[2px] pl-10 pr-12"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch('')}
-              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
+              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
               aria-label="Καθαρισμός αναζήτησης"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -139,14 +133,14 @@ export const MovementsLogView: React.FC = () => {
                 aria-pressed={active}
                 onClick={() => setTypeFilter(id)}
                 className={clsx(
-                  'flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-[12.5px] font-semibold transition-colors',
+                  'flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-[2px] border px-4 text-[12.5px] font-medium transition-colors duration-[280ms] ease-out',
                   active
-                    ? 'border-gold bg-gold/10 text-fg'
-                    : 'border-line-2 bg-surface text-fg-2 hover:bg-surface-2 hover:text-fg'
+                    ? 'border-line-2 bg-surface-3 text-fg'
+                    : 'border-line-2 bg-transparent text-fg-2 hover:bg-surface-3 hover:text-fg'
                 )}
               >
                 <span>{label}</span>
-                <span className={clsx('num-serif text-[20px] font-bold leading-none', active ? 'text-gold' : 'text-fg-3')}>
+                <span className="num text-[12px] font-bold leading-none text-fg-3">
                   {count}
                 </span>
               </button>
@@ -163,7 +157,7 @@ export const MovementsLogView: React.FC = () => {
           <div>
             {groups.map((group) => (
               <div key={group.key}>
-                <div className="th border-b border-line bg-surface-2 px-4 py-2.5 text-gold!">{group.label}</div>
+                <div className="th border-b border-line bg-surface-2 px-4 py-2.5">{group.label}</div>
                 <div className="divide-y divide-line border-b border-line last:border-b-0">
                   {group.rows.map((mov) => {
                     // Βήματα της πορείας μιας έλλειψης: αναφορά → παραγγελία → παραλαβή.
@@ -180,10 +174,10 @@ export const MovementsLogView: React.FC = () => {
                     let changeClass = 'text-fg';
                     if (isOrder) {
                       change = String(mov.amount);
-                      changeClass = 'text-gold';
+                      changeClass = 'text-fg';
                     } else if (isAdd) {
                       change = `+${mov.amount}`;
-                      changeClass = 'text-ok';
+                      changeClass = 'text-fg';
                     } else if (isUse) {
                       change = `−${mov.amount}`;
                     } else if (!step) {
@@ -197,20 +191,22 @@ export const MovementsLogView: React.FC = () => {
                     return (
                       <div
                         key={mov.id}
-                        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/60"
+                        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2"
                       >
-                        <div className="w-[4.75rem] shrink-0">
+                        <div className="w-[5.5rem] shrink-0">
                           {numeric ? (
                             <>
                               <span
                                 className={clsx(
-                                  'num-serif block text-[28px] font-semibold leading-none',
+                                  'num-serif block text-[24px] leading-none',
                                   mov.undone ? 'text-fg-3 line-through' : changeClass
                                 )}
                               >
                                 {change}
                               </span>
-                              <span className="mt-1 block text-[10.5px] text-fg-3">{unit}</span>
+                              <span className="mt-1 block truncate text-[11px] text-fg-2">
+                                {step?.label ?? mov.type} · {unit}
+                              </span>
                             </>
                           ) : (
                             <span
@@ -234,7 +230,6 @@ export const MovementsLogView: React.FC = () => {
                             >
                               {mov.itemName}
                             </span>
-                            {numeric && <TypeChip>{step?.label ?? mov.type}</TypeChip>}
                           </div>
                           <div className="mt-1 flex items-center gap-1.5 truncate text-[11.5px] text-fg-3">
                             <span className="truncate">{mov.userDisplayName}</span>
@@ -243,7 +238,7 @@ export const MovementsLogView: React.FC = () => {
                                 <span className="text-line-2">·</span>
                                 <span className="num flex shrink-0 items-center gap-1">
                                   {mov.quantityBefore}
-                                  <ArrowRight className="h-2.5 w-2.5" strokeWidth={2} aria-hidden="true" />
+                                  <ArrowRight className="h-2.5 w-2.5" strokeWidth={1.4} aria-hidden="true" />
                                   {mov.quantityAfter}
                                 </span>
                               </>
@@ -266,7 +261,7 @@ export const MovementsLogView: React.FC = () => {
                           )}
                         </div>
 
-                        <div className="num-serif shrink-0 text-right text-[19px] font-semibold leading-none text-fg-2">
+                        <div className="num-serif shrink-0 text-right text-[19px] leading-none text-fg-2">
                           {formatTime(mov.timestamp)}
                         </div>
                       </div>

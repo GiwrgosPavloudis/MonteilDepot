@@ -13,8 +13,8 @@ const statusLabel = (item: StockItem) => (isOutOfStock(item) ? REPORT_LABEL.out 
 const SelectBox: React.FC<{ checked: boolean }> = ({ checked }) => (
   <span
     className={clsx(
-      'grid h-5 w-5 shrink-0 place-items-center rounded border transition-colors',
-      checked ? 'border-gold bg-gold text-canvas' : 'border-line-2 bg-surface-2'
+      'grid h-5 w-5 shrink-0 place-items-center rounded-[2px] border transition-colors',
+      checked ? 'border-fg-2 bg-surface-3 text-fg' : 'border-line-2 bg-transparent'
     )}
   >
     {checked && <Check className="h-3.5 w-3.5" strokeWidth={2.75} aria-hidden="true" />}
@@ -215,14 +215,14 @@ export const OrderListView: React.FC = () => {
           <>
             <button onClick={handleCopy} disabled={toOrder.length === 0} className="btn btn-outline">
               {copied ? (
-                <Check className="h-4 w-4 text-ok" strokeWidth={2} aria-hidden="true" />
+                <Check className="h-4 w-4 text-ok" strokeWidth={1.4} aria-hidden="true" />
               ) : (
-                <Copy className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                <Copy className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
               )}
               <span>{copied ? 'Αντιγράφηκε' : 'Αντιγραφή'}</span>
             </button>
             <button onClick={handleExportCSV} disabled={toOrder.length === 0} className="btn btn-primary">
-              <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <Download className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
               <span>Λήψη CSV</span>
             </button>
           </>
@@ -232,7 +232,7 @@ export const OrderListView: React.FC = () => {
       {/* Supplier filter */}
       {suppliers.length > 0 && (
         <div className="flex items-center gap-2">
-          <Truck className="h-4 w-4 shrink-0 text-gold" strokeWidth={1.75} aria-hidden="true" />
+          <Truck className="h-4 w-4 shrink-0 text-fg-2" strokeWidth={1.4} aria-hidden="true" />
           <select
             aria-label="Προμηθευτής"
             value={selectedSupplier}
@@ -250,7 +250,7 @@ export const OrderListView: React.FC = () => {
       )}
 
       {displayedItems.length === 0 ? (
-        <section className="panel px-4 py-14 text-center text-[13px] text-fg-3">
+        <section className="panel toile px-4 py-14 text-center text-[13px] text-fg-3">
           Δεν υπάρχουν είδη με «Λίγο έμεινε» ή «Τελείωσε».
         </section>
       ) : (
@@ -303,7 +303,7 @@ export const OrderListView: React.FC = () => {
                           onChange={(e) =>
                             handleQuantityChange(item.id, parseInt(e.target.value, 10) || 1)
                           }
-                          className="input num-serif h-11 w-16 px-1 text-center text-[26px] font-bold text-gold"
+                          className="input num-serif h-11 w-16 px-1 text-center text-[26px] text-fg"
                         />
                         {/* Μεγάλες μονάδες κόβονται, ώστε τα κουμπιά να χωράνε στα 360px. */}
                         <span className="max-w-[3.25rem] truncate" title={item.unit}>
@@ -318,7 +318,7 @@ export const OrderListView: React.FC = () => {
                         title="Αφαίρεση από την παραγγελία (το είδος μένει στο Απόθεμα)"
                         className="btn btn-ghost ml-auto shrink-0 px-3 text-fg-3 sm:ml-0 sm:px-3.5"
                       >
-                        <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        <Trash2 className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                         <span className="sr-only sm:not-sr-only">Αφαίρεση</span>
                       </button>
                       <button
@@ -326,7 +326,7 @@ export const OrderListView: React.FC = () => {
                         onClick={() => orderItems([item])}
                         className="btn btn-outline shrink-0 px-3 sm:px-4"
                       >
-                        <Truck className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        <Truck className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                         <span>Παραγγέλθηκε</span>
                       </button>
                     </div>
@@ -337,7 +337,7 @@ export const OrderListView: React.FC = () => {
               {/* Σύνολο: υπολογισμένο από τις ποσότητες της λίστας. */}
               <div className="flex items-center justify-between gap-4 border-t border-line-2 bg-surface-2 px-4 py-3">
                 <span className="th">Σύνολο τεμαχίων</span>
-                <span className="num-serif text-[26px] font-bold leading-none text-gold">{totalQuantity}</span>
+                <span className="num-serif text-[26px] leading-none text-fg">{totalQuantity}</span>
               </div>
             </section>
           )}
@@ -358,13 +358,13 @@ export const OrderListView: React.FC = () => {
                       <div className="truncate text-[14px] font-medium text-fg">{item.name}</div>
                       {itemMeta(item)}
                       <div className="mt-1 flex items-center gap-1.5 truncate text-[11.5px] text-fg-2">
-                        <Truck className="h-3.5 w-3.5 shrink-0 text-gold" strokeWidth={1.75} aria-hidden="true" />
+                        <Truck className="h-3.5 w-3.5 shrink-0 text-fg-2" strokeWidth={1.4} aria-hidden="true" />
                         <span className="truncate">{describeOrder(item)}</span>
                       </div>
                     </div>
 
                     {receivingId === item.id ? (
-                      <div className="space-y-2 rounded-[12px] border border-line bg-surface-2 p-3">
+                      <div className="space-y-2 rounded-[2px] border border-line bg-surface-2 p-3">
                         <label className="label" htmlFor={`packages-${item.id}`}>
                           Κλειστές συσκευασίες στην αποθήκη (προαιρετικό)
                         </label>
@@ -394,9 +394,9 @@ export const OrderListView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => confirmReceived(item)}
-                            className="btn btn-primary"
+                            className="btn btn-outline"
                           >
-                            <PackageCheck className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            <PackageCheck className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                             <span>Επιβεβαίωση παραλαβής</span>
                           </button>
                         </div>
@@ -408,7 +408,7 @@ export const OrderListView: React.FC = () => {
                           onClick={() => startReceiving(item.id)}
                           className="btn btn-outline"
                         >
-                          <PackageCheck className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                          <PackageCheck className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                           <span>Παρελήφθη</span>
                         </button>
                       </div>
@@ -428,7 +428,7 @@ export const OrderListView: React.FC = () => {
           <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] animate-sheet">
             {/* Στο κινητό: πλήθος από πάνω, οι δύο ενέργειες από κάτω — η μία κάτω από την άλλη
                 στα 360px (δεν χωράνε δίπλα-δίπλα), δίπλα-δίπλα από 420px. */}
-            <div className="panel mx-auto flex max-w-5xl flex-col gap-2 p-2 shadow-lg shadow-black/40 sm:flex-row sm:items-center sm:pl-3">
+            <div className="panel mx-auto flex max-w-5xl flex-col gap-2 p-2 sm:flex-row sm:items-center sm:pl-3">
               <p className="min-w-0 flex-1 px-1 text-[12.5px] text-fg-2 sm:px-0">
                 <span className="num font-medium text-fg">{selectedToOrder.length}</span>{' '}
                 {selectedToOrder.length === 1 ? 'επιλεγμένο' : 'επιλεγμένα'}
@@ -439,7 +439,7 @@ export const OrderListView: React.FC = () => {
                   onClick={() => removeItems(selectedToOrder)}
                   className="btn btn-ghost px-3 text-fg-2"
                 >
-                  <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <Trash2 className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                   <span>Αφαίρεση επιλεγμένων</span>
                 </button>
                 <button
@@ -447,7 +447,7 @@ export const OrderListView: React.FC = () => {
                   onClick={() => orderItems(selectedToOrder)}
                   className="btn btn-primary px-3"
                 >
-                  <Truck className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <Truck className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                   <span>
                     Παραγγέλθηκαν <span className="num">({selectedToOrder.length})</span>
                   </span>

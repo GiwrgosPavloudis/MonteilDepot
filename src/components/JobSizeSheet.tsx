@@ -27,16 +27,16 @@ export const JobSizeSheet: React.FC<{
   const size = chip === 'other' ? parsePackageSize(custom) : chip;
   const chipClass = (active: boolean) =>
     clsx(
-      'h-11 min-w-0 rounded-[10px] border text-[12.5px] font-medium transition-colors',
-      active ? 'border-accent bg-accent text-white' : 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg'
+      'h-11 min-w-0 rounded-[2px] border text-[12.5px] font-medium transition-colors',
+      active ? 'border-accent bg-surface-3 text-fg' : 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg'
     );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-fade sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
       <div
         role="dialog"
         aria-label="Μέγεθος συσκευασίας"
-        className="w-full max-w-lg overflow-hidden rounded-t-xl border border-line bg-surface pb-[env(safe-area-inset-bottom)] animate-sheet sm:rounded-[14px]"
+        className="w-full max-w-lg overflow-hidden rounded-t-[2px] border border-line bg-surface pb-[env(safe-area-inset-bottom)] animate-sheet sm:rounded-[2px]"
       >
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
@@ -47,7 +47,7 @@ export const JobSizeSheet: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Κλείσιμο"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
           >
             <X className="h-4 w-4" />
           </button>

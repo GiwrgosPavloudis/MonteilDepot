@@ -1,41 +1,40 @@
 import React from 'react';
 
 interface LogoMarkProps {
-  /** Πλάτος σε px· το ύψος είναι πλάτος × 1.28. */
+  /** Πλάτος = ύψος σε px (32 desktop, 28 κινητό). */
   width?: number;
   className?: string;
 }
 
-/** Το σήμα: αψίδα με Μ σε μορφή δίφυλλης πόρτας. Διακοσμητικό (aria-hidden)· το όνομα το λέει το Wordmark. */
-export const LogoMark: React.FC<LogoMarkProps> = ({ width = 26, className }) => (
+/** Το μονόγραμμα Monteil Noir: διπλός δακτύλιος με Μ, σε χρυσό. Διακοσμητικό (aria-hidden)· το όνομα το λέει το Wordmark. */
+export const LogoMark: React.FC<LogoMarkProps> = ({ width = 32, className }) => (
   <svg
-    viewBox="0 0 100 128"
+    viewBox="0 0 100 100"
     width={width}
-    height={Math.round(width * 1.28)}
+    height={width}
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
     focusable="false"
     className={className}
   >
-    <path d="M6 124 V50 A44 44 0 0 1 94 50 V124 Z" fill="#F3ECE0" />
-    <path d="M30 124 V64 L50 90 L70 64 V124" fill="none" stroke="#7A2334" strokeWidth="9" strokeLinejoin="miter" />
-    <circle cx="50" cy="30" r="7" fill="#C9A06A" />
+    <circle cx="50" cy="50" r="47" fill="none" className="stroke-gold" strokeWidth="2.4" />
+    <circle cx="50" cy="50" r="41" fill="none" className="stroke-gold" strokeWidth="1.2" />
+    <path d="M27 69V31l11.5 22L50 31v38M50 31l23 38V31" fill="none" className="stroke-gold" strokeWidth="3.2" />
   </svg>
 );
 
 interface WordmarkProps {
-  /** Μέγεθος γραμματοσειράς σε px (28 desktop, 23 κινητό). */
+  /** Μέγεθος γραμματοσειράς σε px (21 στην κεφαλίδα). */
   size?: number;
   className?: string;
 }
 
-/** «Monteil» σε κρεμ, «Depot» σε χρυσό — ΙΔΙΟ μέγεθος, ποτέ μικρά κεφαλαία. */
-export const Wordmark: React.FC<WordmarkProps> = ({ size = 28, className }) => (
+/** «Monteil Depot» σε GFS Didot, χρώμα Papier. */
+export const Wordmark: React.FC<WordmarkProps> = ({ size = 21, className }) => (
   <span
-    className={`inline-flex items-baseline whitespace-nowrap font-serif font-semibold leading-none ${className ?? ''}`}
-    style={{ fontSize: size, gap: 9 }}
+    className={`inline-block whitespace-nowrap font-serif leading-none text-fg ${className ?? ''}`}
+    style={{ fontSize: size }}
   >
-    <span className="text-fg">Monteil</span>
-    <span className="text-gold">Depot</span>
+    Monteil Depot
   </span>
 );

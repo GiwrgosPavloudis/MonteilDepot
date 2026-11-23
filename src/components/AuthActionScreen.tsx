@@ -9,7 +9,7 @@ import { PasswordHint } from './PasswordHint';
 import { LogoMark, Wordmark } from './LogoMark';
 
 const ERROR_MESSAGES: Record<string, string> = {
-  'auth/expired-action-code': 'Ο σύνδεσμος έληξε. Ζήτησε νέο από την οθόνη σύνδεσης.',
+  'auth/expired-action-code': 'Ο σύνδεσμος έληξε. Ζητήστε νέο από την οθόνη σύνδεσης.',
   'auth/invalid-action-code': 'Ο σύνδεσμος δεν είναι έγκυρος ή έχει ήδη χρησιμοποιηθεί.',
   'auth/weak-password': PASSWORD_REQUIREMENTS_MESSAGE,
   'auth/password-does-not-meet-requirements': PASSWORD_REQUIREMENTS_MESSAGE,
@@ -20,7 +20,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 const errorMessage = (error: unknown) => {
   const code = typeof error === 'object' && error && 'code' in error ? String((error as { code: unknown }).code) : '';
-  return ERROR_MESSAGES[code] ?? 'Κάτι πήγε στραβά. Δοκίμασε ξανά.';
+  return ERROR_MESSAGES[code] ?? 'Κάτι δεν λειτούργησε. Δοκιμάστε ξανά.';
 };
 
 const goHome = () => window.location.assign('/');

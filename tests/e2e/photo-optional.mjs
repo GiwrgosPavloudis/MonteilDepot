@@ -69,7 +69,7 @@ await worker.waitForTimeout(400);
 
 // ── Χωρίς φωτογραφία ──
 await startProject(worker, 'Χωρίς');
-check('Το νέο κείμενο του βήματος 1', (await worker.getByText('Διάλεξε τι παίρνεις μαζί σου. Αν ένα προϊόν δεν έχει μέγεθος, θα σε ρωτήσουμε μία φορά.').count()) === 1);
+check('Το νέο κείμενο του βήματος 1', (await worker.getByText('Διαλέξτε τι παίρνετε μαζί σας. Αν ένα προϊόν δεν έχει μέγεθος, θα σας ρωτήσουμε μία φορά.').count()) === 1);
 await widths(worker, '360px, βήμα 1');
 await action(worker, /Έναρξη/).click();
 await bottle(worker).waitFor();

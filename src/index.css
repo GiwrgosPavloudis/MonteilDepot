@@ -22,47 +22,50 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  /* Τίτλοι, logo και αριθμοί. Η Cormorant δεν έχει ελληνικά: τα ελληνικά πέφτουν (ανά χαρακτήρα) στη Noto Serif Display. */
-  --font-serif: "Cormorant Garamond", "Noto Serif Display", Georgia, serif;
+  /* Λογότυπο, τίτλοι σελίδων, αριθμοί ποσοτήτων, γράμμα avatar: GFS Didot (έχει και ελληνικά). */
+  --font-serif: "GFS Didot", Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Consolas, monospace;
 
-  /* Επιφάνειες — θερμό σκούρο */
-  --color-canvas: #0f0c0d;
-  --color-surface: #161112;
-  --color-surface-2: #1d1617;
-  --color-surface-3: #261d1f;
+  /* Monteil Noir — επιφάνειες */
+  --color-canvas: #000000;
+  --color-surface: #070708;
+  --color-input: #0c0c0d;
+  --color-surface-2: #111112;
+  --color-surface-3: #1e1e21;
 
-  /* Hairlines */
-  --color-line: #2c2325;
-  --color-line-2: #3b2f31;
+  /* Hairlines (0.5px) */
+  --color-line: rgb(138 131 119 / 0.22);
+  --color-line-2: rgb(138 131 119 / 0.35);
 
-  /* Κείμενο: κρεμ / muted / dim */
-  --color-fg: #f3ece0;
-  --color-fg-2: #b0a497;
-  --color-fg-3: #968a7e;
+  /* Κείμενο: Papier / δευτερεύον / βοηθητικό */
+  --color-fg: #f4efe6;
+  --color-fg-2: #a39c90;
+  --color-fg-3: #8d867a;
 
-  /* Accent: χρυσό (ενεργή καρτέλα, εικονίδια, eyebrows) */
-  --color-accent: #c9a06a;
-  --color-accent-2: #d9b583;
-  --color-gold: #c9a06a;
+  /* Accent = Cognac light: ενεργή καρτέλα, εικονίδια, links, focus ring. */
+  --color-accent: #d9925f;
+  --color-accent-2: #d9925f;
+  /* Χρυσό: ΜΟΝΟ μονόγραμμα, περίγραμμα avatar, ρόλος «Διαχειριστής». */
+  --color-gold: #a8865a;
 
-  /* Κύρια κουμπιά: μπορντό */
-  --color-primary: #7a2334;
-  --color-primary-line: #9b3a4c;
+  /* Κύριο κουμπί: Cognac, μία φορά ανά οθόνη. */
+  --color-primary: #8c4a1e;
+  --color-primary-line: #8c4a1e;
 
-  /* Σήματα κατάστασης — μόνο ως σήμα, ποτέ μεγάλο γέμισμα */
-  --color-danger: #e88e8e;
-  --color-warn: #ddaa60;
-  --color-ok: #97bc9e;
-  --color-pending: #b0a497;
+  /* Καταστάσεις — χωρίς έντονα χρώματα· διακρίνονται από σχήμα (ρόμβος / κύκλος) και ένταση. */
+  --color-danger: #f4efe6;
+  --color-warn: #e6a97e;
+  --color-ok: #8a8377;
+  --color-pending: #a39c90;
 }
 
 /* Εφεδρικά χρώματα σε hex, εκτός @layer: παλιά Safari (κάτω από 15.4) αγνοούν ολόκληρα τα @layer, άρα και τα tokens
    του @theme. Ίδιες τιμές με --color-canvas / --color-fg, οπότε δεν αλλάζει τίποτα στους νεότερους browsers. */
 html,
-body {
-  background-color: #0f0c0d;
-  color: #f3ece0;
+body,
+#root {
+  background-color: #000000;
+  color: #f4efe6;
 }
 
 @layer base {
@@ -72,6 +75,13 @@ body {
     --bg: var(--color-canvas);
     --surface: var(--color-surface);
     --surface-2: var(--color-surface-2);
+    --panel: var(--color-surface);
+    --input: var(--color-input);
+    --hover: var(--color-surface-2);
+    --selected: var(--color-surface-3);
+    --cognac: var(--color-primary);
+    --cognac-light: var(--color-accent);
+    --low: var(--color-warn);
     --line: var(--color-line);
     --line-2: var(--color-line-2);
     --text: var(--color-fg);
@@ -94,6 +104,10 @@ body {
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     font-variant-numeric: lining-nums;
+    font-size: 14px;
+    font-weight: 300;
+    /* GFS Didot έχει μόνο βάρος 400: όχι ψεύτικο bold. */
+    font-synthesis-weight: none;
     background-color: var(--color-canvas);
     color: var(--color-fg);
     -webkit-font-smoothing: antialiased;
@@ -106,7 +120,7 @@ body {
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent-2);
+    outline: 1px solid var(--color-accent);
     outline-offset: 2px;
   }
 
@@ -125,7 +139,7 @@ body {
     background-color: var(--color-line-2);
     border: 3px solid transparent;
     background-clip: content-box;
-    border-radius: 999px;
+    border-radius: 2px;
   }
 
   *::-webkit-scrollbar-track {
@@ -136,8 +150,8 @@ body {
 @layer components {
   .panel {
     background-color: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: 14px;
+    border: 0.5px solid var(--color-line);
+    border-radius: 2px;
   }
 
   .btn {
@@ -147,15 +161,15 @@ body {
     gap: 0.375rem;
     min-height: 2.75rem;
     padding: 0 1.125rem;
-    border-radius: 10px;
+    border-radius: 2px;
     font-size: 13.5px;
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     transition:
-      background-color 120ms ease,
-      border-color 120ms ease,
-      color 120ms ease,
-      opacity 120ms ease;
+      background-color 280ms ease-out,
+      border-color 280ms ease-out,
+      color 280ms ease-out,
+      opacity 280ms ease-out;
   }
 
   .btn:disabled {
@@ -163,25 +177,25 @@ body {
     pointer-events: none;
   }
 
+  /* Cognac: φόντο ΜΟΝΟ στο κύριο κουμπί κάθε οθόνης. */
   .btn-primary {
     background-color: var(--color-primary);
-    border: 1px solid var(--color-primary-line);
+    border: 0.5px solid var(--color-primary);
     color: var(--color-fg);
   }
 
   .btn-primary:hover {
-    background-color: #8b2a3d;
+    background-color: color-mix(in oklab, var(--color-primary), white 8%);
   }
 
   .btn-outline {
-    border: 1px solid var(--color-line-2);
-    background-color: var(--color-surface);
+    border: 0.5px solid var(--color-line-2);
+    background-color: transparent;
     color: var(--color-fg);
   }
 
   .btn-outline:hover {
-    border-color: var(--color-line-2);
-    background-color: var(--color-surface-2);
+    background-color: var(--color-surface-3);
     color: var(--color-fg);
   }
 
@@ -190,32 +204,33 @@ body {
   }
 
   .btn-ghost:hover {
-    background-color: var(--color-surface-2);
+    background-color: var(--color-surface-3);
     color: var(--color-fg);
   }
 
+  /* Καταστροφικές ενέργειες: ίδιο ήσυχο ύφος, χωρίς κόκκινο. */
   .btn-danger {
-    border: 1px solid color-mix(in oklab, var(--color-danger) 28%, transparent);
-    color: var(--color-danger);
+    border: 0.5px solid var(--color-line-2);
+    color: var(--color-fg);
   }
 
   .btn-danger:hover {
-    background-color: color-mix(in oklab, var(--color-danger) 12%, transparent);
+    background-color: var(--color-surface-3);
   }
 
   .input {
     width: 100%;
     height: 2.75rem;
     padding: 0 0.875rem;
-    border-radius: 10px;
-    border: 1px solid var(--color-line-2);
-    background-color: var(--color-surface);
+    border-radius: 2px;
+    border: 0.5px solid var(--color-line-2);
+    background-color: var(--color-input);
     color: var(--color-fg);
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 300;
     transition:
-      border-color 120ms ease,
-      box-shadow 120ms ease,
-      background-color 120ms ease;
+      border-color 280ms ease-out,
+      background-color 280ms ease-out;
   }
 
   .input::placeholder {
@@ -228,7 +243,7 @@ body {
 
   select.input {
     appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23968a7e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a8377' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.5rem center;
     background-size: 14px;
@@ -238,9 +253,8 @@ body {
 
   .input:focus {
     outline: none;
-    border-color: var(--color-gold);
-    background-color: var(--color-surface);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 16%, transparent);
+    border-color: var(--color-accent);
+    background-color: var(--color-input);
   }
 
   .label {
@@ -256,9 +270,10 @@ body {
     font-feature-settings: "tnum", "lnum";
   }
 
-  /* Αριθμοί ποσοτήτων: Cormorant, πάντα lining + tabular (αλλιώς τα ψηφία βγαίνουν μικρά και δεν στοιχίζονται). */
+  /* Αριθμοί ποσοτήτων: GFS Didot, πάντα lining + tabular. */
   .num-serif {
     font-family: var(--font-serif);
+    font-weight: 400;
     font-variant-numeric: lining-nums tabular-nums;
     font-feature-settings: "lnum", "tnum";
   }
@@ -266,27 +281,58 @@ body {
   /* Τίτλοι σελίδων. */
   .font-title {
     font-family: var(--font-serif);
-    font-weight: 500;
+    font-weight: 400;
     font-variant-numeric: lining-nums tabular-nums;
     font-feature-settings: "lnum", "tnum";
   }
 
   /* Eyebrow πάνω από τον τίτλο σελίδας. */
   .eyebrow {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
-    color: var(--color-gold);
-  }
-
-  /* Επικεφαλίδες πινάκων. */
-  .th {
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.18em;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.22em;
     text-transform: uppercase;
     color: var(--color-fg-3);
+  }
+
+  /* Επικεφαλίδες πινάκων: Inter 500, 10px, κεφαλαία, 0.22em. */
+  .th {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--color-fg-3);
+  }
+
+  /* Ρόμβος κατάστασης 6px: τετράγωνο με rotate(45deg). */
+  .diamond {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    transform: rotate(45deg);
+    border: 1px solid currentColor;
+    box-sizing: border-box;
+  }
+  .diamond-filled {
+    background-color: currentColor;
+  }
+
+  /* Toile Noir: μοτίβο μόνο σε κενές καταστάσεις, ποτέ πίσω από πίνακες ή φόρμες. */
+  .toile {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+  .toile::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: 0.06;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='78' height='78' viewBox='0 0 78 78' fill='none' stroke='%23A8865A'%3E%3Ccircle cx='20' cy='20' r='11' stroke-width='1'/%3E%3Cpath d='M14 26V14l6 7 6-7v12' stroke-width='1.1'/%3E%3Cpath d='M59 14l5 5-5 5-5-5Z' stroke-width='1'/%3E%3Cpath d='M20 50l5 5-5 5-5-5Z' stroke-width='1'/%3E%3Cpath d='M59 48l1.6 4.4L65 54l-4.4 1.6L59 60l-1.6-4.4L53 54l4.4-1.6Z' stroke-width='1'/%3E%3Ccircle cx='39' cy='39' r='1.2' fill='%23A8865A' stroke='none'/%3E%3Ccircle cx='3' cy='3' r='1.2' fill='%23A8865A' stroke='none'/%3E%3Ccircle cx='75' cy='39' r='1.2' fill='%23A8865A' stroke='none'/%3E%3C/svg%3E");
+    background-size: 78px 78px;
   }
 
   /* Minimum comfortable touch target (44px per platform guidance) */
@@ -304,6 +350,13 @@ body {
 }
 
 @layer utilities {
+  .border { border-width: 0.5px; }
+  .border-t { border-top-width: 0.5px; }
+  .border-b { border-bottom-width: 0.5px; }
+  .border-l { border-left-width: 0.5px; }
+  .border-r { border-right-width: 0.5px; }
+  .divide-y > :not(:last-child) { border-bottom-width: 0.5px; }
+
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -314,7 +367,7 @@ body {
   }
 
   .animate-fade {
-    animation: st-fade 140ms ease-out both;
+    animation: st-fade 280ms ease-out both;
   }
 
   .animate-sheet {
@@ -367,4 +420,10 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Ένα κουμπί cognac ανά οθόνη: όσο είναι ανοιχτή η φόρμα βλάβης, η σταθερή μπάρα «Νέο είδος» (κινητό) γίνεται outline. */
+body:has([data-fault-form]) [data-add-bar] .btn-primary {
+  background-color: transparent;
+  border-color: var(--color-line-2);
 }

@@ -110,7 +110,7 @@ await login(worker, 'Μαρία', '1111');
 // ── 1. Μενού και καρτέλες ──
 check('1. Διαχειριστής: οι 5 καρτέλες μένουν', (await admin.locator('nav button').allInnerTexts()).map((t) => t.replace(/\s*\d+$/, '').trim()).join(',') === 'Απόθεμα,Εργασίες,Παραγγελία,Βλάβες,Ιστορικό');
 const adminMenu = await menuItems(admin, 'Διαχειριστής');
-check('Μενού Διαχειριστή: Εργασίες, Έργα, Κατανάλωση + Χρήστες, ειδοποιήσεις, αποσύνδεση', adminMenu.join(',') === 'Εργασίες,Έργα,Κατανάλωση,Χρήστες,Ειδοποιήσεις,Αποσύνδεση', adminMenu.join(','));
+check('Μενού Διαχειριστή: Εργασίες, Έργα, Κατανάλωση + Μέλη ομάδας, ειδοποιήσεις, αποσύνδεση', adminMenu.join(',') === 'Εργασίες,Έργα,Κατανάλωση,Μέλη ομάδας,Ειδοποιήσεις,Αποσύνδεση', adminMenu.join(','));
 await admin.screenshot({ path: path.join(OUT, '200-admin-menu.png') });
 await closeMenu(admin);
 const workerMenu = await menuItems(worker, 'Μαρία');
@@ -133,7 +133,7 @@ await worker.getByPlaceholder('Αναζήτηση προϊόντος').waitFor()
 // ── 3. Βήμα 1: πρόχειρο ──
 check('3. Ένδειξη «Βήμα 1 από 2 · Check-in»', (await indicator(worker)) === 'Βήμα 1 από 2 · Check-in');
 const step1 = await mainText(worker);
-check('Τίτλος, όνομα έργου, υπόδειξη', /Τι παίρνεις μαζί σου;/.test(step1) && /Διάλεξε τι παίρνεις μαζί σου\. Αν ένα προϊόν δεν έχει μέγεθος, θα σε ρωτήσουμε μία φορά\./.test(step1));
+check('Τίτλος, όνομα έργου, υπόδειξη', /Τι παίρνετε μαζί σας;/.test(step1) && /Διαλέξτε τι παίρνετε μαζί σας. Αν ένα προϊόν δεν έχει μέγεθος, θα σας ρωτήσουμε μία φορά\./.test(step1));
 await worker.getByPlaceholder('Αναζήτηση προϊόντος').click();
 check('Γραμμή προϊόντος: «Μπουκάλι 750 ml» και «Μπουκάλι 1 L»', /Μπουκάλι 750 ml/.test(await worker.locator('[data-option="Υγρό τζαμιών"]').innerText()) && /Μπουκάλι 1 L/.test(await worker.locator('[data-option="Χλωρίνη"]').innerText()));
 await worker.keyboard.press('Escape');
@@ -190,7 +190,7 @@ check('Το πρόχειρο σβήστηκε', await worker.evaluate(() => Obje
 
 // ── 5. Βήμα 2 ──
 const step2 = await mainText(worker);
-check('5. «Πόσο έμεινε;» και υπότιτλος', /Πόσο έμεινε;/.test(step2) && /Πάτα ένα κουμπί για κάθε μπουκάλι/.test(step2));
+check('5. «Πόσο έμεινε;» και υπότιτλος', /Πόσο έμεινε;/.test(step2) && /Πατήστε ένα κουμπί για κάθε μπουκάλι/.test(step2));
 check('Μία κάρτα ανά μπουκάλι, «Μπουκάλι 1/2» μόνο όπου είναι πολλά', (await worker.locator('[data-bottle]').count()) === 3 && /Μπουκάλι 1\/2/.test(step2) && /Μπουκάλι 2\/2/.test(step2) && !/Μπουκάλι \d\/\d/.test(await bottle(worker, 'Υγρό τζαμιών').innerText()));
 check('Χωρίς τιμή: διακεκομμένο περίγραμμα και μήνυμα', (await bottle(worker, 'Χλωρίνη').evaluate((e) => getComputedStyle(e).borderTopStyle)) === 'dashed' && (await worker.getByText('Δεν έχει επιλεγεί ακόμα').count()) === 3);
 check('Κουμπί φωτογραφίας', (await worker.getByRole('button', { name: /Φωτογραφία όλων μαζί \(προαιρετική\)/ }).count()) === 1);
@@ -199,9 +199,10 @@ check('Ολοκλήρωση ανενεργή: 0 από 3', (await complete().isD
 await bottle(worker, 'Χλωρίνη', 0).getByRole('radio', { name: '½' }).click();
 check('½ → «Κατανάλωση: 500 ml»', await bottle(worker, 'Χλωρίνη', 0).getByText('Κατανάλωση: 500 ml').waitFor({ timeout: 2000 }).then(() => true, () => false));
 const active = bottle(worker, 'Χλωρίνη', 0).getByRole('radio', { name: '½' });
+await worker.waitForTimeout(500); // μετάβαση χρώματος 280ms
 const activeBg = await active.evaluate((e) => getComputedStyle(e).backgroundColor);
 const idleBg = await bottle(worker, 'Χλωρίνη', 0).getByRole('radio', { name: '¼' }).evaluate((e) => getComputedStyle(e).backgroundColor);
-check('Επιλεγμένο τμήμα γεμάτο accent', activeBg !== idleBg, activeBg);
+check('Επιλεγμένο τμήμα πιο φωτεινό από τα ανενεργά', activeBg !== idleBg, activeBg);
 check('Κατανάλωση σε χρώμα επιτυχίας', (await bottle(worker, 'Χλωρίνη', 0).getByText('Κατανάλωση:').evaluate((e) => e.classList.contains('text-ok'))));
 await bottle(worker, 'Χλωρίνη', 1).getByRole('radio', { name: 'Άδειο' }).click();
 await bottle(worker, 'Υγρό τζαμιών').getByRole('radio', { name: '¾' }).click();
@@ -297,7 +298,7 @@ await complete().click();
 await worker.getByText('Σύνοψη κατανάλωσης').waitFor();
 const warning = worker.locator('[data-anomaly="Χλωρίνη"]');
 const warnText = (await warning.innerText().catch(() => '')).replace(/\s+/g, ' ');
-check('7. Κάρτα ανωμαλίας για Εργάτη, από το locationStats', /Χλωρίνη: πάνω από το συνηθισμένο/.test(warnText) && /Ο μέσος όρος για αυτόν τον χώρο είναι 400 ml\. Πρόσθεσε σχόλιο αν υπήρχε λόγος\./.test(warnText), warnText);
+check('7. Κάρτα ανωμαλίας για Εργάτη, από το locationStats', /Χλωρίνη: πάνω από το συνηθισμένο/.test(warnText) && /Ο μέσος όρος για αυτόν τον χώρο είναι 400 ml\. Προσθέστε σχόλιο αν υπήρχε λόγος\./.test(warnText), warnText);
 await audit(worker, '206-summary-anomaly');
 await worker.waitForTimeout(1500);
 await action(worker, /Υποβολή/).click();
