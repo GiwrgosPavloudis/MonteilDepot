@@ -26,14 +26,14 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
   const favoritesActive = filters.category === FAVORITES_CATEGORY;
 
   const segments = [
-    { id: 'all' as const, label: 'Όλα', cardLabel: 'Όλα τα είδη', count: totalCount, color: 'var(--color-fg)', dot: null },
-    { id: 'low' as const, label: REPORT_LABEL.low, cardLabel: REPORT_LABEL.low, count: lowCount, color: 'var(--color-warn)', dot: 'bg-warn' },
-    { id: 'out' as const, label: REPORT_LABEL.out, cardLabel: REPORT_LABEL.out, count: outCount, color: 'var(--color-danger)', dot: 'bg-danger' },
+    { id: 'all' as const, label: 'Όλα', cardLabel: 'Όλα τα είδη', count: totalCount, color: 'var(--color-fg)', dot: null as null | 'out' | 'low' },
+    { id: 'low' as const, label: REPORT_LABEL.low, cardLabel: REPORT_LABEL.low, count: lowCount, color: 'var(--color-warn)', dot: 'low' as null | 'out' | 'low' },
+    { id: 'out' as const, label: REPORT_LABEL.out, cardLabel: REPORT_LABEL.out, count: outCount, color: 'var(--color-fg)', dot: 'out' as null | 'out' | 'low' },
   ];
 
   const cardClass = (active: boolean) =>
-    `flex flex-col items-start gap-2 rounded-[14px] border p-4 text-left transition-colors ${
-      active ? 'border-gold bg-surface-2' : 'border-line bg-surface hover:bg-surface-2'
+    `flex flex-col items-start gap-2 rounded-[2px] border p-4 text-left transition-colors duration-[280ms] ease-out ${
+      active ? 'border-line-2 bg-surface-3' : 'border-line bg-surface hover:bg-surface-2'
     }`;
 
   return (
@@ -51,7 +51,7 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
               className={cardClass(active)}
             >
               <span className="th">{cardLabel}</span>
-              <span className="num-serif text-[46px] font-medium leading-none" style={{ color: count > 0 ? color : 'var(--color-fg-3)' }}>
+              <span className="num-serif text-[40px] leading-none" style={{ color: count > 0 ? color : 'var(--color-fg-3)' }}>
                 {count}
               </span>
             </button>
@@ -69,12 +69,12 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
           className={cardClass(favoritesActive)}
         >
           <span className="th">Συχνά</span>
-          <span className={`num-serif text-[46px] font-medium leading-none ${favoriteCount > 0 ? 'text-gold' : 'text-fg-3'}`}>{favoriteCount}</span>
+          <span className={`num-serif text-[40px] leading-none ${favoriteCount > 0 ? 'text-fg' : 'text-fg-3'}`}>{favoriteCount}</span>
         </button>
       </div>
 
       {/* Κινητό: segmented control */}
-      <div className="grid grid-cols-3 gap-1 rounded-[12px] border border-line-2 bg-surface p-1 md:hidden">
+      <div className="grid grid-cols-3 gap-0 rounded-[2px] border border-line-2 bg-transparent p-0 md:hidden">
         {segments.map(({ id, label, count, dot }) => {
           const active = filters.status === id;
           return (
@@ -83,13 +83,19 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
               type="button"
               aria-pressed={active}
               onClick={() => setFilters((prev) => ({ ...prev, status: id }))}
-              className={`flex h-11 items-center justify-center gap-2 rounded-[9px] text-[12.5px] font-semibold transition-colors ${
+              className={`flex h-11 items-center justify-center gap-2 rounded-[2px] text-[12.5px] font-medium transition-colors duration-[280ms] ease-out ${
                 active ? 'bg-surface-3 text-fg' : 'text-fg-2 hover:bg-surface-2 hover:text-fg'
               }`}
             >
-              {dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />}
+              {dot && (
+                <span
+                  className={`diamond ${dot === 'out' ? 'diamond-filled' : ''}`}
+                  style={{ color: dot === 'out' ? 'var(--color-fg)' : 'var(--color-accent)' }}
+                  aria-hidden="true"
+                />
+              )}
               <span className="truncate">{label}</span>
-              <span className={`num text-[13px] font-bold ${active ? 'text-fg' : 'text-fg-3'}`}>{count}</span>
+              <span className="num text-[13px] font-bold text-fg-3">{count}</span>
             </button>
           );
         })}

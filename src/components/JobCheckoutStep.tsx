@@ -41,7 +41,7 @@ export const JobCheckoutStep: React.FC<{
       setPhotoVersion((version) => version + 1);
     } catch (err) {
       console.warn('Photo save failed:', err);
-      showToast(err instanceof PhotoUnusableError ? PHOTO_UNUSABLE_MESSAGE : 'Η φωτογραφία δεν αποθηκεύτηκε. Δοκίμασε ξανά.', { tone: 'error' });
+      showToast(err instanceof PhotoUnusableError ? PHOTO_UNUSABLE_MESSAGE : 'Η φωτογραφία δεν αποθηκεύτηκε. Δοκιμάστε ξανά.', { tone: 'error' });
     } finally {
       setSavingPhoto(false);
     }
@@ -52,13 +52,13 @@ export const JobCheckoutStep: React.FC<{
       <JobStepHeader
         indicator="Βήμα 2 από 2 · Check-out"
         title={onlyPieces ? 'Τι τελείωσε;' : 'Πόσο έμεινε;'}
-        subtitle={`Πάτα ένα κουμπί για κάθε ${onlyPieces ? 'τεμάχιο' : pieces > 0 ? 'μπουκάλι και τεμάχιο' : 'μπουκάλι'}`}
+        subtitle={`Πατήστε ένα κουμπί για κάθε ${onlyPieces ? 'τεμάχιο' : pieces > 0 ? 'μπουκάλι και τεμάχιο' : 'μπουκάλι'}`}
         onBack={onBack}
       />
 
       {bottles.length === 0 && (
         <section className="panel px-4 py-10 text-center text-[12px] text-fg-3">
-          Δεν έχεις προϊόντα σε αυτή την εργασία. Γύρνα πίσω για να προσθέσεις.
+          Δεν έχετε προϊόντα σε αυτή την εργασία. Επιστρέψτε για να προσθέσετε.
         </section>
       )}
 
@@ -69,7 +69,7 @@ export const JobCheckoutStep: React.FC<{
       <input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
       {hasPhoto ? (
         <section data-photo className="panel flex items-center gap-3 p-2">
-          <JobPhoto key={photoVersion} job={job} className="h-14 w-14 shrink-0 rounded-[10px] border border-line object-cover" />
+          <JobPhoto key={photoVersion} job={job} className="h-14 w-14 shrink-0 rounded-[2px] border border-line object-cover" />
           <span className="min-w-0 flex-1 text-[12px] text-fg-2">Φωτογραφία απόδειξης</span>
           <button
             type="button"
@@ -87,13 +87,13 @@ export const JobCheckoutStep: React.FC<{
           onClick={() => fileInput.current?.click()}
           className="btn btn-outline h-12 w-full border-dashed! border-line-2!"
         >
-          <Camera className="h-4 w-4" strokeWidth={1.75} />
+          <Camera className="h-4 w-4" strokeWidth={1.4} />
           <span>Φωτογραφία όλων μαζί (προαιρετική)</span>
         </button>
       )}
       {job.photoPending && (
         <p className="flex items-center gap-1.5 text-[11.5px] text-warn">
-          <CloudOff className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+          <CloudOff className="h-3.5 w-3.5 shrink-0" strokeWidth={1.4} />
           {online ? 'Η φωτογραφία ανεβαίνει…' : 'Η φωτογραφία θα ανέβει όταν επανέλθει η σύνδεση.'}
         </p>
       )}

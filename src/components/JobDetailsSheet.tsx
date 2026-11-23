@@ -32,16 +32,16 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-fade sm:items-center sm:p-4">
+      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
         <div
           role="dialog"
           aria-label="Λεπτομέρειες εργασίας"
           data-job-details
-          className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-xl border border-line bg-surface animate-sheet sm:rounded-[14px]"
+          className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2px] border border-line bg-surface animate-sheet sm:rounded-[2px]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
             <div className="min-w-0">
-              <p className="text-[11.5px] font-medium text-accent-2">Λεπτομέρειες εργασίας</p>
+              <p className="text-[11.5px] font-medium text-fg-3">Λεπτομέρειες εργασίας</p>
               <h2 className="mt-0.5 break-words text-[15px] font-semibold text-fg">
                 {[job.locationName, job.locationAddress].filter(Boolean).join(' · ')}
               </h2>
@@ -54,7 +54,7 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
               type="button"
               onClick={onClose}
               aria-label="Κλείσιμο"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
             >
               <X className="h-4 w-4" />
             </button>
@@ -81,7 +81,7 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
                 key={String(online)}
                 job={job}
                 onOpen={() => setFullscreen(true)}
-                className="h-24 w-24 rounded-[10px] border border-line object-cover"
+                className="h-24 w-24 rounded-[2px] border border-line object-cover"
                 fallback={<p data-photo-unavailable className="text-[12px] text-fg-3">Η φωτογραφία δεν φορτώνει. Χρειάζεται σύνδεση.</p>}
               />
             )}
@@ -114,7 +114,7 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
             type="button"
             onClick={() => setFullscreen(false)}
             aria-label="Κλείσιμο φωτογραφίας"
-            className="absolute right-2 top-[calc(0.5rem+env(safe-area-inset-top))] grid h-11 w-11 place-items-center rounded-[10px] bg-black/60 text-white"
+            className="absolute right-2 top-[calc(0.5rem+env(safe-area-inset-top))] grid h-11 w-11 place-items-center rounded-[2px] bg-black/70 text-white"
           >
             <X className="h-5 w-5" />
           </button>

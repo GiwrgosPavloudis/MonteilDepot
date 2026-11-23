@@ -161,7 +161,7 @@ await worker.screenshot({ path: path.join(OUT, '24-worker-received.png') });
 
 // 7. Ιστορικό: τα 3 βήματα
 await admin.locator('nav button', { hasText: 'Ιστορικό' }).click();
-await admin.getByPlaceholder('Αναζήτηση σε κινήσεις ή χρήστες').fill('Υγρό τζαμιών');
+await admin.getByPlaceholder('Αναζήτηση σε κινήσεις ή μέλη').fill('Υγρό τζαμιών');
 await admin.waitForTimeout(500);
 const lines = (await admin.locator('section .divide-y > div').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
 const steps = lines.map((t) => (t.match(/(Τελείωσε|Λίγο έμεινε|Παραγγέλθηκε|Παρελήφθη)/) || ['?'])[0]).reverse();

@@ -86,8 +86,8 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] animate-fade sm:items-center sm:p-4">
-      <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-xl border border-line bg-surface animate-sheet sm:rounded-[14px]">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
+      <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2px] border border-line bg-surface animate-sheet sm:rounded-[2px]">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
           <div className="min-w-0">
@@ -100,7 +100,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-[10px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
             aria-label="Κλείσιμο"
           >
             <X className="h-4 w-4" />
@@ -117,7 +117,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
 
           {/* Τρέχουσα αναφορά + «Ακύρωση αναφοράς» (μόνο Διαχειριστής — το ελέγχει και ο server). */}
           {isAdmin && isShortage(item) && (
-            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-line px-3 py-2">
+            <div className="flex items-center justify-between gap-3 rounded-[2px] border border-line px-3 py-2">
               <div className="min-w-0">
                 <div className={`text-[11.5px] font-medium ${isOut ? 'text-danger' : 'text-warn'}`}>
                   {isOut ? REPORT_LABEL.out : REPORT_LABEL.low}
@@ -145,7 +145,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
                 </div>
               ) : (
                 <button onClick={() => setConfirmCancel(true)} className="btn btn-outline h-11 shrink-0">
-                  <Undo2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <Undo2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                   <span>Ακύρωση αναφοράς</span>
                 </button>
               )}
@@ -154,9 +154,9 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
 
           {/* Ανοιχτή βλάβη μηχανήματος — ολόκληρη η περιγραφή (στη λίστα κόβεται στις 2 γραμμές). */}
           {hasOpenFault(item) && (
-            <div className="rounded-[10px] border border-line px-3 py-2">
+            <div className="rounded-[2px] border border-line px-3 py-2">
               <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-danger">
-                <Wrench className="h-3 w-3" strokeWidth={1.75} />
+                <Wrench className="h-3 w-3" strokeWidth={1.4} />
                 Ανοιχτή βλάβη
               </div>
               <p className="mt-1 break-words text-[12.5px] leading-5 text-fg">{item.faultDescription || '—'}</p>
@@ -168,7 +168,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
           )}
 
           {/* Details */}
-          <div className="overflow-hidden rounded-[10px] border border-line">
+          <div className="overflow-hidden rounded-[2px] border border-line">
             {details.map(({ label, value, icon: Icon }, index) => (
               <div
                 key={label}
@@ -177,7 +177,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
                 }`}
               >
                 <span className="flex shrink-0 items-center gap-1.5 text-[11.5px] text-fg-3">
-                  {Icon && <Icon className="h-3 w-3" strokeWidth={1.75} />}
+                  {Icon && <Icon className="h-3 w-3" strokeWidth={1.4} />}
                   {label}
                 </span>
                 <span
@@ -200,11 +200,11 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
           {/* Last update */}
           <div className="flex items-center justify-between gap-3 text-[11px] text-fg-3">
             <span className="flex items-center gap-1.5">
-              <Clock className="h-3 w-3" strokeWidth={1.75} />
+              <Clock className="h-3 w-3" strokeWidth={1.4} />
               {formatDate(item.updatedAt)}
             </span>
             <span className="flex items-center gap-1.5">
-              <User className="h-3 w-3" strokeWidth={1.75} />
+              <User className="h-3 w-3" strokeWidth={1.4} />
               {item.updatedBy || 'Προσωπικό'}
             </span>
           </div>
@@ -219,7 +219,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
             {itemMovements.length === 0 ? (
               <p className="py-3 text-[12px] text-fg-3">Καμία κίνηση ακόμη.</p>
             ) : (
-              <div className="max-h-52 overflow-y-auto rounded-[10px] border border-line">
+              <div className="max-h-52 overflow-y-auto rounded-[2px] border border-line">
                 {itemMovements.slice(0, 10).map((m) => {
                   const isAdd = m.type === 'προσθήκη';
                   const isUse = m.type === 'χρήση';
@@ -260,7 +260,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
                         <div className="flex items-baseline gap-1.5">
                           <span
                             className={`num text-[12.5px] font-semibold ${
-                              isAdd ? 'text-ok' : isUse ? 'text-warn' : 'text-accent-2'
+                              isAdd ? 'text-fg' : isUse ? 'text-warn' : 'text-fg-2'
                             }`}
                           >
                             {isAdd
@@ -279,7 +279,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
                       </div>
                       <span className="num flex shrink-0 items-center gap-1 text-[11px] text-fg-3">
                         {m.quantityBefore}
-                        <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
+                        <ArrowRight className="h-3 w-3" strokeWidth={1.4} />
                         {m.quantityAfter}
                       </span>
                     </div>
@@ -301,7 +301,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
               }}
               className="btn btn-outline"
             >
-              <Edit3 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <Edit3 className="h-3.5 w-3.5" strokeWidth={1.4} />
               <span>Επεξεργασία</span>
             </button>
 
@@ -314,13 +314,13 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
                   Άκυρο
                 </button>
                 <button onClick={handleDelete} className="btn btn-danger">
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                   <span>Επιβεβαίωση</span>
                 </button>
               </div>
             ) : (
               <button onClick={() => setConfirmDelete(true)} className="btn btn-danger">
-                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                 <span>Διαγραφή</span>
               </button>
             )}

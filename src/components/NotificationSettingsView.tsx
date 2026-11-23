@@ -93,11 +93,11 @@ const ChannelToggle: React.FC<{
     aria-checked={on}
     onClick={() => onChange(!on)}
     className={clsx(
-      'flex h-11 flex-1 items-center justify-center gap-2 rounded-[10px] border text-[13px] font-medium transition-colors',
+      'flex h-11 flex-1 items-center justify-center gap-2 rounded-[2px] border text-[13px] font-medium transition-colors',
       on ? 'border-fg-3 bg-surface-3 text-fg' : 'border-line bg-surface-2 text-fg-3 hover:text-fg-2'
     )}
   >
-    <Icon className="h-4 w-4" strokeWidth={1.75} />
+    <Icon className="h-4 w-4" strokeWidth={1.4} />
     <span>{label}</span>
     <span className={clsx('text-[11px]', on ? 'text-ok' : 'text-fg-3')}>{on ? 'Ενεργό' : 'Ανενεργό'}</span>
   </button>
@@ -225,7 +225,7 @@ export const NotificationSettingsView: React.FC = () => {
       {/* Αυτή η συσκευή (Web Push) */}
       <section className="panel space-y-3 p-4">
         <div className="flex items-start gap-2.5">
-          <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-fg-3" strokeWidth={1.75} />
+          <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-fg-3" strokeWidth={1.4} />
           <div className="min-w-0">
             <p className="text-[13px] font-medium text-fg">Ειδοποιήσεις σε αυτή τη συσκευή</p>
             <p className="mt-0.5 text-[11.5px] leading-5 text-fg-3">
@@ -250,7 +250,7 @@ export const NotificationSettingsView: React.FC = () => {
             </button>
           ) : (
             <button type="button" onClick={handleEnablePush} disabled={busy !== null} className="btn btn-primary h-11 w-full">
-              <BellRing className="h-4 w-4" strokeWidth={2} />
+              <BellRing className="h-4 w-4" strokeWidth={1.4} />
               <span>{busy === 'enable' ? 'Ενεργοποίηση…' : 'Ενεργοποίηση ειδοποιήσεων'}</span>
             </button>
           )
@@ -335,11 +335,11 @@ export const NotificationSettingsView: React.FC = () => {
         <div className="flex flex-col gap-2 sm:flex-row">
           {/* flex-1 μόνο οριζόντια (sm): σε στήλη θα μηδένιζε το ύψος των κουμπιών. */}
           <button type="button" onClick={() => void runCallable('test')} disabled={busy !== null || !loaded} className="btn btn-outline h-11 w-full sm:flex-1">
-            <Send className="h-4 w-4" strokeWidth={1.75} />
+            <Send className="h-4 w-4" strokeWidth={1.4} />
             <span>{busy === 'test' ? 'Αποστολή…' : 'Δοκιμαστική ειδοποίηση'}</span>
           </button>
           <button type="button" onClick={() => void runCallable('summary')} disabled={busy !== null || !loaded} className="btn btn-outline h-11 w-full sm:flex-1">
-            <Mail className="h-4 w-4" strokeWidth={1.75} />
+            <Mail className="h-4 w-4" strokeWidth={1.4} />
             <span>{busy === 'summary' ? 'Αποστολή…' : 'Αποστολή σύνοψης τώρα'}</span>
           </button>
         </div>

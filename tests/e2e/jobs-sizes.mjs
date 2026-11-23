@@ -238,7 +238,7 @@ check('Ιστορικό: κατανάλωση σε ml, ανεξάρτητα απ
 await search(worker).fill('ζζζζ');
 await worker.waitForTimeout(150);
 const empty = worker.locator('[data-checkin-empty]');
-check('6. Εργάτης: κείμενο χωρίς κουμπί', /Δεν βρέθηκε\. Ζήτησε από τον Διαχειριστή να το προσθέσει στο Απόθεμα\./.test(await empty.innerText()) && (await empty.getByRole('button').count()) === 0);
+check('6. Εργάτης: κείμενο χωρίς κουμπί', /Δεν βρέθηκε\. Ζητήστε από τον Διαχειριστή να το προσθέσει στο Απόθεμα\./.test(await empty.innerText()) && (await empty.getByRole('button').count()) === 0);
 await search(worker).fill('');
 await worker.keyboard.press('Escape');
 await openTab(admin);

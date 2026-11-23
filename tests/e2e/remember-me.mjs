@@ -91,7 +91,7 @@ const off = await ctxOff.newPage();
 await off.goto(APP);
 check('Η οθόνη σύνδεσης ανοίγει', await onLogin(off));
 const box = off.locator('#login-remember');
-check('Το checkbox υπάρχει, είναι ΟΝ από προεπιλογή και έχει βοηθητικό κείμενο', (await box.count()) === 1 && (await box.isChecked()) && (await off.getByText('Απενεργοποίησέ το σε κοινόχρηστη συσκευή').count()) === 1);
+check('Το checkbox υπάρχει, είναι ΟΝ από προεπιλογή και έχει βοηθητικό κείμενο', (await box.count()) === 1 && (await box.isChecked()) && (await off.getByText('Απενεργοποιήστε το σε κοινόχρηστη συσκευή').count()) === 1);
 check('Το checkbox έχει περιοχή πατήματος ύψους ≥ 44px', (await off.locator('label:has(#login-remember)').boundingBox())?.height >= 44);
 await login(off, { remember: false });
 check('Η σύνδεση πετυχαίνει', await inApp(off));

@@ -150,7 +150,7 @@ export const HorizontalScroller: React.FC<HorizontalScrollerProps> = ({
           className="group relative mt-1 h-3 cursor-pointer touch-none select-none"
           aria-hidden
         >
-          <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-surface-2" />
+          <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-[2px] bg-surface-2" />
           <div
             onPointerDown={onThumbPointerDown}
             onPointerMove={onThumbPointerMove}
@@ -160,7 +160,7 @@ export const HorizontalScroller: React.FC<HorizontalScrollerProps> = ({
             className="absolute inset-y-0 cursor-grab active:cursor-grabbing"
             style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
           >
-            <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line-2 transition-colors group-hover:bg-fg-3" />
+            <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-[2px] bg-line-2 transition-colors group-hover:bg-fg-3" />
           </div>
         </div>
       )}

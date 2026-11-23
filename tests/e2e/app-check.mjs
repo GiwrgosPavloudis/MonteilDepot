@@ -110,15 +110,25 @@ try {
   // ── enforce = false (η προεπιλογή) ──
   const off = await startEmulator(false);
   try {
-    const noToken = await call('requestPasswordReset', { email: 'x' });
-    check('χωρίς enforce: κλήση χωρίς token περνά', noToken.error?.status === 'INVALID_ARGUMENT', JSON.stringify(noToken).slice(0, 160));
-    await call('requestPasswordReset', { email: 'x' }, FAKE_TOKEN);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    const lines = off.log().split('\n').filter((line) => line.includes('appcheck'));
-    check('χωρίς enforce: γράφεται γραμμή «appcheck» ανά αίτημα', lines.length >= 2, `${lines.length} γραμμές`);
-    check('Η γραμμή δείχνει valid=false για κλήση χωρίς token', lines.some((line) => line.includes('"valid":false')), lines[0]?.trim().slice(0, 200));
-    check('Η γραμμή δείχνει valid=true για κλήση με token', lines.some((line) => line.includes('"valid":true')), lines[1]?.trim().slice(0, 200));
-    check('Η γραμμή δεν περιέχει δεδομένα του αιτήματος', !lines.some((line) => line.includes('"x"') || line.includes('email')));
+    // Κάθε κλήση → ακριβώς μία νέα γραμμή «appcheck». Μετράμε τις γραμμές πριν και μετά και ελέγχουμε ΜΟΝΟ τη νέα
+    // (το probe ετοιμότητας του startEmulator έχει ήδη γράψει δική του γραμμή, άρα δεν ψάχνουμε «κάποια» γραμμή).
+    const appcheckLines = () => off.log().split('\n').filter((line) => line.includes('"message":"appcheck"'));
+    const callAndLine = async (token) => {
+      const before = appcheckLines().length;
+      const body = await call('requestPasswordReset', { email: 'x' }, token);
+      const deadline = Date.now() + 10_000;
+      while (appcheckLines().length <= before && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const fresh = appcheckLines().slice(before);
+      return { body, fresh, line: fresh.length === 1 ? fresh[0].trim().slice(0, 200) : '' };
+    };
+    const noToken = await callAndLine(undefined);
+    check('χωρίς enforce: κλήση χωρίς token περνά', noToken.body.error?.status === 'INVALID_ARGUMENT', JSON.stringify(noToken.body).slice(0, 160));
+    const withToken = await callAndLine(FAKE_TOKEN);
+    check('χωρίς enforce: γράφεται ακριβώς μία γραμμή «appcheck» ανά αίτημα', noToken.fresh.length === 1 && withToken.fresh.length === 1, `${noToken.fresh.length} + ${withToken.fresh.length}`);
+    check('Η γραμμή δείχνει valid=false για κλήση χωρίς token', noToken.line.includes('"valid":false') && !noToken.line.includes('"valid":true'), noToken.line);
+    check('Η γραμμή δείχνει valid=true για κλήση με token', withToken.line.includes('"valid":true') && !withToken.line.includes('"valid":false'), withToken.line);
+    check('Η γραμμή δεν περιέχει δεδομένα του αιτήματος', ![...noToken.fresh, ...withToken.fresh].some((line) => line.includes('"x"') || line.includes('email')));
   } finally {
     off.stop();
   }

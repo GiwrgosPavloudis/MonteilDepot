@@ -328,11 +328,11 @@ export const MainContent: React.FC = () => {
                   isAdmin ? (
                     <>
                       <button type="button" onClick={() => setIsImportOpen(true)} className="btn btn-outline">
-                        <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        <FileUp className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                         <span>Εισαγωγή</span>
                       </button>
-                      <button type="button" onClick={handleOpenAddItem} className="btn btn-primary">
-                        <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                      <button type="button" onClick={handleOpenAddItem} className={isEmpty ? 'btn btn-outline' : 'btn btn-primary'}>
+                        <Plus className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                         <span>Νέο είδος</span>
                       </button>
                     </>
@@ -343,7 +343,7 @@ export const MainContent: React.FC = () => {
 
             {/* Αναζήτηση + κατηγορίες μένουν σταθερές κάτω από το header κατά την κύλιση.
                 Το -mt-4 «τρώει» το padding του main ώστε να ακουμπά στο header. */}
-            <div className="sticky top-(--app-header-h) z-30 -mx-4 -mt-4 border-b border-line bg-canvas/95 px-4 pb-3 pt-3 backdrop-blur-xl sm:mt-0 sm:border-transparent">
+            <div className="sticky top-(--app-header-h) z-30 -mx-4 -mt-4 border-b border-line bg-canvas px-4 pb-3 pt-3 sm:mt-0 sm:border-transparent">
               <SearchAndCategoryChips
                 onRefresh={handleManualRefresh}
                 isRefreshing={isRefreshing}
@@ -373,12 +373,12 @@ export const MainContent: React.FC = () => {
                     type="button"
                     onClick={toggleSelectAll}
                     disabled={displayedItems.length === 0}
-                    className="flex h-11 items-center gap-2 rounded pr-2 text-[12px] font-medium text-fg-2 transition-colors hover:text-fg disabled:opacity-40"
+                    className="flex h-11 items-center gap-2 rounded-[2px] pr-2 text-[12px] font-medium text-fg-2 transition-colors hover:text-fg disabled:opacity-40"
                   >
                     <span
                       className={clsx(
-                        'grid h-5 w-5 place-items-center rounded border transition-colors',
-                        allVisibleSelected ? 'border-gold bg-gold text-canvas' : 'border-line-2 bg-surface-2'
+                        'grid h-5 w-5 place-items-center rounded-[2px] border transition-colors',
+                        allVisibleSelected ? 'border-fg-2 bg-surface-3 text-fg' : 'border-line-2 bg-transparent'
                       )}
                     >
                       {allVisibleSelected && <Check className="h-3.5 w-3.5" strokeWidth={2.75} aria-hidden="true" />}
@@ -391,7 +391,7 @@ export const MainContent: React.FC = () => {
                   <button
                     type="button"
                     onClick={exitSelection}
-                    className="flex h-11 items-center rounded px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                    className="flex h-11 items-center rounded-[2px] px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
                   >
                     Τέλος
                   </button>
@@ -410,21 +410,21 @@ export const MainContent: React.FC = () => {
                   {items.length > 0 && (
                     <button
                       onClick={() => setSelecting(true)}
-                      className="flex h-11 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                      className="flex h-11 items-center gap-1.5 rounded-[2px] px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
                       title="Επιλογή ειδών για διαγραφή"
                     >
-                      <ListChecks className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                      <ListChecks className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                       <span>Επιλογή</span>
                     </button>
                   )}
 
                   <button
                     onClick={() => setIsImportOpen(true)}
-                    className="grid h-11 w-11 place-items-center rounded-[10px] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg sm:hidden"
+                    className="grid h-11 w-11 place-items-center rounded-[2px] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg sm:hidden"
                     title="Εισαγωγή από αρχείο"
                     aria-label="Εισαγωγή από αρχείο"
                   >
-                    <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    <FileUp className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                   </button>
                 </div>
                 )}
@@ -445,9 +445,9 @@ export const MainContent: React.FC = () => {
               )}
 
               {items.length === 0 ? (
-                <div className="flex flex-col items-center px-4 py-16 text-center sm:py-20">
+                <div className="toile flex flex-col items-center px-4 py-16 text-center sm:py-20">
                   <LogoMark width={52} />
-                  <h2 className="font-title mt-6 text-[31px] leading-tight text-fg sm:text-[38px]">Η αποθήκη είναι άδεια</h2>
+                  <h2 className="font-title mt-6 text-[30px] leading-tight text-fg">Η αποθήκη είναι άδεια</h2>
                   <p className="mt-3 max-w-[420px] text-[15px] leading-6 text-fg-2">
                     {isAdmin
                       ? 'Προσθέστε το πρώτο είδος χειροκίνητα ή ανεβάστε αρχείο CSV, PDF ή Word με όλα τα είδη μαζί.'
@@ -456,11 +456,11 @@ export const MainContent: React.FC = () => {
                   {isAdmin && (
                   <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                     <button onClick={handleOpenAddItem} className="btn btn-primary">
-                      <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                      <Plus className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                       <span>Προσθήκη είδους</span>
                     </button>
                     <button onClick={() => setIsImportOpen(true)} className="btn btn-outline">
-                      <FileUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                      <FileUp className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                       <span>Εισαγωγή από αρχείο</span>
                     </button>
                   </div>
@@ -494,7 +494,7 @@ export const MainContent: React.FC = () => {
                 <div className="h-20" aria-hidden />
 
                 <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-4 safe-bottom animate-sheet">
-                  <div className="panel mx-auto flex max-w-5xl items-center gap-2 p-2 pl-3 shadow-lg shadow-black/40">
+                  <div className="panel mx-auto flex max-w-5xl items-center gap-2 p-2 pl-3">
                     {confirmBulkDelete ? (
                       <>
                         <p className="min-w-0 flex-1 text-[12px] leading-4 text-fg">
@@ -519,7 +519,7 @@ export const MainContent: React.FC = () => {
                           disabled={isBulkDeleting}
                           className="btn btn-danger h-11"
                         >
-                          <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                           <span>{isBulkDeleting ? 'Διαγραφή…' : 'Διαγραφή'}</span>
                         </button>
                       </>
@@ -541,7 +541,7 @@ export const MainContent: React.FC = () => {
                           disabled={selectedVisible.length === 0}
                           className="btn btn-danger h-11 disabled:opacity-40"
                         >
-                          <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                           <span>Διαγραφή</span>
                         </button>
                       </>
@@ -555,7 +555,7 @@ export const MainContent: React.FC = () => {
                     αναφοράς του τελευταίου είδους (μόνο στο κινητό). */}
                 <div className="h-20 sm:hidden" aria-hidden />
                 {/* Mobile-only primary action: σταθερό κάτω, όλο το πλάτος, 52px */}
-                <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:hidden">
+                <div data-add-bar className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:hidden">
                   <button
                     onClick={handleOpenAddItem}
                     className="btn btn-primary h-[52px] w-full"

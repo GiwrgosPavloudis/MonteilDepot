@@ -41,7 +41,7 @@ export const FaultsView: React.FC<FaultsViewProps> = ({ onOpenDetails }) => {
       </div>
 
       {faults.length === 0 ? (
-        <section className="panel px-4 py-14 text-center text-[13px] text-fg-3">
+        <section className="panel toile px-4 py-14 text-center text-[13px] text-fg-3">
           Δεν υπάρχουν ανοιχτές βλάβες.
         </section>
       ) : (
@@ -50,7 +50,7 @@ export const FaultsView: React.FC<FaultsViewProps> = ({ onOpenDetails }) => {
             // Ηλικία της βλάβης σε ημέρες (ώρα συσκευής, ανανεώνεται ανά 60″· ό,τι δεν έχει ώρα θεωρείται σημερινό).
             const days = item.faultAt ? Math.max(0, Math.floor((now - item.faultAt) / DAY_MS)) : 0;
             return (
-              <article key={item.id} className="rounded-[16px] border border-line bg-surface p-4 sm:p-5">
+              <article key={item.id} className="rounded-[2px] border border-line bg-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <h3 className="num-serif min-w-0 break-words text-[24px] font-semibold leading-tight text-fg">
                     {item.name}
@@ -69,18 +69,18 @@ export const FaultsView: React.FC<FaultsViewProps> = ({ onOpenDetails }) => {
 
                 <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-fg-3">
                   <span className="inline-flex items-center gap-1.5">
-                    <User className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    <User className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                     {item.faultBy ? `Το δήλωσε: ${item.faultBy}` : 'Δηλώθηκε'}
                   </span>
                   {item.faultAt && (
                     <span className="inline-flex items-center gap-1.5">
-                      <CalendarDays className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <CalendarDays className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                       {formatReportTime(item.faultAt)}
                     </span>
                   )}
                   {showLocations && item.location && (
                     <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <MapPin className="h-3.5 w-3.5" strokeWidth={1.4} aria-hidden="true" />
                       {item.location}
                     </span>
                   )}
@@ -95,7 +95,7 @@ export const FaultsView: React.FC<FaultsViewProps> = ({ onOpenDetails }) => {
                       Λεπτομέρειες
                     </button>
                   )}
-                  <button type="button" onClick={() => markRepaired(item.id)} className="btn btn-primary">
+                  <button type="button" onClick={() => markRepaired(item.id)} className="btn btn-outline">
                     <Check className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
                     <span>Σήμανση ως επισκευασμένο</span>
                   </button>
