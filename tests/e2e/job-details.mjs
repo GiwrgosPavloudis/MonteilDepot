@@ -124,7 +124,7 @@ check('Δεύτερο πάτημα: κλείνει, το βελάκι επιστ
 await lastToggle.click();
 await lastCard.getByRole('button', { name: /Λεπτομέρειες εργασίας/ }).click();
 await sheet(worker).waitFor();
-const head = await text(sheet(worker));
+const head = ((await sheet(worker).textContent()) ?? '').replace(/\s+/g, ' '); // textContent: το eyebrow είναι κεφαλαία με CSS (innerText)
 check('Κεφαλίδα: τίτλος, έργο · διεύθυνση', /Λεπτομέρειες εργασίας/.test(head) && /Γραφεία · Αθηνάς 12/.test(head), head.slice(0, 160));
 check('Κεφαλίδα: ημερομηνία, έναρξη–υποβολή, διάρκεια', /\d{1,2} \S+ \d{4} · \d{2}:\d{2}–\d{2}:\d{2} · (Κάτω από 1 λεπτό|\d+ λεπτ)/.test(head), head.slice(0, 160));
 check('Κεφαλίδα: όνομα εργάτη', /Μαρία · Ολοκληρώθηκε/.test(head));

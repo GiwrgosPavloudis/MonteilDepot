@@ -2,7 +2,7 @@ import clsx from 'clsx';
 
 import { checkPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../lib/password';
 
-/** Ζωντανή υπόδειξη της πολιτικής κωδικού κάτω από το πεδίο: κάθε απαίτηση γίνεται πράσινη όταν πληρούται. */
+/** Ζωντανή υπόδειξη της πολιτικής κωδικού κάτω από το πεδίο: κάθε απαίτηση παίρνει το accent όταν πληρούται. */
 export const PasswordHint: React.FC<{ value: string; id?: string }> = ({ value, id }) => {
   const checks = checkPassword(value);
   const items: Array<[boolean, string]> = [
@@ -13,7 +13,7 @@ export const PasswordHint: React.FC<{ value: string; id?: string }> = ({ value, 
   return (
     <ul id={id} className="mt-1 space-y-0.5 text-[11px]" aria-live="polite">
       {items.map(([ok, label]) => (
-        <li key={label} className={clsx(ok ? 'text-ok' : 'text-fg-3')}>
+        <li key={label} className={clsx(ok ? 'text-accent' : 'text-fg-3')}>
           {ok ? '✓' : '○'} {label}
         </li>
       ))}

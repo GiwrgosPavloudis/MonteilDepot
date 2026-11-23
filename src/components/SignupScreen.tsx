@@ -63,7 +63,7 @@ export const SignupScreen: React.FC<{ onLogin: () => void }> = ({ onLogin }) => 
     <button
       type="button"
       onClick={() => setShowPassword((shown) => !shown)}
-      className="absolute right-0 top-0 grid h-11 w-11 place-items-center text-fg-3 transition-colors hover:text-fg"
+      className="absolute right-0 top-0 grid h-12 w-12 place-items-center text-fg-3 transition-colors hover:text-fg"
       title={showPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
       aria-label={showPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
       aria-pressed={showPassword}

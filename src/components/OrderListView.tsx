@@ -425,7 +425,7 @@ export const OrderListView: React.FC = () => {
       {selectedToOrder.length > 0 && (
         <>
           <div className="h-44 min-[420px]:h-32 sm:h-20" aria-hidden />
-          <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] animate-sheet">
+          <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] animate-sheet">
             {/* Στο κινητό: πλήθος από πάνω, οι δύο ενέργειες από κάτω — η μία κάτω από την άλλη
                 στα 360px (δεν χωράνε δίπλα-δίπλα), δίπλα-δίπλα από 420px. */}
             <div className="panel mx-auto flex max-w-5xl flex-col gap-2 p-2 sm:flex-row sm:items-center sm:pl-3">

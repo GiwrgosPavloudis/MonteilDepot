@@ -8,6 +8,7 @@ import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { Job } from '../types';
 import { AnomalyCard, BottleCard, JobTotals } from './JobParts';
 import { JobPhoto } from './JobPhoto';
+import { ModalShell } from './ModalShell';
 
 /**
  * Λεπτομέρειες εργασίας, μόνο για ανάγνωση, ίδιες για όλους τους ρόλους. Τα δεδομένα έρχονται από το
@@ -32,34 +33,23 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
-        <div
-          role="dialog"
-          aria-label="Λεπτομέρειες εργασίας"
-          data-job-details
-          className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2px] border border-line bg-surface animate-sheet sm:rounded-[2px]"
-        >
-          <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-[11.5px] font-medium text-fg-3">Λεπτομέρειες εργασίας</p>
-              <h2 className="mt-0.5 break-words text-[15px] font-semibold text-fg">
-                {[job.locationName, job.locationAddress].filter(Boolean).join(' · ')}
-              </h2>
-              {period && <p className="num mt-0.5 text-[11.5px] leading-5 text-fg-2">{period}</p>}
-              <p className="mt-0.5 truncate text-[11.5px] text-fg-3">
-                {job.workerName} · {JOB_STATUS_LABEL[job.status]}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Κλείσιμο"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
+      <ModalShell
+        onClose={onClose}
+        onEscape={() => (fullscreen ? setFullscreen(false) : onClose())}
+        eyebrow="Λεπτομέρειες εργασίας"
+        title={[job.locationName, job.locationAddress].filter(Boolean).join(' · ')}
+        label="Λεπτομέρειες εργασίας"
+        panelProps={{ 'data-job-details': '' }}
+        className="max-h-[85vh]"
+        meta={
+          <>
+            {period && <p className="num leading-5 text-fg-2">{period}</p>}
+            <p className="truncate">
+              {job.workerName} · {JOB_STATUS_LABEL[job.status]}
+            </p>
+          </>
+        }
+      >
           <div className="min-h-0 space-y-3 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             {bottles.length > 0 ? (
               <>
@@ -99,8 +89,7 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
               <AnomalyCard key={anomaly.productId} productName={anomaly.productName} consumed={anomaly.consumed} average={anomaly.average} />
             ))}
           </div>
-        </div>
-      </div>
+      </ModalShell>
 
       {/* Εκτός του φύλλου: το transform και το blur του θα περιόριζαν το `fixed` μέσα του. */}
       {fullscreen && (

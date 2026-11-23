@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { confirmPasswordReset, verifyPasswordResetCode } from 'firebase/auth';
-import { Check, Eye, EyeOff, Loader2, TriangleAlert } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2 } from 'lucide-react';
 
 import { auth, firebaseReady } from '../lib/firebase';
 
@@ -42,8 +42,8 @@ const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 
 const Problem: React.FC<{ title: string; message?: string }> = ({ title, message }) => (
   <section className="panel p-6 text-center">
-    <TriangleAlert className="mx-auto mb-2 h-5 w-5 text-warn" />
-    <h2 className="text-[13px] font-semibold text-fg">{title}</h2>
+    <p className="eyebrow">Σύνδεσμος</p>
+    <h2 className="font-title mt-3 text-[22px] leading-[1.15] text-fg">{title}</h2>
     {message && (
       <p role="alert" className="mt-2 text-[12.5px] leading-5 text-fg-2">
         {message}
@@ -126,7 +126,7 @@ export const AuthActionScreen: React.FC = () => {
     return (
       <Shell>
         <section className="panel p-6 text-center">
-          <Check className="mx-auto mb-2 h-5 w-5 text-ok" />
+          <Check className="mx-auto mb-3 h-5 w-5 text-accent" aria-hidden="true" />
           <p role="status" className="text-[13px] font-medium text-fg">
             Ο κωδικός άλλαξε. Μπορείς να συνδεθείς.
           </p>
@@ -176,8 +176,9 @@ export const AuthActionScreen: React.FC = () => {
   return (
     <Shell>
       <form className="panel p-6" onSubmit={handleSubmit} noValidate>
-        <h2 className="text-[13px] font-semibold text-fg">Νέος κωδικός</h2>
-        <p className="mb-4 mt-1 break-all text-[12px] text-fg-2">για {email}</p>
+        <p className="eyebrow">Επαναφορά κωδικού</p>
+        <h2 className="font-title mt-3 text-[22px] leading-[1.15] text-fg">Νέος κωδικός</h2>
+        <p className="mb-4 mt-2 break-all text-[12px] text-fg-2">για {email}</p>
 
         <label className="label" htmlFor="new-password">
           Νέος κωδικός
@@ -201,7 +202,7 @@ export const AuthActionScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowPassword((shown) => !shown)}
-            className="absolute right-0 top-0 grid h-11 w-11 place-items-center text-fg-3 transition-colors hover:text-fg"
+            className="absolute right-0 top-0 grid h-12 w-12 place-items-center text-fg-3 transition-colors hover:text-fg"
             title={showPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
             aria-label={showPassword ? 'Απόκρυψη κωδικού' : 'Εμφάνιση κωδικού'}
             aria-pressed={showPassword}

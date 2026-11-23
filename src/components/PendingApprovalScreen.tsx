@@ -19,19 +19,23 @@ export const PendingApprovalScreen: React.FC = () => {
           </h1>
         </div>
 
-        <section className="panel p-6 text-center" data-signup-status={signupStatus ?? ''}>
+        <section className="panel toile p-6 text-center" data-signup-status={signupStatus ?? ''}>
+          <p className="eyebrow">Αίτηση εγγραφής</p>
           {rejected ? (
             <>
-              <h2 className="text-[13px] font-semibold text-fg">Η αίτηση δεν εγκρίθηκε</h2>
-              {rejectReason && <p className="mt-2 text-[12.5px] leading-5 text-fg-2">{rejectReason}</p>}
+              <h2 className="font-title mt-3 text-[22px] leading-[1.15] text-fg">Η αίτηση δεν εγκρίθηκε</h2>
+              {rejectReason && <p className="mt-3 text-[12.5px] leading-5 text-fg-2">{rejectReason}</p>}
             </>
           ) : (
-            <p className="text-[12.5px] leading-5 text-fg-2">
-              Η αίτηση για τον οργανισμό <span className="font-semibold text-fg">{signupOrgName || '—'}</span> εξετάζεται. Θα λάβεις email όταν
-              εγκριθεί.
-            </p>
+            <>
+              <h2 className="font-title mt-3 text-[22px] leading-[1.15] text-fg">Αναμονή έγκρισης</h2>
+              <p className="mt-3 text-[12.5px] leading-5 text-fg-2">
+                Η αίτηση για τον οργανισμό <span className="font-medium text-fg">{signupOrgName || '—'}</span> εξετάζεται. Θα λάβεις email όταν
+                εγκριθεί.
+              </p>
+            </>
           )}
-          <button type="button" onClick={logout} className="btn btn-outline mt-4 h-11 w-full">
+          <button type="button" onClick={logout} className="btn btn-outline mt-6 h-12 w-full">
             Αποσύνδεση
           </button>
         </section>

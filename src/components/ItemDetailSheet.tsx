@@ -1,5 +1,6 @@
+import { ModalShell } from './ModalShell';
 import React, { useEffect, useState } from 'react';
-import { X, Edit3, Trash2, MapPin, Truck, Clock, User, ArrowRight, Wrench, Undo2 } from 'lucide-react';
+import { Edit3, Trash2, MapPin, Truck, Clock, User, ArrowRight, Wrench, Undo2 } from 'lucide-react';
 
 import type { StockItem } from '../types';
 import { useStock } from '../context/StockContext';
@@ -86,27 +87,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
-      <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2px] border border-line bg-surface animate-sheet sm:rounded-[2px]">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
-          <div className="min-w-0">
-            <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-fg-3">
-              {item.category}
-            </span>
-            <h2 className="mt-0.5 truncate text-[15px] font-semibold leading-5 text-fg">
-              {item.name}
-            </h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
-            aria-label="Κλείσιμο"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+    <ModalShell onClose={onClose} eyebrow={item.category} title={item.name}>
         {/* Body */}
         <div className="min-h-0 space-y-4 overflow-y-auto p-4">
           {item.description ? (
@@ -326,7 +307,6 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
             )}
         </div>
         )}
-      </div>
-    </div>
+    </ModalShell>
   );
 };

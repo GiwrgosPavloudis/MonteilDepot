@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
 import clsx from 'clsx';
+import { ModalShell } from './ModalShell';
 
 import {
   formatAmount,
@@ -32,27 +32,13 @@ export const JobSizeSheet: React.FC<{
     );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
-      <div
-        role="dialog"
-        aria-label="Μέγεθος συσκευασίας"
-        className="w-full max-w-lg overflow-hidden rounded-t-[2px] border border-line bg-surface pb-[env(safe-area-inset-bottom)] animate-sheet sm:rounded-[2px]"
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
-          <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold text-fg">Μέγεθος συσκευασίας</h2>
-            <p className="mt-0.5 truncate text-[11.5px] text-fg-3">{productName}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Κλείσιμο"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+    <ModalShell
+      onClose={onClose}
+      eyebrow="Συσκευασία"
+      title="Μέγεθος συσκευασίας"
+      meta={<p className="truncate">{productName}</p>}
+      className="max-h-none pb-[env(safe-area-inset-bottom)]"
+    >
         <form
           className="space-y-3 p-4"
           onSubmit={(event) => {
@@ -100,7 +86,6 @@ export const JobSizeSheet: React.FC<{
             Προσθήκη{size ? ` · ${formatAmount(size)}` : ''}
           </button>
         </form>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

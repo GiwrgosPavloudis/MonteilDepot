@@ -244,7 +244,7 @@ export const StickyAction: React.FC<{
   projectName?: string;
   materials?: number;
 }> = ({ disabled, onClick, children, projectName, materials }) => (
-  <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
+  <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
     {/* Ίδιο πλάτος με το <main>: max-w-5xl μαζί με το padding, όχι έξω από αυτό. */}
     <div className="mx-auto max-w-5xl px-4">
       <div className="mx-auto max-w-[760px]">

@@ -1,5 +1,6 @@
+import { ModalShell } from './ModalShell';
 import { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Download, FileUp, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, Download, FileUp, Upload } from 'lucide-react';
 import type { PdfRowData } from '../lib/pdf';
 
 import { useStock } from '../context/StockContext';
@@ -185,20 +186,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2px] border border-line bg-surface animate-sheet sm:rounded-[2px]">
-        {/* Header */}
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
-          <h2 className="text-[13px] font-medium text-fg">Εισαγωγή από αρχείο</h2>
-          <button
-            onClick={handleClose}
-            className="grid h-7 w-7 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
-            aria-label="Κλείσιμο"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+    <ModalShell onClose={handleClose} eyebrow="Απόθεμα" title="Εισαγωγή από αρχείο">
         {/* Body */}
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           <label
@@ -468,7 +456,6 @@ export const ImportModal: React.FC<ImportModalProps> = ({ isOpen, onClose }) => 
             <span>{isBusy ? 'Εισαγωγή…' : importLabel}</span>
           </button>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

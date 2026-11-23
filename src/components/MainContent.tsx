@@ -493,7 +493,7 @@ export const MainContent: React.FC = () => {
                 {/* Χώρος ώστε η μπάρα να μην κρύβει την τελευταία γραμμή */}
                 <div className="h-20" aria-hidden />
 
-                <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-4 safe-bottom animate-sheet">
+                <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-40 px-4 pb-4 safe-bottom animate-sheet">
                   <div className="panel mx-auto flex max-w-5xl items-center gap-2 p-2 pl-3">
                     {confirmBulkDelete ? (
                       <>
@@ -555,7 +555,7 @@ export const MainContent: React.FC = () => {
                     αναφοράς του τελευταίου είδους (μόνο στο κινητό). */}
                 <div className="h-20 sm:hidden" aria-hidden />
                 {/* Mobile-only primary action: σταθερό κάτω, όλο το πλάτος, 52px */}
-                <div data-add-bar className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:hidden">
+                <div data-add-bar data-bottom-bar className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:hidden">
                   <button
                     onClick={handleOpenAddItem}
                     className="btn btn-primary h-[52px] w-full"

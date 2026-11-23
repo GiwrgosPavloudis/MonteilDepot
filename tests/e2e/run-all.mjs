@@ -31,6 +31,7 @@ const SUITES = [
   { name: 'photo-optional' },
   { name: 'product-picker' },
   { name: 'pdf-preview' },
+  { name: 'ui-group4', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'csp', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'order-flow', clear: true, seed: true, users: true },
   { name: 'hide-location', clear: true, seed: true },
