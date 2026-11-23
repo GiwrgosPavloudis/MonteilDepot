@@ -12,13 +12,31 @@ const oneLine = (value: unknown) => (typeof value === 'string' ? value.replace(/
 export interface SignupNotice {
   subject: string;
   text: string;
+  html: string;
 }
+
+const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const buildSignupNotice = (uid: string, data: Record<string, unknown> | undefined, createdAtMs: number | null): SignupNotice => {
   const orgName = oneLine(data?.orgName) || '—';
   const name = oneLine(data?.name) || '—';
   const email = oneLine(data?.email) || '—';
+  const approve = `npm run signup-requests --prefix functions -- approve ${uid}`;
+  const reject = `npm run signup-requests --prefix functions -- reject ${uid} --reason "…"`;
+  const when = `${formatAthens(createdAtMs)} (Ελλάδα)`;
+  const fields: Array<[string, string]> = [
+    ['Εταιρεία', orgName],
+    ['Όνομα', name],
+    ['Email', email],
+    ['Ώρα', when],
+    ['uid', uid],
+  ];
+  const html =
+    `<p>Νέα αίτηση εγγραφής στο Monteil Depot.</p><p>` +
+    fields.map(([k, v]) => `${k}: ${escapeHtml(v)}`).join('<br>') +
+    `</p><p>Έγκριση:<br><code>${escapeHtml(approve)}</code></p><p>Απόρριψη:<br><code>${escapeHtml(reject)}</code></p>`;
   return {
+    html,
     subject: `Νέα αίτηση εγγραφής: ${orgName}`,
     text: [
       'Νέα αίτηση εγγραφής στο Monteil Depot.',
@@ -26,14 +44,14 @@ export const buildSignupNotice = (uid: string, data: Record<string, unknown> | u
       `Εταιρεία: ${orgName}`,
       `Όνομα: ${name}`,
       `Email: ${email}`,
-      `Ώρα: ${formatAthens(createdAtMs)} (Ελλάδα)`,
+      `Ώρα: ${when}`,
       `uid: ${uid}`,
       '',
       'Έγκριση:',
-      `npm run signup-requests --prefix functions -- approve ${uid}`,
+      approve,
       '',
       'Απόρριψη:',
-      `npm run signup-requests --prefix functions -- reject ${uid} --reason "…"`,
+      reject,
     ].join('\n'),
   };
 };
@@ -57,10 +75,10 @@ export const notifyNewSignup = async (
     deps.warn('Νέα αίτηση εγγραφής χωρίς ειδοποίηση: λείπει ή δεν είναι έγκυρο το OWNER_NOTIFY_EMAIL.');
     return { status: 'skipped-no-address' };
   }
-  const { subject, text } = buildSignupNotice(uid, data, createdAtMs);
+  const { subject, text, html } = buildSignupNotice(uid, data, createdAtMs);
   let outcome: EmailOutcome;
   try {
-    outcome = await deps.sendEmail(owner, subject, text);
+    outcome = await deps.sendEmail(owner, subject, text, html);
   } catch (err) {
     outcome = { status: 'error', detail: err instanceof Error ? err.name : 'άγνωστο' };
   }

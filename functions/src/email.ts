@@ -34,6 +34,12 @@ const errorName = async (res: { json?: () => Promise<unknown> }): Promise<string
   }
 };
 
+/** Μόνο το domain του αποστολέα (για διάγνωση σε αποτυχία), ποτέ ολόκληρη διεύθυνση ή παραλήπτες. */
+export const senderDomain = (from: string): string => {
+  const match = /@([A-Za-z0-9.-]{1,100})>?\s*$/.exec(from.trim());
+  return match ? match[1].toLowerCase() : 'άγνωστο';
+};
+
 export const createEmailSender =
   ({ env, fetchFn, emulator }: EmailSenderOptions): SendEmail =>
   async (to, subject, text, html) => {
@@ -41,18 +47,19 @@ export const createEmailSender =
     if (!normalizeEmail(to)) return { status: 'skipped-no-address' };
     const apiKey = env.RESEND_API_KEY?.trim();
     if (!apiKey) return { status: 'skipped-no-key' };
+    const from = env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
     try {
       const res = await fetchFn('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM, to: [to], subject, text, ...(html ? { html } : {}) }),
+        body: JSON.stringify({ from, to: [to], subject, text, ...(html ? { html } : {}) }),
       });
       if (res.ok) return { status: 'sent', detail: to };
       const name = await errorName(res);
-      return { status: 'error', detail: `HTTP ${res.status}${name ? ` ${name}` : ''}` };
+      return { status: 'error', detail: `HTTP ${res.status}${name ? ` ${name}` : ''}, from domain: ${senderDomain(from)}` };
     } catch (err) {
       // Μόνο το είδος του σφάλματος: ποτέ το κλειδί ή το αίτημα.
-      return { status: 'error', detail: err instanceof Error ? err.name : 'άγνωστο' };
+      return { status: 'error', detail: `${err instanceof Error ? err.name : 'άγνωστο'}, from domain: ${senderDomain(from)}` };
     }
   };
 
