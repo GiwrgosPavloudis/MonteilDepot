@@ -19,7 +19,7 @@ Google Cloud Console: <https://console.cloud.google.com/?project=monteil-depot>.
 | 1 | Εντολή | Merge του branch στο `main` (μόνο με την έγκρισή σου), `git checkout main`, `git pull` | `git status`: «On branch main», «nothing to commit, working tree clean» |
 | 2 | Εντολή | `npm install` και `npm install --prefix functions` | Τελειώνουν χωρίς `ERR!` |
 | 3 | Εντολή | `npm run build`, `npm run lint`, `npm test`, `npm run build --prefix functions` | Όλα χωρίς σφάλμα· το `npm test` γράφει `fail 0` |
-| 4 | Εντολή | `npm run test:e2e` στο δοκιμαστικό σετ ([README → Δοκιμές στον browser](../README.md#δοκιμές-στον-browser)) | «Όλα εντάξει (26 σενάρια).» |
+| 4 | Εντολή | `npm run test:e2e` στο δοκιμαστικό σετ ([README → Δοκιμές στον browser](../README.md#δοκιμές-στον-browser)) | «Όλα εντάξει (26 σενάρια).» Γνωστό: το `pdf-preview` αποτυγχάνει από πριν το redesign (βλ. baseline 23/11), υπό διερεύνηση. |
 | 5 | Εντολή | `firebase login` (με τον λογαριασμό Google που έχει το project) | `firebase projects:list` δείχνει το `monteil-depot` |
 | 6 | Εντολή | `firebase use monteil-depot` | `firebase use` τυπώνει `monteil-depot` |
 
