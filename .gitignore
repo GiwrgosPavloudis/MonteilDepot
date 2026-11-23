@@ -56,3 +56,5 @@ serviceAccount*.json
 *.pem
 *.p12
 dist-emulator
+
+*.pid
