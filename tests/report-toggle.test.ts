@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { decideReportToggle, workerCancelMovementId } from '../src/lib/reportToggle.ts';
+import { decideReportToggle, orderedToggleMessage, workerCancelMovementId } from '../src/lib/reportToggle.ts';
 
 const worker = { isAdmin: false, label: 'Μαρία' };
 const admin = { isAdmin: true, label: 'Διαχειριστής' };
@@ -46,5 +46,10 @@ describe('διακόπτης αναφοράς', () => {
 
   it('το id της κίνησης ακύρωσης Εργάτη είναι <αναφορά>_c', () => {
     assert.equal(workerCancelMovementId('abc'), 'abc_c');
+  });
+
+  it('toast για είδος με παραγγελία: διαφορετικό κείμενο ανά ρόλο', () => {
+    assert.equal(orderedToggleMessage(true), 'Έχει παραγγελθεί· ακύρωση από τη Λίστα παραγγελίας');
+    assert.equal(orderedToggleMessage(false), 'Έχει ήδη παραγγελθεί· ακύρωση μόνο από τον Διαχειριστή');
   });
 });

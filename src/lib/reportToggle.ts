@@ -34,3 +34,9 @@ export const decideReportToggle = (
 
 /** Ίδιο id για την κίνηση «ακύρωση» του Εργάτη — τα rules το απαιτούν (μία ακύρωση ανά αναφορά). */
 export const workerCancelMovementId = (statusReportId: string): string => `${statusReportId}_c`;
+
+/** Toast όταν το κουμπί πατιέται σε είδος με εκκρεμή παραγγελία. Ο Εργάτης δεν έχει Λίστα παραγγελίας. */
+export const orderedToggleMessage = (isAdmin: boolean): string =>
+  isAdmin
+    ? 'Έχει παραγγελθεί· ακύρωση από τη Λίστα παραγγελίας'
+    : 'Έχει ήδη παραγγελθεί· ακύρωση μόνο από τον Διαχειριστή';

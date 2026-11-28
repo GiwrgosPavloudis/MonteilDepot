@@ -32,7 +32,7 @@ import {
   parseStockStatus,
   REPORT_LABEL,
 } from '../lib/stockStatus';
-import { decideReportToggle, workerCancelMovementId } from '../lib/reportToggle';
+import { decideReportToggle, orderedToggleMessage, workerCancelMovementId } from '../lib/reportToggle';
 import { FAVORITES_CATEGORY, normalizeSearch } from '../lib/search';
 import { parseMeasureMode } from '../lib/measure';
 import type { ImportDraft, ImportUpdate } from '../lib/importFile';
@@ -1491,7 +1491,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cancelReport(id);
         return;
       case 'ordered':
-        showToast('Έχει παραγγελθεί· ακύρωση από τη Λίστα παραγγελίας', { tone: 'info' });
+        showToast(orderedToggleMessage(isAdmin), { tone: 'info' });
         return;
       case 'not-owner':
         showToast(
