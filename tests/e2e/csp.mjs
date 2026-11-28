@@ -1,4 +1,4 @@
-// CSP (Report-Only) και security headers: σερβίρει το build με τα headers του firebase.json και περνά από όλες τις οθόνες που
+// CSP (enforcing) και security headers: σερβίρει το build με τα headers του firebase.json και περνά από όλες τις οθόνες που
 // αγγίζουν scripts, workers, εικόνες, φωτογραφίες, PDF/Word και push. Αποτυγχάνει σε ΚΑΘΕ παραβίαση CSP (κονσόλα και
 // securitypolicyviolation).
 import { spawnSync } from 'node:child_process';
@@ -118,16 +118,16 @@ const interLoaded = (page) => page.evaluate(async () => {
 // 0. Headers
 const response = await fetch(`${HOST}/`);
 const sent = (name) => response.headers.get(name);
-check('Headers: CSP report-only, και ΟΧΙ enforcing', Boolean(sent('content-security-policy-report-only')) && !sent('content-security-policy'));
+check('Headers: CSP enforcing, και ΟΧΙ report-only', Boolean(sent('content-security-policy')) && !sent('content-security-policy-report-only'));
 check('Headers: HSTS, nosniff, DENY, Referrer, Permissions, COOP', sent('strict-transport-security') === 'max-age=31536000; includeSubDomains' && sent('x-content-type-options') === 'nosniff' && sent('x-frame-options') === 'DENY' && sent('referrer-policy') === 'strict-origin-when-cross-origin' && sent('permissions-policy') === 'camera=(self), geolocation=(), microphone=()' && sent('cross-origin-opener-policy') === 'same-origin-allow-popups');
 check('Headers: Cache-Control της / (no-cache) αμετάβλητο', sent('cache-control') === 'no-cache');
 const asset = (await (await fetch(`${HOST}/`)).text()).match(/\/assets\/[^"]+\.js/)?.[0];
 const assetResponse = await fetch(`${HOST}${asset}`);
-check('Headers: asset με immutable Cache-Control και CSP', assetResponse.headers.get('cache-control') === 'public, max-age=31536000, immutable' && Boolean(assetResponse.headers.get('content-security-policy-report-only')));
+check('Headers: asset με immutable Cache-Control και CSP', assetResponse.headers.get('cache-control') === 'public, max-age=31536000, immutable' && Boolean(assetResponse.headers.get('content-security-policy')));
 const manifest = await fetch(`${HOST}/manifest.webmanifest`);
-check('Manifest: 200, application/manifest+json, no-cache, με CSP', manifest.status === 200 && /manifest\+json/.test(manifest.headers.get('content-type')) && manifest.headers.get('cache-control') === 'no-cache' && Boolean(manifest.headers.get('content-security-policy-report-only')));
+check('Manifest: 200, application/manifest+json, no-cache, με CSP', manifest.status === 200 && /manifest\+json/.test(manifest.headers.get('content-type')) && manifest.headers.get('cache-control') === 'no-cache' && Boolean(manifest.headers.get('content-security-policy')));
 const swResponse = await fetch(`${HOST}/sw.js`);
-check('Service worker: 200, javascript, no-cache, με CSP', swResponse.status === 200 && /javascript/.test(swResponse.headers.get('content-type')) && swResponse.headers.get('cache-control') === 'no-cache' && Boolean(swResponse.headers.get('content-security-policy-report-only')));
+check('Service worker: 200, javascript, no-cache, με CSP', swResponse.status === 200 && /javascript/.test(swResponse.headers.get('content-type')) && swResponse.headers.get('cache-control') === 'no-cache' && Boolean(swResponse.headers.get('content-security-policy')));
 
 // 1. Σύνδεση → εγγραφή → αναμονή → «Ξέχασα τον κωδικό»
 const anon = await open();

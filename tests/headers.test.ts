@@ -12,7 +12,7 @@ const all = (config: { hosting: { headers: Rule[] } }) => config.hosting.headers
 test('το hosting στέλνει όλα τα security headers', () => {
   const keys = all(read('firebase.json')).map((header) => header.key);
   for (const key of [
-    'Content-Security-Policy-Report-Only',
+    'Content-Security-Policy',
     'Strict-Transport-Security',
     'X-Content-Type-Options',
     'X-Frame-Options',
@@ -20,6 +20,7 @@ test('το hosting στέλνει όλα τα security headers', () => {
     'Permissions-Policy',
     'Cross-Origin-Opener-Policy',
   ]) assert.ok(keys.includes(key), key);
+  assert.ok(!keys.includes('Content-Security-Policy-Report-Only'), 'το CSP είναι enforcing, όχι Report-Only');
 });
 
 test('το CSP δεν επιτρέπει unsafe-eval και κλείνει object/frame-ancestors/base', () => {
