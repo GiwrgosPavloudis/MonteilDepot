@@ -35,7 +35,7 @@ export const StockCard: React.FC<StockCardProps> = ({
   selected = false,
   onToggleSelect,
 }) => {
-  const { reportStatus, reportFault, favorites, toggleFavorite } = useStock();
+  const { toggleReport, reportFault, favorites, toggleFavorite } = useStock();
   const isFavorite = favorites.has(item.id);
 
   // Μηχάνημα: αντί για «Λίγο έμεινε»/«Τελείωσε» έχει μόνο «Αναφορά βλάβης».
@@ -200,12 +200,12 @@ export const StockCard: React.FC<StockCardProps> = ({
           <div className="col-span-2 grid shrink-0 grid-cols-2 gap-2 sm:col-span-1">
             <button
               type="button"
-              onClick={() => reportStatus(item.id, 'low')}
+              onClick={() => toggleReport(item.id, 'low')}
               aria-pressed={item.status === 'low'}
-              disabled={ordered}
+              aria-disabled={ordered || undefined}
               title={ordered ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
               className={clsx(
-                'h-12 rounded-[2px] border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                'h-12 rounded-[2px] border px-2 text-[13px] font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
                 item.status === 'low'
                   ? 'border-warn/40 bg-warn/10 text-warn'
                   : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
@@ -217,12 +217,12 @@ export const StockCard: React.FC<StockCardProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => reportStatus(item.id, 'out')}
+              onClick={() => toggleReport(item.id, 'out')}
               aria-pressed={item.status === 'out'}
-              disabled={ordered}
+              aria-disabled={ordered || undefined}
               title={ordered ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
               className={clsx(
-                'h-12 rounded-[2px] border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                'h-12 rounded-[2px] border px-2 text-[13px] font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
                 item.status === 'out'
                   ? 'border-danger/40 bg-danger/10 text-danger'
                   : 'border-line-2 bg-surface text-fg hover:bg-surface-3',

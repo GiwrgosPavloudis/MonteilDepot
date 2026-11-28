@@ -32,6 +32,7 @@ import {
   parseStockStatus,
   REPORT_LABEL,
 } from '../lib/stockStatus';
+import { decideReportToggle, orderedToggleMessage, workerCancelMovementId } from '../lib/reportToggle';
 import { FAVORITES_CATEGORY, normalizeSearch } from '../lib/search';
 import { parseMeasureMode } from '../lib/measure';
 import type { ImportDraft, ImportUpdate } from '../lib/importFile';
@@ -115,6 +116,8 @@ interface StockContextType {
   markRepaired: (id: string) => void;
   /** «Ακύρωση αναφοράς» (μόνο Διαχειριστής): οποιαδήποτε αναφορά → «καμία», με κίνηση στο Ιστορικό. */
   cancelReport: (id: string) => void;
+  /** Διακόπτης στα κουμπιά αναφοράς: νέα αναφορά, ακύρωση της δικής του, ή toast αν δεν επιτρέπεται. */
+  toggleReport: (id: string, status: 'low' | 'out') => void;
   /**
    * Αφαίρεση από τη λίστα «Προς παραγγελία» (μόνο Διαχειριστής): κατάσταση → «καμία», χωρίς
    * διαγραφή του είδους, με «Αναίρεση» 5" που επαναφέρει όλα μαζί. `quantity` = ποσότητα παραγγελίας.
@@ -1400,10 +1403,15 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const item = itemsRef.current.find((i) => i.id === id);
     if (!item || !isShortage(item)) return;
 
+    // Ο Εργάτης ακυρώνει μόνο τη δική του αναφορά, χωρίς παραγγελία, και δεν αγγίζει τα ordered*:
+    // η κίνηση παίρνει id = <statusReportId>_c (τα rules το απαιτούν, firestore.rules: isOwnCancel).
+    const asWorker = !isAdmin;
+    if (asWorker && (isOrdered(item) || !item.statusReportId)) return;
+
     const by = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
     const movement: StockMovement = {
-      id: newMovementId(),
+      id: asWorker ? workerCancelMovementId(item.statusReportId!) : newMovementId(),
       itemId: id,
       itemName: item.name,
       type: 'ακύρωση',
@@ -1427,8 +1435,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               statusBy: undefined,
               statusAt: undefined,
               statusReportId: undefined,
-              orderedBy: undefined,
-              orderedAt: undefined,
+              ...(asWorker ? {} : { orderedBy: undefined, orderedAt: undefined }),
               updatedAt: now,
               updatedBy: by,
             }
@@ -1437,7 +1444,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
     commitMovements([movement, ...movementsRef.current]);
 
-    const label = `Ακυρώθηκε η αναφορά: ${item.name}`;
+    const label = `${item.name}: η αναφορά ακυρώθηκε`;
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(db);
@@ -1446,16 +1453,55 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       statusBy: deleteField(),
       statusAt: deleteField(),
       statusReportId: deleteField(),
-      orderedBy: deleteField(),
-      orderedAt: deleteField(),
+      ...(asWorker ? {} : { orderedBy: deleteField(), orderedAt: deleteField() }),
       updatedAt: serverTimestamp(),
       updatedBy: by,
     });
-    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...data, timestamp: serverTimestamp() });
+    // note: μόνο όταν υπάρχει (το Firestore δεν δέχεται undefined).
+    const movementDoc = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
+    batch.set(dataDoc(db, orgId, 'movements', movementId), { ...movementDoc, timestamp: serverTimestamp() });
     trackSave(batch.commit(), label, {
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
-      onError: reportWriteError,
+      onError: (err) => {
+        commitMovements(movementsRef.current.filter((m) => m.id !== movementId));
+        // Ο server απέρριψε την ακύρωση του Εργάτη: η αναφορά είναι άλλου, ή άλλαξε στο μεταξύ.
+        if (asWorker && err instanceof FirebaseError && err.code === 'permission-denied') {
+          showToast(
+            item.statusBy
+              ? `Το δήλωσε ${item.statusBy}· ακύρωση μόνο από τον Διαχειριστή`
+              : 'Η αναφορά δεν ακυρώθηκε — άλλαξε στο μεταξύ.',
+            { tone: 'info' }
+          );
+        } else {
+          reportWriteError(err);
+        }
+      },
     });
+  };
+
+  const toggleReport = (id: string, pressed: 'low' | 'out') => {
+    const item = itemsRef.current.find((i) => i.id === id);
+    if (!item || item.kind === 'machine') return;
+    const decision = decideReportToggle(item, pressed, { isAdmin, label: currentUser?.label ?? '' });
+    switch (decision.kind) {
+      case 'report':
+        reportStatus(id, pressed);
+        return;
+      case 'cancel':
+        cancelReport(id);
+        return;
+      case 'ordered':
+        showToast(orderedToggleMessage(isAdmin), { tone: 'info' });
+        return;
+      case 'not-owner':
+        showToast(
+          decision.reportedBy
+            ? `Το δήλωσε ${decision.reportedBy}· ακύρωση μόνο από τον Διαχειριστή`
+            : 'Ακύρωση μόνο από τον Διαχειριστή',
+          { tone: 'info' }
+        );
+        return;
+    }
   };
 
   // ── Αφαίρεση από τη λίστα «Προς παραγγελία» (μόνο Διαχειριστής — το επιβάλλουν τα rules) ──
@@ -1651,6 +1697,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         reportFault,
         markRepaired,
         cancelReport,
+        toggleReport,
         removeFromOrder,
         orderQuantities,
         setOrderQuantity,
