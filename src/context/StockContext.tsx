@@ -1444,7 +1444,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
     commitMovements([movement, ...movementsRef.current]);
 
-    const label = `${item.name}: η αναφορά ακυρώθηκε`;
+    const label = `${item.name}: αφαιρέθηκε από τις ελλείψεις`;
 
     const { id: movementId, ...data } = movement;
     const batch = writeBatch(db);
