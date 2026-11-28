@@ -137,6 +137,43 @@ service cloud.firestore {
         && after.get('statusReportId', '') == before.get('previousReportId', '');
     }
 
+    // Ακύρωση της δικής του αναφοράς από τον Εργάτη (διακόπτης «Λίγο έμεινε»/«Τελείωσε»), χωρίς
+    // όριο χρόνου: το είδος γυρίζει σε «καμία» και σβήνει statusBy/At/ReportId, στο ίδιο batch με
+    // κίνηση «ακύρωση» που έχει id = <id της αναφοράς>_c (άρα μία ακύρωση ανά αναφορά). «Δική του»
+    // = η κίνηση της τρέχουσας αναφοράς έχει userId = uid (το statusBy είναι όνομα, όχι uid).
+    // Η απουσία orderedAt και τα επιτρεπτά πεδία ελέγχονται στο canUpdateItem.
+    function isOwnCancel(org) {
+      let after = request.resource.data;
+      let reportId = resource.data.get('statusReportId', '');
+      let report = get(movementPath(org, reportId)).data;
+      let cancel = getAfter(movementPath(org, reportId + '_c')).data;
+      return reportId != ''
+        && resource.data.get('status', 'none') in ['low', 'out']
+        && report.type == 'αναφορά'
+        && report.userId == request.auth.uid
+        && after.status == 'none'
+        && !after.keys().hasAny(['statusBy', 'statusAt', 'statusReportId'])
+        && !exists(movementPath(org, reportId + '_c'))
+        && cancel.type == 'ακύρωση'
+        && cancel.userId == request.auth.uid;
+    }
+
+    // Η κίνηση «ακύρωση» του Εργάτη: μόνο για αναλώσιμο χωρίς παραγγελία, με τρέχουσα αναφορά δική
+    // του, id = <id της αναφοράς>_c, previousStatus = η κατάσταση πριν, και το είδος «καμία» μετά.
+    function isOwnCancelMovement(org, movementId) {
+      let item = get(movementItemPath(org)).data;
+      let reportId = item.get('statusReportId', '');
+      return !isMachine(item)
+        && item.get('orderedAt', null) == null
+        && item.get('status', 'none') in ['low', 'out']
+        && reportId != ''
+        && movementId == reportId + '_c'
+        && get(movementPath(org, reportId)).data.type == 'αναφορά'
+        && get(movementPath(org, reportId)).data.userId == request.auth.uid
+        && request.resource.data.get('previousStatus', 'none') == item.get('status', 'none')
+        && getAfter(movementItemPath(org)).data.get('status', 'none') == 'none';
+    }
+
     // Νέα βλάβη Εργάτη σε μηχάνημα: συνοδεύεται από δική του κίνηση «βλάβη» (id = faultReportId)
     // με την ίδια περιγραφή.
     function isOwnFault(org) {
@@ -164,7 +201,7 @@ service cloud.firestore {
           && !isMachine(resource.data)
           && resource.data.get('orderedAt', null) == null
           && changesOnly(['status', 'statusBy', 'statusAt', 'statusReportId', 'updatedAt', 'updatedBy'])
-          && (isOwnReport(org) || isOwnUndo(org)))
+          && (isOwnReport(org) || isOwnUndo(org) || isOwnCancel(org)))
         || (inOrg(org)
           && isMachine(resource.data)
           && !hasOpenFault(resource.data)
@@ -226,6 +263,12 @@ service cloud.firestore {
             && isWorkerMovementShape(org)
             && request.resource.data.status in ['low', 'out']
             && workerReportMatchesItem(org, movementId))
+          || (inOrg(org)
+            && request.resource.data.type == 'ακύρωση'
+            && request.resource.data.keys().hasOnly(['itemId', 'itemName', 'type', 'amount', 'quantityBefore', 'quantityAfter', 'note', 'status', 'previousStatus', 'userId', 'userDisplayName', 'timestamp'])
+            && isWorkerMovementShape(org)
+            && request.resource.data.status == 'none'
+            && isOwnCancelMovement(org, movementId))
           || (inOrg(org)
             && request.resource.data.type == 'βλάβη'
             && request.resource.data.keys().hasOnly(['itemId', 'itemName', 'type', 'amount', 'quantityBefore', 'quantityAfter', 'note', 'userId', 'userDisplayName', 'timestamp'])
