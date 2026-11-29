@@ -120,7 +120,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-haspopup="menu"
               aria-expanded={dropdownOpen}
               aria-label={currentUser?.label ? `Μενού χρήστη: ${currentUser.label}` : 'Μενού χρήστη'}
-              className={`flex h-11 items-center gap-2.5 rounded-[2px] border bg-transparent py-1 pl-2 pr-3 text-fg transition-colors duration-[280ms] ease-out hover:bg-surface-3 ${
+              className={`flex h-11 items-center gap-2.5 rounded-xl border bg-transparent py-1 pl-2 pr-3 text-fg transition-colors duration-[280ms] ease-out hover:bg-surface-3 ${
                 dropdownOpen ? 'bg-surface-3' : ''
               } border-line-2`}
             >
@@ -141,7 +141,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 />
                 <div
                   role="menu"
-                  className="absolute right-0 z-50 mt-2 w-[272px] max-w-[calc(100vw-2rem)] rounded-[2px] border border-line-2 bg-input p-2 shadow-[0_12px_32px_rgba(0,0,0,0.5)] animate-fade"
+                  className="absolute right-0 z-50 mt-2 w-[272px] max-w-[calc(100vw-2rem)] rounded-xl border border-line-2 bg-input p-2 shadow-[0_12px_32px_rgba(0,0,0,0.5)] animate-fade"
                 >
                   <div className="flex items-center gap-3 px-2 pb-3 pt-2">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-[0.5px] border-gold bg-transparent font-serif text-[18px] leading-none text-gold">
@@ -168,7 +168,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setActiveTab(id);
                           setDropdownOpen(false);
                         }}
-                        className="flex h-[42px] w-full items-center gap-3 rounded-[2px] px-2 text-[13px] text-fg transition-colors hover:bg-surface-3"
+                        className="flex h-[42px] w-full items-center gap-3 rounded-xl px-2 text-[13px] text-fg transition-colors hover:bg-surface-3"
                       >
                         <Icon className="h-4 w-4 text-fg-2" strokeWidth={1.4} aria-hidden="true" />
                         <span>{label}</span>
@@ -183,7 +183,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       setDropdownOpen(false);
                       logout();
                     }}
-                    className="flex h-[42px] w-full items-center gap-3 rounded-[2px] px-2 text-[13px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
+                    className="flex h-[42px] w-full items-center gap-3 rounded-xl px-2 text-[13px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg"
                   >
                     <LogOut className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
                     <span>Αποσύνδεση</span>
@@ -212,18 +212,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }`}
               >
                 <Icon
-                  className={`hidden h-4 w-4 sm:block ${active ? 'text-accent' : 'text-fg-3'}`}
+                  className={`hidden h-4 w-4 sm:block ${active ? 'text-accent-text' : 'text-fg-3'}`}
                   strokeWidth={1.4}
                   aria-hidden="true"
                 />
                 <span>{label}</span>
                 {id === 'orders' && lowStockCount > 0 && (
-                  <span className="num rounded-[2px] bg-surface-3 px-1.5 text-[11px] font-bold leading-5 text-fg-2">
+                  <span className="num rounded-xl bg-surface-3 px-1.5 text-[11px] font-bold leading-5 text-fg-2">
                     {lowStockCount}
                   </span>
                 )}
                 {id === 'faults' && faultCount > 0 && (
-                  <span className="num rounded-[2px] bg-surface-3 px-1.5 text-[11px] font-bold leading-5 text-fg">
+                  <span className="num rounded-xl bg-surface-3 px-1.5 text-[11px] font-bold leading-5 text-fg">
                     {faultCount}
                   </span>
                 )}

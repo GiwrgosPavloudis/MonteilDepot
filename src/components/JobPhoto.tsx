@@ -82,7 +82,7 @@ export const JobPhoto: React.FC<{
   );
   if (!onOpen) return image;
   return (
-    <button type="button" onClick={onOpen} aria-label="Άνοιγμα φωτογραφίας" className="block rounded-[2px]">
+    <button type="button" onClick={onOpen} aria-label="Άνοιγμα φωτογραφίας" className="block rounded-xl">
       {image}
     </button>
   );

@@ -112,7 +112,7 @@ export const StockCard: React.FC<StockCardProps> = ({
       >
         <span
           className={clsx(
-            'grid h-5 w-5 shrink-0 place-items-center rounded-[2px] border transition-colors',
+            'grid h-5 w-5 shrink-0 place-items-center rounded-xl border transition-colors',
             selected ? 'border-fg-2 bg-surface-3 text-fg' : 'border-line-2 bg-transparent'
           )}
         >
@@ -142,7 +142,7 @@ export const StockCard: React.FC<StockCardProps> = ({
             aria-label={isFavorite ? `Αφαίρεση «${item.name}» από τα Συχνά` : `Προσθήκη «${item.name}» στα Συχνά`}
             title={isFavorite ? 'Αφαίρεση από τα Συχνά' : 'Προσθήκη στα Συχνά'}
             className={clsx(
-              '-ml-3 grid h-11 w-11 shrink-0 place-items-center rounded-[2px] transition-colors hover:bg-surface-3',
+              '-ml-3 grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors hover:bg-surface-3',
               isFavorite ? 'text-fg' : 'text-fg-3 hover:text-fg-2'
             )}
           >
@@ -164,8 +164,8 @@ export const StockCard: React.FC<StockCardProps> = ({
           <>
             <div className="flex flex-col items-end gap-1.5" title={`Υπάρχουν: ${quantity} ${item.unit}`}>
               <span className="num-serif text-[30px] font-semibold leading-none text-fg sm:text-[26px]">{quantity}</span>
-              <span className="block h-[3px] w-12 overflow-hidden rounded-[2px] bg-line-2 sm:w-[72px]" aria-hidden="true">
-                <span className="block h-full rounded-[2px]" style={{ width: `${barRatio * 100}%`, backgroundColor: barColor }} />
+              <span className="block h-[3px] w-12 overflow-hidden rounded-xl bg-line-2 sm:w-[72px]" aria-hidden="true">
+                <span className="block h-full rounded-xl" style={{ width: `${barRatio * 100}%`, backgroundColor: barColor }} />
               </span>
             </div>
             <div className="hidden text-right sm:block">
@@ -184,7 +184,7 @@ export const StockCard: React.FC<StockCardProps> = ({
             disabled={faultOpen}
             title={faultOpen ? 'Υπάρχει ήδη ανοιχτή βλάβη' : undefined}
             className={clsx(
-              'col-span-2 inline-flex h-12 w-full shrink-0 items-center justify-center gap-1.5 rounded-[2px] border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed sm:col-span-1',
+              'col-span-2 inline-flex h-12 w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed sm:col-span-1',
               faultOpen
                 ? 'border-danger/40 bg-danger/10 text-danger'
                 : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
@@ -205,7 +205,7 @@ export const StockCard: React.FC<StockCardProps> = ({
               aria-disabled={ordered || undefined}
               title={ordered ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
               className={clsx(
-                'h-12 rounded-[2px] border px-2 text-[13px] font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
+                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
                 item.status === 'low'
                   ? 'border-warn/40 bg-warn/10 text-warn'
                   : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
@@ -222,7 +222,7 @@ export const StockCard: React.FC<StockCardProps> = ({
               aria-disabled={ordered || undefined}
               title={ordered ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
               className={clsx(
-                'h-12 rounded-[2px] border px-2 text-[13px] font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
+                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
                 item.status === 'out'
                   ? 'border-danger/40 bg-danger/10 text-danger'
                   : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
@@ -240,7 +240,7 @@ export const StockCard: React.FC<StockCardProps> = ({
         <form
           onSubmit={submitFault} data-fault-form
           noValidate
-          className="mt-2 space-y-2 rounded-[2px] border border-line bg-surface-2 p-3 animate-fade"
+          className="mt-2 space-y-2 rounded-xl border border-line bg-surface-2 p-3 animate-fade"
         >
           <label htmlFor={`fault-${item.id}`} className="label">
             Τι πρόβλημα έχει; *

@@ -42,13 +42,13 @@ export const InstallBanner: React.FC = () => {
         <button
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className="flex h-11 shrink-0 items-center px-1.5 text-[12px] font-semibold text-accent transition-colors hover:text-fg"
+          className="flex h-11 shrink-0 items-center px-1.5 text-[12px] font-semibold text-accent-text transition-colors hover:text-fg"
         >
           {expanded ? 'Απόκρυψη' : 'Οδηγίες'}
         </button>
         <button
           onClick={handleDismiss}
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
           aria-label="Κλείσιμο"
         >
           <X className="h-4 w-4" aria-hidden="true" />

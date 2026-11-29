@@ -50,7 +50,7 @@ export const FaultsView: React.FC<FaultsViewProps> = ({ onOpenDetails }) => {
             // Ηλικία της βλάβης σε ημέρες (ώρα συσκευής, ανανεώνεται ανά 60″· ό,τι δεν έχει ώρα θεωρείται σημερινό).
             const days = item.faultAt ? Math.max(0, Math.floor((now - item.faultAt) / DAY_MS)) : 0;
             return (
-              <article key={item.id} className="rounded-[2px] border border-line bg-surface p-4 sm:p-5">
+              <article key={item.id} className="rounded-xl border border-line bg-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <h3 className="num-serif min-w-0 break-words text-[24px] font-semibold leading-tight text-fg">
                     {item.name}

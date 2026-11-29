@@ -21,6 +21,7 @@ import { ToastContainer } from './ToastContainer';
 import { LoginScreen } from './LoginScreen';
 import { PendingApprovalScreen } from './PendingApprovalScreen';
 import { SignupScreen } from './SignupScreen';
+import { LandingScreen } from './LandingScreen';
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 import type { StockItem } from '../types';
@@ -46,10 +47,17 @@ const tabFromUrl = (url: string): Tab | null => {
   return TABS.includes(tab as Tab) ? (tab as Tab) : null;
 };
 
+/** Η landing ανοίγει στην παραγωγή· `?screen=login|signup|landing` την παρακάμπτει, και στους emulators (τοπική χρήση, σενάρια e2e) ανοίγει η σύνδεση. */
+const initialAuthScreen = (): 'landing' | 'login' | 'signup' => {
+  const wanted = new URLSearchParams(window.location.search).get('screen');
+  if (wanted === 'landing' || wanted === 'login' || wanted === 'signup') return wanted;
+  return import.meta.env.VITE_FIREBASE_EMULATORS === 'true' ? 'login' : 'landing';
+};
+
 export const MainContent: React.FC = () => {
   const { currentUser, isAdmin, loading: authLoading, signupStatus } = useAuth();
   // Οθόνη εκτός σύνδεσης: σύνδεση ή αίτηση για νέο οργανισμό (χωρίς router).
-  const [authScreen, setAuthScreen] = useState<'login' | 'signup'>('login');
+  const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup'>(initialAuthScreen);
   const { items, filters, deleteItems, favorites } = useStock();
 
   const deepLinkTab = useRef(tabFromUrl(window.location.href));
@@ -246,6 +254,7 @@ export const MainContent: React.FC = () => {
   // σύνδεση ή αίτηση· αλλιώς η εφαρμογή.
   if (!currentUser) {
     if (signupStatus) return <PendingApprovalScreen />;
+    if (authScreen === 'landing') return <LandingScreen onSignup={() => setAuthScreen('signup')} onLogin={() => setAuthScreen('login')} />;
     return authScreen === 'signup' ? <SignupScreen onLogin={() => setAuthScreen('login')} /> : <LoginScreen onSignup={() => setAuthScreen('signup')} />;
   }
 
@@ -373,11 +382,11 @@ export const MainContent: React.FC = () => {
                     type="button"
                     onClick={toggleSelectAll}
                     disabled={displayedItems.length === 0}
-                    className="flex h-11 items-center gap-2 rounded-[2px] pr-2 text-[12px] font-medium text-fg-2 transition-colors hover:text-fg disabled:opacity-40"
+                    className="flex h-11 items-center gap-2 rounded-xl pr-2 text-[12px] font-medium text-fg-2 transition-colors hover:text-fg disabled:opacity-40"
                   >
                     <span
                       className={clsx(
-                        'grid h-5 w-5 place-items-center rounded-[2px] border transition-colors',
+                        'grid h-5 w-5 place-items-center rounded-xl border transition-colors',
                         allVisibleSelected ? 'border-fg-2 bg-surface-3 text-fg' : 'border-line-2 bg-transparent'
                       )}
                     >
@@ -391,7 +400,7 @@ export const MainContent: React.FC = () => {
                   <button
                     type="button"
                     onClick={exitSelection}
-                    className="flex h-11 items-center rounded-[2px] px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                    className="flex h-11 items-center rounded-xl px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
                   >
                     Τέλος
                   </button>
@@ -410,7 +419,7 @@ export const MainContent: React.FC = () => {
                   {items.length > 0 && (
                     <button
                       onClick={() => setSelecting(true)}
-                      className="flex h-11 items-center gap-1.5 rounded-[2px] px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+                      className="flex h-11 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
                       title="Επιλογή ειδών για διαγραφή"
                     >
                       <ListChecks className="h-4 w-4" strokeWidth={1.4} aria-hidden="true" />
@@ -420,7 +429,7 @@ export const MainContent: React.FC = () => {
 
                   <button
                     onClick={() => setIsImportOpen(true)}
-                    className="grid h-11 w-11 place-items-center rounded-[2px] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg sm:hidden"
+                    className="grid h-11 w-11 place-items-center rounded-xl text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg sm:hidden"
                     title="Εισαγωγή από αρχείο"
                     aria-label="Εισαγωγή από αρχείο"
                   >

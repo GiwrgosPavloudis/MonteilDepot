@@ -180,7 +180,7 @@ export const AccessCodesView: React.FC = () => {
       {showForm && (
         <form onSubmit={handleCreate} className="panel space-y-3 p-4 animate-fade" noValidate>
           {error && (
-            <p className="rounded-[2px] border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] font-medium text-danger">
+            <p className="rounded-xl border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] font-medium text-danger">
               {error}
             </p>
           )}
@@ -264,7 +264,7 @@ export const AccessCodesView: React.FC = () => {
                   aria-checked={role === option}
                   onClick={() => setRole(option)}
                   className={clsx(
-                    'h-11 rounded-[2px] border px-2 text-[12.5px] font-medium transition-colors',
+                    'h-11 rounded-xl border px-2 text-[12.5px] font-medium transition-colors',
                     role === option
                       ? 'border-fg-3 bg-surface-3 text-fg'
                       : 'border-line bg-surface-2 text-fg-3 hover:text-fg-2'
@@ -430,7 +430,7 @@ export const AccessCodesView: React.FC = () => {
                         e.preventDefault();
                         void handlePanelSubmit(entry.id, entry.label, open);
                       }}
-                      className="mt-2 space-y-2 rounded-[2px] border border-line bg-surface-2/60 p-2.5 animate-fade"
+                      className="mt-2 space-y-2 rounded-xl border border-line bg-surface-2/60 p-2.5 animate-fade"
                       noValidate
                     >
                       <label htmlFor={`panel-${entry.id}`} className="label">

@@ -32,7 +32,7 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
   ];
 
   const cardClass = (active: boolean) =>
-    `flex flex-col items-start gap-2 rounded-[2px] border p-4 text-left transition-colors duration-[280ms] ease-out ${
+    `flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors duration-[280ms] ease-out ${
       active ? 'border-line-2 bg-surface-3' : 'border-line bg-surface hover:bg-surface-2'
     }`;
 
@@ -74,7 +74,7 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
       </div>
 
       {/* Κινητό: segmented control */}
-      <div className="grid grid-cols-3 gap-0 rounded-[2px] border border-line-2 bg-transparent p-0 md:hidden">
+      <div className="grid grid-cols-3 gap-0 rounded-xl border border-line-2 bg-transparent p-0 md:hidden">
         {segments.map(({ id, label, count, dot }) => {
           const active = filters.status === id;
           return (
@@ -83,7 +83,7 @@ export const CompactStatsStrip: React.FC<CompactStatsStripProps> = ({
               type="button"
               aria-pressed={active}
               onClick={() => setFilters((prev) => ({ ...prev, status: id }))}
-              className={`flex h-11 items-center justify-center gap-2 rounded-[2px] text-[12.5px] font-medium transition-colors duration-[280ms] ease-out ${
+              className={`flex h-11 items-center justify-center gap-2 rounded-xl text-[12.5px] font-medium transition-colors duration-[280ms] ease-out ${
                 active ? 'bg-surface-3 text-fg' : 'text-fg-2 hover:bg-surface-2 hover:text-fg'
               }`}
             >

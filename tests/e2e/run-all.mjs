@@ -40,6 +40,7 @@ const SUITES = [
   { name: 'org-isolation', clear: true, rootFixtures: ['accessCodes', 'itemPrices', 'items', 'jobConsumables', 'jobCosts', 'jobs', 'locationStats', 'locations', 'movements', 'notificationSettings', 'userPrefs'] },
   { name: 'org-functions', clear: true },
   { name: 'remember-me', clear: true },
+  { name: 'landing' },
   { name: 'signup-screen', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'signup', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'signup-approve', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },

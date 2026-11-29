@@ -13,7 +13,7 @@ const statusLabel = (item: StockItem) => (isOutOfStock(item) ? REPORT_LABEL.out 
 const SelectBox: React.FC<{ checked: boolean }> = ({ checked }) => (
   <span
     className={clsx(
-      'grid h-5 w-5 shrink-0 place-items-center rounded-[2px] border transition-colors',
+      'grid h-5 w-5 shrink-0 place-items-center rounded-xl border transition-colors',
       checked ? 'border-fg-2 bg-surface-3 text-fg' : 'border-line-2 bg-transparent'
     )}
   >
@@ -364,7 +364,7 @@ export const OrderListView: React.FC = () => {
                     </div>
 
                     {receivingId === item.id ? (
-                      <div className="space-y-2 rounded-[2px] border border-line bg-surface-2 p-3">
+                      <div className="space-y-2 rounded-xl border border-line bg-surface-2 p-3">
                         <label className="label" htmlFor={`packages-${item.id}`}>
                           Κλειστές συσκευασίες στην αποθήκη (προαιρετικό)
                         </label>

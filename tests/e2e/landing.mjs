@@ -1,0 +1,77 @@
+// Landing Red Noir (?screen=landing): φορτώνει, τα CTA πάνε σε αίτηση / σύνδεση, καμία οριζόντια κύλιση (360px και 1280px),
+// και οι γραμματοσειρές είναι μόνο Manrope / Inter (καμία GFS Didot).
+import { mkdirSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.output');
+mkdirSync(HERE, { recursive: true });
+const APP = 'http://localhost:5273/';
+
+const results = [];
+let failures = 0;
+const check = (name, ok, detail = '') => { if (!ok) failures++; results.push(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`); };
+const save = () => writeFile(path.join(HERE, 'landing.txt'), `${results.join('\n')}\n\n${results.length - failures} επιτυχίες, ${failures} αποτυχίες`, 'utf8');
+const die = async (e) => { results.push(`✗ ΔΙΑΚΟΠΗ: ${String(e?.stack || e).split('\n').slice(0, 4).join(' ')}`); failures++; await save(); process.exit(1); };
+process.on('uncaughtException', die);
+process.on('unhandledRejection', die);
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+const seen = (page, selector, ms = 15000) => page.locator(selector).first().waitFor({ timeout: ms }).then(() => true, () => false);
+const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, true], ['1280px', { width: 1280, height: 900 }, false]]) {
+  const ctx = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile });
+  const page = await ctx.newPage();
+
+  // Χωρίς ?screen, στους emulators ανοίγει η σύνδεση (τοπική χρήση και σενάρια).
+  await page.goto(APP);
+  check(`${label}: χωρίς ?screen στους emulators ανοίγει η σύνδεση`, await seen(page, '#login-email'));
+
+  await page.goto(`${APP}?screen=landing`);
+  check(`${label}: η landing φορτώνει (τίτλος hero)`, await seen(page, 'h1:has-text("πάντα υπό")'));
+  check(`${label}: καμία οριζόντια κύλιση`, (await overflow(page)) <= 0, `${await overflow(page)}px`);
+  await page.waitForTimeout(1200);
+  check(`${label}: καμία οριζόντια κύλιση και μετά τα animations`, (await overflow(page)) <= 0);
+  for (const id of ['#how', '#features', '#start']) check(`${label}: υπάρχει η ενότητα ${id}`, (await page.locator(id).count()) === 1);
+  check(`${label}: οι 4 καταστάσεις με ελληνική ετικέτα`, (await Promise.all(['Τελείωσε', 'Λίγο έμεινε', 'Σε παραγγελία', 'Επαρκεί'].map((t) => page.locator('#features').getByText(t, { exact: true }).count()))).every((n) => n === 1));
+
+  // Γραμματοσειρές
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const families = new Set();
+    for (const el of document.querySelectorAll('body *')) families.add(getComputedStyle(el).fontFamily.split(',')[0].trim().replace(/"/g, ''));
+    const h1 = getComputedStyle(document.querySelector('h1')).fontFamily;
+    const loaded = [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, ''));
+    return { families: [...families], h1, loaded };
+  });
+  check(`${label}: μόνο Manrope / Inter / συστήματος στα στοιχεία`, fonts.families.every((f) => /^(Manrope|Inter|ui-sans-serif|ui-monospace|system-ui)$/.test(f)), fonts.families.join(', '));
+  check(`${label}: ο τίτλος σε Manrope`, /Manrope/.test(fonts.h1));
+  check(`${label}: καμία GFS Didot στα φορτωμένα fonts`, !fonts.loaded.some((f) => /didot/i.test(f)) && fonts.loaded.some((f) => f === 'Manrope'), fonts.loaded.join(', '));
+
+  // «Ζητήστε πρόσβαση» (hero) → φόρμα αίτησης
+  await page.locator('main').getByRole('button', { name: /Ζητήστε πρόσβαση/ }).first().click();
+  check(`${label}: «Ζητήστε πρόσβαση» (hero) ανοίγει την αίτηση`, await seen(page, '#signup-org'));
+  // «Σύνδεση» (hero) → login
+  await page.goto(`${APP}?screen=landing`);
+  await page.locator('main').getByRole('button', { name: /Σύνδεση/ }).first().click();
+  check(`${label}: «Σύνδεση» (hero) ανοίγει τη σύνδεση`, await seen(page, '#login-email'));
+  // Navbar
+  await page.goto(`${APP}?screen=landing`);
+  await page.locator('header').getByRole('button', { name: /Πρόσβαση|Ζητήστε πρόσβαση/ }).click();
+  check(`${label}: «Ζητήστε πρόσβαση» (navbar) ανοίγει την αίτηση`, await seen(page, '#signup-org'));
+  await page.goto(`${APP}?screen=landing`);
+  await page.locator('header').getByRole('button', { name: 'Σύνδεση' }).click();
+  check(`${label}: «Σύνδεση» (navbar) ανοίγει τη σύνδεση`, await seen(page, '#login-email'));
+  // Τελικό CTA
+  await page.goto(`${APP}?screen=landing`);
+  await page.locator('main section').last().getByRole('button', { name: /Ζητήστε πρόσβαση/ }).click();
+  check(`${label}: «Ζητήστε πρόσβαση» (τελικό CTA) ανοίγει την αίτηση`, await seen(page, '#signup-org'));
+  await ctx.close();
+}
+
+await browser.close();
+await save();
+process.exit(failures === 0 ? 0 : 1);

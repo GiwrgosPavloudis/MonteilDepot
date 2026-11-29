@@ -108,13 +108,13 @@ export const MovementsLogView: React.FC = () => {
             placeholder="Αναζήτηση σε κινήσεις ή μέλη"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="input h-12 rounded-[2px] pl-10 pr-12"
+            className="input h-12 rounded-xl pl-10 pr-12"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch('')}
-              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
+              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
               aria-label="Καθαρισμός αναζήτησης"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -133,7 +133,7 @@ export const MovementsLogView: React.FC = () => {
                 aria-pressed={active}
                 onClick={() => setTypeFilter(id)}
                 className={clsx(
-                  'flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-[2px] border px-4 text-[12.5px] font-medium transition-colors duration-[280ms] ease-out',
+                  'flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-4 text-[12.5px] font-medium transition-colors duration-[280ms] ease-out',
                   active
                     ? 'border-line-2 bg-surface-3 text-fg'
                     : 'border-line-2 bg-transparent text-fg-2 hover:bg-surface-3 hover:text-fg'
