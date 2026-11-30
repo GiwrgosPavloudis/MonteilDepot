@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { PageHeader } from './PageHeader';
-import { AlertTriangle, Trash2 } from 'lucide-react';
+import { AlertTriangle, Loader2, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 
 import { useAuth } from '../context/AuthContext';
@@ -8,7 +8,7 @@ import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
 import { formatAmount, formatCost, JOB_STATUS_LABEL, periodBounds, summarizeBottles, usageOf, workerSizeSuggestions } from '../lib/consumption';
 import { formatReportTime } from '../lib/stockStatus';
-import type { Job, JobConsumable } from '../types';
+import type { Job, JobConsumable, JobLocation } from '../types';
 import { JobDetailsSheet } from './JobDetailsSheet';
 
 type Section = 'jobs' | 'locations' | 'usage';
@@ -114,9 +114,30 @@ const JobsSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails })
 };
 
 const LocationsSection: React.FC = () => {
-  const { locations, addLocation, setLocationActive } = useJobs();
+  const { isAdmin } = useAuth();
+  const { showToast } = useStock();
+  const { locations, addLocation, setLocationActive, deleteLocation } = useJobs();
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<JobLocation | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const confirmDelete = async () => {
+    if (!pendingDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteLocation(pendingDelete.id);
+      // Το έργο φεύγει από τη λίστα μόνο του, από τον listener της Firestore.
+      showToast(`Το έργο «${pendingDelete.name}» διαγράφηκε`);
+      setPendingDelete(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Η διαγραφή απέτυχε.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const add = (event: React.FormEvent) => {
     event.preventDefault();
@@ -159,9 +180,49 @@ const LocationsSection: React.FC = () => {
               >
                 {location.active ? 'Απενεργοποίηση' : 'Ενεργοποίηση'}
               </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError('');
+                    setPendingDelete(location);
+                  }}
+                  className="btn btn-danger h-11 shrink-0 px-2.5 text-[12px]"
+                >
+                  Διαγραφή
+                </button>
+              )}
             </div>
           ))}
         </section>
+      )}
+
+      {isAdmin && pendingDelete && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
+          <div
+            role="alertdialog"
+            aria-label="Διαγραφή έργου"
+            className="w-full max-w-sm space-y-4 rounded-t-[2px] border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] animate-sheet sm:rounded-xl"
+          >
+            <p className="text-[14px] leading-6 text-fg">
+              Διαγραφή έργου «{pendingDelete.name}»; Η ενέργεια δεν αναιρείται.
+            </p>
+            {deleteError && (
+              <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] leading-5 text-danger">
+                {deleteError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={deleting} onClick={() => setPendingDelete(null)} className="btn btn-ghost h-11">
+                Ακύρωση
+              </button>
+              <button type="button" disabled={deleting} onClick={() => void confirmDelete()} className="btn btn-danger h-11">
+                {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.4} />}
+                <span>Διαγραφή</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

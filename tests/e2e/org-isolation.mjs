@@ -206,6 +206,11 @@ const A_LOC = `a-loc-${rand()}`;
 const A_JOB = `a-job-${rand()}`;
 const A_BOTTLE = `a-bottle-${rand()}`;
 check('Εργάτης: νέο έργο μόνο με όνομα', (await create(aWorker, orgFs(A), 'locations', A_LOC, { name: S('Έργο Α'), address: S(''), active: { booleanValue: true }, createdBy: S(aWorker.uid) })) === 200);
+check('Διαχειριστής: Απενεργοποίηση έργου (update active)', (await update(aAdmin, `${orgFs(A)}/locations/${A_LOC}`, { active: { booleanValue: false } })) === 200);
+check('Διαχειριστής: ΔΕΝ σβήνει έργο από τον client (μόνο η callable deleteLocation)', (await remove(aAdmin, `${orgFs(A)}/locations/${A_LOC}`)) === 403);
+check('Εργάτης: δεν σβήνει έργο', (await remove(aWorker, `${orgFs(A)}/locations/${A_LOC}`)) === 403);
+check('…και το έργο υπάρχει ακόμη', (await getDoc(aAdmin, `${orgFs(A)}/locations/${A_LOC}`)) === 200);
+await update(aAdmin, `${orgFs(A)}/locations/${A_LOC}`, { active: { booleanValue: true } });
 {
   // Όρια κειμένων (SEC4 §4): όνομα έργου ≤ 80, διεύθυνση ≤ 200, productName ≤ 120 και string.
   const jobAndBottle = (jobId, bottleId, { locationName = 'Έργο Α', locationAddress = S(''), productName = S('Υγρό Α') } = {}) => [

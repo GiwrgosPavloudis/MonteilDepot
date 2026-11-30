@@ -17,8 +17,10 @@ import {
 import type { DocumentData, DocumentSnapshot } from 'firebase/firestore';
 import { dataCollection, dataDoc, jobPhotoPath, jobPhotoRef } from '../lib/firestorePaths';
 import { getMetadata, uploadBytes } from 'firebase/storage';
+import { FirebaseError } from 'firebase/app';
+import { httpsCallable } from 'firebase/functions';
 
-import { db, storage } from '../lib/firebase';
+import { db, functions, storage } from '../lib/firebase';
 import { consumedFor, rejectedBottlesMessage } from '../lib/consumption';
 import { parseMeasureMode } from '../lib/measure';
 import { compressPhoto, deleteLocalPhoto, loadLocalPhoto, savePhotoLocally } from '../lib/jobPhotos';
@@ -39,6 +41,8 @@ interface JobsContextType {
   locationHistory: (locationId: string, productId: string) => number[];
   addLocation: (name: string, address: string) => void;
   setLocationActive: (id: string, active: boolean) => void;
+  /** Οριστική διαγραφή (callable, μόνο Διαχειριστής). Απορρίπτεται με το μήνυμα του server, π.χ. όταν το έργο έχει εργασίες. */
+  deleteLocation: (id: string) => Promise<void>;
   addJob: (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>) => void;
   deleteJob: (id: string) => void;
   /** Νέο έργο με όνομα (όλοι οι ρόλοι). Το id βγαίνει από το όνομα, ώστε να μη γίνεται διπλό. */
@@ -273,6 +277,20 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     updateDoc(dataDoc(db, orgId, 'locations', id), { active }).catch(reportError);
   };
 
+  const deleteLocation = async (id: string) => {
+    try {
+      await httpsCallable<{ id: string }, { ok: boolean }>(functions, 'deleteLocation')({ id });
+    } catch (err) {
+      const code = err instanceof FirebaseError ? err.code.replace(/^functions\//, '') : '';
+      if (['failed-precondition', 'permission-denied', 'not-found', 'invalid-argument'].includes(code)) {
+        // Το SDK κολλά τον κωδικό HTTP στο τέλος του μηνύματος («… [400]»).
+        throw new Error((err as FirebaseError).message.replace(/\s*\[\d{3}\]$/, ''));
+      }
+      console.warn('deleteLocation failed:', err);
+      throw new Error('Η διαγραφή απέτυχε. Ελέγξτε τη σύνδεση.');
+    }
+  };
+
   const addJob = (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>) => {
     const base = {
       locationId: location.id,
@@ -488,6 +506,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
         locationHistory,
         addLocation,
         setLocationActive,
+        deleteLocation,
         addJob,
         deleteJob,
         createProject,

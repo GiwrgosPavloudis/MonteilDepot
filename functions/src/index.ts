@@ -29,6 +29,8 @@ import type { Role, Store } from './shared.js';
 export * from './notifications.js';
 // Κατανάλωση ανά εργασία: σύνολα, ένδειξη ανωμαλίας, ιστορικό τοποθεσίας.
 export * from './jobs.js';
+// Οριστική διαγραφή έργου χωρίς συνδεδεμένες εγγραφές.
+export * from './locations.js';
 // Αίτηση εγγραφής χωρίς σύνδεση (signupRequests, όριο ανά IP).
 export * from './signup.js';
 // Email στον ιδιοκτήτη για κάθε νέα αίτηση εγγραφής.

@@ -166,6 +166,35 @@ check('…και μετά ούτε ο Β υποβιβάζει τον τελευ�
 check('Η αλλαγή ρόλου δεν έγραψε τίποτα στο root', (await ownerList(`${DB}/accessCodes`)).length === 0);
 check('Ο Β ξαναδίνει τον ρόλο', outcome(await call('setAccessCodeRole', { id: bAdmin2.uid, role: 'admin' }, bAdmin.token)) === 'OK');
 
+// ── 2β. Διαγραφή έργου ──
+section('deleteLocation');
+const LOC_EMPTY = `del-empty-${rand()}`;
+const LOC_USED = `del-used-${rand()}`;
+const locFields = (name) => ({ name: S(name), address: S(''), active: { booleanValue: false }, createdBy: S(aAdmin.uid) });
+await ownerPut(`${orgFs(A)}/locations/${LOC_EMPTY}`, locFields('Κενό έργο'));
+await ownerPut(`${orgFs(A)}/locationStats/${LOC_EMPTY}`, { products: { mapValue: { fields: {} } } });
+await ownerPut(`${orgFs(A)}/locations/${LOC_USED}`, locFields('Έργο με εργασίες'));
+await ownerPut(`${orgFs(A)}/jobs/del-job-${LOC_USED}`, { locationId: S(LOC_USED), locationName: S('Έργο με εργασίες'), workerId: S(aWorker.uid), workerName: S('Μαρία'), status: S('assigned') });
+await ownerPut(`${orgFs(A)}/jobConsumables/del-bottle-${LOC_USED}`, { jobId: S(`del-job-${LOC_USED}`), workerId: S(aWorker.uid), locationId: S(LOC_USED), productId: S('x'), productName: S('Υγρό'), packageSizeSnapshot: I(1000), remainingFraction: NULL, consumedAmount: NULL });
+const exists = async (org, coll, id) => Boolean(await ownerGet(`${orgFs(org)}/${coll}/${id}`));
+
+const workerDelete = await call('deleteLocation', { id: LOC_EMPTY }, aWorker.token);
+check('Εργάτης → permission-denied', outcome(workerDelete) === 'PERMISSION_DENIED', workerDelete.error?.message);
+check('…και το έργο υπάρχει ακόμη', await exists(A, 'locations', LOC_EMPTY));
+check('Χωρίς σύνδεση → unauthenticated', outcome(await call('deleteLocation', { id: LOC_EMPTY })) === 'UNAUTHENTICATED');
+check('Χωρίς id → invalid-argument', outcome(await call('deleteLocation', {}, aAdmin.token)) === 'INVALID_ARGUMENT');
+check('Διαχειριστής του Β δεν βρίσκει έργο του Α (not-found, τίποτα δεν σβήνεται)', outcome(await call('deleteLocation', { id: LOC_EMPTY }, bAdmin.token)) === 'NOT_FOUND' && (await exists(A, 'locations', LOC_EMPTY)));
+
+const usedDelete = await call('deleteLocation', { id: LOC_USED }, aAdmin.token);
+check('Έργο με εργασία και μπουκάλι → failed-precondition', outcome(usedDelete) === 'FAILED_PRECONDITION', usedDelete.error?.message);
+check('…με μήνυμα που λέει τι βρέθηκε (μόνο πλήθη > 0)', usedDelete.error?.message === 'Το έργο έχει 1 εργασία και 1 μπουκάλι. Απενεργοποιήστε το αντί να το διαγράψετε.', usedDelete.error?.message);
+check('…και δεν σβήστηκε τίποτα', (await exists(A, 'locations', LOC_USED)) && (await exists(A, 'jobs', `del-job-${LOC_USED}`)) && (await exists(A, 'jobConsumables', `del-bottle-${LOC_USED}`)));
+
+const emptyDelete = await call('deleteLocation', { id: LOC_EMPTY }, aAdmin.token);
+check('Διαχειριστής σβήνει κενό έργο', outcome(emptyDelete) === 'OK', emptyDelete.error?.message);
+check('…σβήστηκαν το έργο και το locationStats του', !(await exists(A, 'locations', LOC_EMPTY)) && !(await exists(A, 'locationStats', LOC_EMPTY)));
+check('Δεύτερη διαγραφή → not-found', outcome(await call('deleteLocation', { id: LOC_EMPTY }, aAdmin.token)) === 'NOT_FOUND');
+
 // ── 3. Triggers ──
 section('Triggers: αναφορά «Τελείωσε»');
 // Κάθε Διαχειριστής, και των δύο οργανισμών, έχει μία συσκευή: ο Β θα ήταν έγκυρος παραλήπτης αν διέρρεε κάτι.

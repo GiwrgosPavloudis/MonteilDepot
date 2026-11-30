@@ -505,8 +505,9 @@ service cloud.firestore {
 
       match /locations/{locationId} {
         allow read: if inOrg(orgId);
-        allow write: if isOrgAdmin(orgId);
-        allow create: if canCreateLocation(orgId);
+        // Καμία διαγραφή από client: το έργο σβήνεται μόνο από την callable deleteLocation (ελέγχει τις συνδεδεμένες εγγραφές).
+        allow create: if isOrgAdmin(orgId) || canCreateLocation(orgId);
+        allow update: if isOrgAdmin(orgId);
       }
 
       // Ιστορικό κατανάλωσης ανά έργο (μέσος όρος για την προειδοποίηση): μόνο server.
