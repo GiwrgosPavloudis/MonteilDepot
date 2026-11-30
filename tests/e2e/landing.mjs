@@ -51,7 +51,7 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
   check(`${label}: ο τίτλος σε Manrope`, /Manrope/.test(fonts.h1));
   check(`${label}: καμία GFS Didot στα φορτωμένα fonts`, !fonts.loaded.some((f) => /didot/i.test(f)) && fonts.loaded.some((f) => f === 'Manrope'), fonts.loaded.join(', '));
 
-  // «Κλείστε παρουσίαση»: εξωτερικός σύνδεσμος κρατήσεων, χωρίς mailto και χωρίς αίτηση εγγραφής
+  // «Κλείστε συνάντηση»: εξωτερικός σύνδεσμος κρατήσεων, χωρίς mailto και χωρίς αίτηση εγγραφής
   const BOOKING = 'https://cal.com/monteildepot/parousiasi';
   const links = await page.locator(`a[href="${BOOKING}"]`).count();
   check(`${label}: 3 σύνδεσμοι κρατήσεων (navbar, hero, τελικό CTA)`, links === 3, String(links));
@@ -74,11 +74,11 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
   check(`${label}: υπάρχει ενότητα #faq με 5 ερωτήσεις`, (await page.locator('#faq details').count()) === 5);
   const burger = page.getByRole('button', { name: 'Μενού' });
   const linksVisible = await Promise.all(['Πώς λειτουργεί', 'Πώς ξεκινάτε', 'Συχνές ερωτήσεις'].map((t) => nav.getByRole('link', { name: t }).isVisible()));
-  const pill = nav.getByRole('link', { name: 'Κλείστε παρουσίαση' });
+  const pill = nav.getByRole('link', { name: 'Κλείστε συνάντηση' });
   if (!mobile) {
     check(`${label}: σύνδεσμοι «Πώς λειτουργεί», «Πώς ξεκινάτε», «Συχνές ερωτήσεις» ορατοί`, linksVisible.every(Boolean));
     check(`${label}: δεν υπάρχει ☰`, !(await burger.isVisible()));
-    check(`${label}: «Σύνδεση» και pill «Κλείστε παρουσίαση» ορατά`, (await nav.getByRole('button', { name: 'Σύνδεση' }).isVisible()) && (await pill.isVisible()));
+    check(`${label}: «Σύνδεση» και pill «Κλείστε συνάντηση» ορατά`, (await nav.getByRole('button', { name: 'Σύνδεση' }).isVisible()) && (await pill.isVisible()));
   } else {
     check(`${label}: σύνδεσμοι κρυμμένοι, ☰ ορατό`, !linksVisible.some(Boolean) && (await burger.isVisible()));
     check(`${label}: το pill κρύβεται στα 360px`, !(await pill.isVisible()));
@@ -90,7 +90,7 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
     const bg = await menu.evaluate((el) => getComputedStyle(el).backgroundColor);
     check(`${label}: το πάνελ έχει συμπαγές φόντο`, /^rgb\(/.test(bg), bg);
     const items = await menu.locator('a, button').allInnerTexts();
-    check(`${label}: περιεχόμενο πάνελ με σειρά`, items.map((t) => t.trim()).join('|') === 'Πώς λειτουργεί|Πώς ξεκινάτε|Συχνές ερωτήσεις|Σύνδεση|Κλείστε παρουσίαση', items.join('|'));
+    check(`${label}: περιεχόμενο πάνελ με σειρά`, items.map((t) => t.trim()).join('|') === 'Πώς λειτουργεί|Πώς ξεκινάτε|Συχνές ερωτήσεις|Σύνδεση|Κλείστε συνάντηση', items.join('|'));
     check(`${label}: το πάνελ έχει σύνδεσμο κρατήσεων`, (await menu.locator(`a[href="${BOOKING}"]`).count()) === 1);
     check(`${label}: καμία οριζόντια κύλιση με ανοιχτό μενού`, (await overflow(page)) <= 0);
     await menu.getByRole('link', { name: 'Πώς ξεκινάτε' }).click();
@@ -110,14 +110,22 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
   check(`${label}: κάθε πρόταση σε μία γραμμή (καμία ορφανή λέξη)`, lines.every((n) => n === 1), lines.join(','));
   check(`${label}: καμία παρένθεση λίστας μορφών στο hero`, !(await page.locator('main section').first().innerText()).includes('('));
   // «Σύνδεση» (hero) → login
-  await page.goto(`${APP}?screen=landing`);
-  await page.locator('main').getByRole('button', { name: /Σύνδεση/ }).first().click();
-  check(`${label}: «Σύνδεση» (hero) ανοίγει τη σύνδεση`, await seen(page, '#login-email'));
+  // Νέο page ανά βήμα (καθαρό ιστορικό): goto στο ίδιο URL μετά από κλικ στη σύνδεση είναι επαναφόρτωση και κρατά την οθόνη σύνδεσης.
+  // Το viewport ορίζεται στο context, άρα τα νέα pages το κληρονομούν· ελέγχεται παρακάτω.
+  const heroPage = await ctx.newPage();
+  await heroPage.goto(`${APP}?screen=landing`);
+  await heroPage.locator('main').getByRole('button', { name: /Σύνδεση/ }).first().click();
+  check(`${label}: «Σύνδεση» (hero) ανοίγει τη σύνδεση`, await seen(heroPage, '#login-email'));
+  await heroPage.close();
   // Navbar
-  await page.goto(`${APP}?screen=landing`);
-  if (!mobile) await page.locator('header').getByRole('button', { name: 'Σύνδεση' }).click();
-  else { await page.getByRole('button', { name: 'Μενού' }).click(); await page.locator('#ld-menu').getByRole('button', { name: 'Σύνδεση' }).click(); }
-  check(`${label}: «Σύνδεση» (navbar) ανοίγει τη σύνδεση`, await seen(page, '#login-email'));
+  const navPage = await ctx.newPage();
+  await navPage.goto(`${APP}?screen=landing`);
+  const navWidth = await navPage.evaluate(() => window.innerWidth);
+  check(`${label}: το page του navbar έχει πλάτος ${viewport.width}px`, navWidth === viewport.width, `${navWidth}px`);
+  if (!mobile) await navPage.locator('header').getByRole('button', { name: 'Σύνδεση' }).click();
+  else { await navPage.getByRole('button', { name: 'Μενού' }).click(); await navPage.locator('#ld-menu').getByRole('button', { name: 'Σύνδεση' }).click(); }
+  check(`${label}: «Σύνδεση» (navbar) ανοίγει τη σύνδεση`, await seen(navPage, '#login-email'));
+  await navPage.close();
   await ctx.close();
 }
 

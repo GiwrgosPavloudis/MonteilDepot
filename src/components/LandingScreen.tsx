@@ -3,7 +3,7 @@ import { ArrowRight, BellRing, CalendarCheck, ClipboardList, FileBarChart, Histo
 import { LogoMark, Wordmark } from './LogoMark';
 import { StatusPill } from './StatusPill';
 
-/** Σύνδεσμος κρατήσεων της παρουσίασης (cal.com). Χωρίς fallback σε mailto. */
+/** Σύνδεσμος κρατήσεων της συνάντησης (cal.com). Χωρίς fallback σε mailto. */
 export const BOOKING_URL = 'https://cal.com/monteildepot/parousiasi';
 
 interface LandingScreenProps {
@@ -51,7 +51,7 @@ const Reveal: React.FC<{ step?: number; className?: string; children: React.Reac
   </div>
 );
 
-/** Landing Red Noir: εμφανίζεται πριν τη σύνδεση. Η «Κλείστε παρουσίαση» ανοίγει τον σύνδεσμο κρατήσεων, η «Σύνδεση» την είσοδο. */
+/** Landing Red Noir: εμφανίζεται πριν τη σύνδεση. Η «Κλείστε συνάντηση» ανοίγει τον σύνδεσμο κρατήσεων, η «Σύνδεση» την είσοδο. */
 export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
@@ -93,7 +93,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
             Σύνδεση
           </button>
           <BookingLink className="btn btn-outline h-11 rounded-full px-4 text-[11px] font-bold uppercase tracking-[0.12em] max-[600px]:hidden">
-            Κλείστε παρουσίαση
+            Κλείστε συνάντηση
             <ArrowRight size={14} aria-hidden="true" />
           </BookingLink>
           <button
@@ -117,7 +117,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
             Σύνδεση
           </button>
           <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" onClick={closeMenu} className="btn btn-primary mt-1 h-12 w-full">
-            Κλείστε παρουσίαση
+            Κλείστε συνάντηση
           </a>
         </div>
       )}
@@ -156,7 +156,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
         <Reveal step={3} className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <span className="ld-conic rounded-full p-px">
             <BookingLink className="btn h-[52px] rounded-full bg-black px-7 text-[14px] text-fg">
-              Κλείστε παρουσίαση <CalendarCheck size={16} aria-hidden="true" />
+              Κλείστε συνάντηση <CalendarCheck size={16} aria-hidden="true" />
             </BookingLink>
           </span>
           <button type="button" onClick={onLogin} className="btn btn-outline h-[52px] rounded-full bg-surface-2 px-7 text-[14px]">
@@ -275,7 +275,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
         <h2 className="font-serif mt-4 text-[clamp(1.75rem,5vw,3rem)] font-extrabold leading-[1.1] tracking-[-0.045em]">Έτοιμοι να δείτε το απόθεμά σας;</h2>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <BookingLink className="btn btn-primary h-[52px] px-7 text-[14px]">
-            Κλείστε παρουσίαση <ArrowRight size={16} aria-hidden="true" />
+            Κλείστε συνάντηση <ArrowRight size={16} aria-hidden="true" />
           </BookingLink>
           <button type="button" onClick={onLogin} className="btn btn-outline h-[52px] rounded-full px-7 text-[14px]">
             Σύνδεση
