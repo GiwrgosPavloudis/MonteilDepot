@@ -144,7 +144,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2px] border border-line bg-surface animate-sheet sm:rounded-[2px]">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2px] border border-line bg-surface animate-sheet sm:rounded-xl">
         {/* Header */}
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
           <h2 className="text-[13px] font-medium text-fg">
@@ -152,7 +152,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
           </h2>
           <button
             onClick={onClose}
-            className="grid h-7 w-7 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+            className="grid h-7 w-7 place-items-center rounded-xl text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
             aria-label="Κλείσιμο"
           >
             <X className="h-4 w-4" />
@@ -163,7 +163,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
             {error && (
-              <p className="rounded-[2px] border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] font-medium text-danger">
+              <p className="rounded-xl border border-danger/30 bg-danger/10 px-2.5 py-2 text-[11.5px] font-medium text-danger">
                 {error}
               </p>
             )}
@@ -270,7 +270,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({ isOpen, onClose, itemToEdi
             )}
 
             {kind === 'consumable' && measureMode !== 'equipment' && (
-              <div className="space-y-2 rounded-[2px] border border-line p-3">
+              <div className="space-y-2 rounded-xl border border-line p-3">
                 <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[13px] text-fg">
                   <input
                     type="checkbox"

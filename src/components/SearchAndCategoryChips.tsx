@@ -38,7 +38,7 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
 
   const chipClass = (active: boolean) =>
     clsx(
-      'flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border px-3.5 text-[12px] font-medium transition-colors duration-[280ms] ease-out',
+      'flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-[12px] font-medium transition-colors duration-[280ms] ease-out',
       active
         ? 'border-line-2 bg-surface-3 text-fg'
         : 'border-line-2 bg-transparent text-fg-2 hover:bg-surface-3 hover:text-fg'
@@ -68,7 +68,7 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
           {filters.search ? (
             <button
               onClick={() => setFilters((prev) => ({ ...prev, search: '' }))}
-              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-[2px] text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
+              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg"
               aria-label="Καθαρισμός αναζήτησης"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -76,7 +76,7 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
           ) : (
             <kbd
               aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 hidden h-6 min-w-6 -translate-y-1/2 place-items-center rounded-[2px] border border-line-2 px-1.5 font-sans text-[11px] font-semibold text-fg-3 sm:grid"
+              className="pointer-events-none absolute right-3 top-1/2 hidden h-6 min-w-6 -translate-y-1/2 place-items-center rounded-xl border border-line-2 px-1.5 font-sans text-[11px] font-semibold text-fg-3 sm:grid"
             >
               /
             </kbd>
@@ -88,7 +88,7 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
         <div
           role="group"
           aria-label="Συχνά ή όλα τα είδη"
-          className="hidden h-12 shrink-0 items-center gap-1 rounded-[2px] border border-line-2 bg-transparent p-1 sm:flex"
+          className="hidden h-12 shrink-0 items-center gap-1 rounded-xl border border-line-2 bg-transparent p-1 sm:flex"
         >
           {[
             { id: 'fav', label: 'Συχνά', active: favoritesActive, category: FAVORITES_CATEGORY as ItemCategory },
@@ -100,7 +100,7 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
               aria-pressed={active}
               onClick={() => setFilters((prev) => ({ ...prev, category }))}
               className={clsx(
-                'h-full rounded-[2px] px-4 text-[12.5px] font-medium transition-colors duration-[280ms] ease-out',
+                'h-full rounded-xl px-4 text-[12.5px] font-medium transition-colors duration-[280ms] ease-out',
                 active ? 'bg-surface-3 text-fg' : 'text-fg-2 hover:text-fg'
               )}
             >
@@ -114,7 +114,7 @@ export const SearchAndCategoryChips: React.FC<SearchAndCategoryChipsProps> = ({
         {onRefresh && !isEmpty && (
           <button
             onClick={onRefresh}
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-[2px] border border-line-2 bg-surface text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-line-2 bg-surface text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg"
             title="Επαναφορά σειράς"
             aria-label="Επαναφορά σειράς"
           >

@@ -6,10 +6,10 @@ interface LogoMarkProps {
   className?: string;
 }
 
-/** Το μονόγραμμα Monteil Noir: διπλός δακτύλιος με Μ, σε χρυσό. Διακοσμητικό (aria-hidden)· το όνομα το λέει το Wordmark. */
+/** Το σήμα Red Noir: κόκκινος ρόμβος με στρογγυλεμένες γωνίες. Διακοσμητικό (aria-hidden)· το όνομα το λέει το Wordmark. */
 export const LogoMark: React.FC<LogoMarkProps> = ({ width = 32, className }) => (
   <svg
-    viewBox="0 0 100 100"
+    viewBox="0 0 32 32"
     width={width}
     height={width}
     xmlns="http://www.w3.org/2000/svg"
@@ -17,9 +17,8 @@ export const LogoMark: React.FC<LogoMarkProps> = ({ width = 32, className }) => 
     focusable="false"
     className={className}
   >
-    <circle cx="50" cy="50" r="47" fill="none" className="stroke-gold" strokeWidth="2.4" />
-    <circle cx="50" cy="50" r="41" fill="none" className="stroke-gold" strokeWidth="1.2" />
-    <path d="M27 69V31l11.5 22L50 31v38M50 31l23 38V31" fill="none" className="stroke-gold" strokeWidth="3.2" />
+    <path d="M16 3.5 28.5 16 16 28.5 3.5 16Z" className="fill-accent stroke-accent" strokeWidth="3" strokeLinejoin="round" />
+    <path d="M16 10.5 21.5 16 16 21.5 10.5 16Z" fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="1.2" strokeLinejoin="round" />
   </svg>
 );
 
@@ -29,12 +28,12 @@ interface WordmarkProps {
   className?: string;
 }
 
-/** «Monteil Depot» σε GFS Didot, χρώμα Papier. */
+/** «MonteilDepot» σε Manrope 700, λευκό. */
 export const Wordmark: React.FC<WordmarkProps> = ({ size = 21, className }) => (
   <span
-    className={`inline-block whitespace-nowrap font-serif leading-none text-fg ${className ?? ''}`}
+    className={`inline-block whitespace-nowrap font-serif font-bold tracking-[-0.04em] leading-none text-fg ${className ?? ''}`}
     style={{ fontSize: size }}
   >
-    Monteil Depot
+    MonteilDepot
   </span>
 );

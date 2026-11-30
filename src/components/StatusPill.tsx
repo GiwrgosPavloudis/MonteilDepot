@@ -2,31 +2,31 @@ import React from 'react';
 
 export type PillKind = 'low' | 'out' | 'ok' | 'pending';
 
-// Κάθε κατάσταση έχει δικό της σχήμα: ρόμβος 6px (τετράγωνο με rotate 45deg) ή κύκλος 7px. Χωρίς χρωματιστά φόντα.
+// Red Noir: σχήμα + ένταση + ελληνική ετικέτα, ποτέ μόνο χρώμα. Κουκκίδα 8px.
 const KINDS: Record<PillKind, { mark: React.ReactNode; text: string; markColor: string }> = {
   ok: {
-    // Επαρκεί: ρόμβος με περίγραμμα --text-3, κείμενο --text-3
-    mark: <span className="diamond" />,
-    markColor: 'var(--color-fg-3)',
-    text: 'text-fg-3',
+    // Επαρκεί: γεμάτη γκρι κουκκίδα
+    mark: <span className="diamond diamond-filled" />,
+    markColor: 'var(--color-ok)',
+    text: 'text-fg-2',
   },
   low: {
-    // Λίγο έμεινε: ρόμβος cognac-light, κείμενο --low
+    // Λίγο έμεινε: κόκκινος δακτύλιος, ανοιχτό κείμενο
     mark: <span className="diamond" />,
-    markColor: 'var(--color-accent)',
+    markColor: 'var(--color-danger)',
     text: 'text-warn',
   },
   out: {
-    // Τελείωσε: γεμάτος ρόμβος --text, κείμενο --text
-    mark: <span className="diamond diamond-filled" />,
-    markColor: 'var(--color-fg)',
-    text: 'text-fg',
+    // Τελείωσε: γεμάτη κόκκινη κουκκίδα με απαλή λάμψη, κόκκινο κείμενο
+    mark: <span className="diamond diamond-filled dot-glow" />,
+    markColor: 'var(--color-danger)',
+    text: 'text-danger',
   },
   pending: {
-    // Αναμένεται παραλαβή: κύκλος 7px με περίγραμμα --text-2
-    mark: <span className="inline-block h-[7px] w-[7px] shrink-0 rounded-full border border-current" />,
-    markColor: 'var(--color-fg-2)',
-    text: 'text-fg-2',
+    // Σε παραγγελία: διακεκομμένος γκρι δακτύλιος, αχνό κείμενο
+    mark: <span className="inline-block h-2 w-2 shrink-0 rounded-full border-[1.5px] border-dashed border-current" />,
+    markColor: 'var(--color-fg-3)',
+    text: 'text-fg-3',
   },
 };
 

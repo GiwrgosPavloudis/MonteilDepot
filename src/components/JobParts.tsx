@@ -51,7 +51,7 @@ export const BottleCard: React.FC<{
                 disabled={!onRemaining}
                 onClick={() => onRemaining?.(option.value)}
                 className={clsx(
-                  'h-12 min-w-0 rounded-[2px] border text-[12px] font-medium transition-colors',
+                  'h-12 min-w-0 rounded-xl border text-[12px] font-medium transition-colors',
                   active && 'border-accent bg-surface-3 text-fg',
                   !active && onRemaining && 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
                   !active && !onRemaining && 'border-line bg-surface-2 text-fg-3'
@@ -92,7 +92,7 @@ export const BottleCard: React.FC<{
               disabled={!onRemaining}
               onClick={() => onRemaining?.(option.value)}
               className={clsx(
-                'h-12 min-w-0 rounded-[2px] border text-[12px] font-medium transition-colors',
+                'h-12 min-w-0 rounded-xl border text-[12px] font-medium transition-colors',
                 active && 'border-accent bg-surface-3 text-fg',
                 !active && onRemaining && 'border-line bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
                 !active && !onRemaining && 'border-line bg-surface-2 text-fg-3'
@@ -194,7 +194,7 @@ export const AnomalyCard: React.FC<{ productName: string; consumed: number; aver
   consumed,
   average,
 }) => (
-  <div role="status" data-anomaly={productName} className="rounded-[2px] border border-warn/50 bg-warn/10 px-3 py-2.5">
+  <div role="status" data-anomaly={productName} className="rounded-xl border border-warn/50 bg-warn/10 px-3 py-2.5">
     <p className="flex items-center gap-1.5 text-[13px] font-medium text-warn">
       <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.4} />
       Πάνω από το συνηθισμένο
@@ -224,8 +224,8 @@ export const JobStepHeader: React.FC<{
           </button>
         )}
         <div className="flex w-[220px] max-w-full gap-1.5" role="presentation" aria-hidden="true">
-          <span className="h-1 flex-1 rounded-[2px] bg-accent" />
-          <span className={`h-1 flex-1 rounded-[2px] ${current === 2 ? 'bg-accent' : 'bg-line-2'}`} />
+          <span className="h-1 flex-1 rounded-xl bg-accent" />
+          <span className={`h-1 flex-1 rounded-xl ${current === 2 ? 'bg-accent' : 'bg-line-2'}`} />
         </div>
       </div>
       <p data-step-indicator className="eyebrow mt-4">{indicator}</p>

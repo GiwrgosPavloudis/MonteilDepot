@@ -54,9 +54,9 @@ const ProjectField: React.FC<{
             id="job-project"
             readOnly
             value={selected.name}
-            className="input h-12 rounded-[2px] border-accent bg-accent/[0.06] pl-11 pr-12 text-[15px] font-semibold"
+            className="input h-12 rounded-xl border-accent bg-accent/[0.06] pl-11 pr-12 text-[15px] font-semibold"
           />
-          <span className="pointer-events-none absolute left-3 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-[2px] bg-accent text-canvas">
+          <span className="pointer-events-none absolute left-3 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-xl bg-accent text-canvas">
             <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
           </span>
           <button
@@ -94,13 +94,13 @@ const ProjectField: React.FC<{
           if (exact) pick(exact);
           else create();
         }}
-        className="input h-12 rounded-[2px]"
+        className="input h-12 rounded-xl"
       />
       <div id="job-project-list" role="radiogroup" aria-label="Έργα" className="mt-3 space-y-2">
         {suggestions.map((location) => (
           <label
             key={location.id}
-            className="relative flex min-h-[68px] cursor-pointer items-center gap-3 rounded-[2px] border border-line bg-surface px-4 py-3 text-left transition-colors hover:bg-surface-2 has-[:checked]:border-accent has-[:checked]:bg-accent/[0.06] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-2"
+            className="relative flex min-h-[68px] cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-left transition-colors hover:bg-surface-2 has-[:checked]:border-accent has-[:checked]:bg-accent/[0.06] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-2"
           >
             <input
               type="radio"
@@ -110,7 +110,7 @@ const ProjectField: React.FC<{
               onChange={() => pick(location)}
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             />
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[2px] border border-line-2 bg-surface-2 text-fg-2">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line-2 bg-surface-2 text-fg-2">
               <MapPin className="h-5 w-5" strokeWidth={1.4} aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
@@ -126,7 +126,7 @@ const ProjectField: React.FC<{
             role="option"
             aria-selected={false}
             onClick={create}
-            className="flex min-h-12 w-full items-center gap-2 rounded-[2px] border border-dashed border-line-2 px-4 py-2 text-left text-[14px] font-semibold text-fg transition-colors hover:bg-surface-2"
+            className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-dashed border-line-2 px-4 py-2 text-left text-[14px] font-semibold text-fg transition-colors hover:bg-surface-2"
           >
             <Plus className="h-4 w-4 shrink-0 text-fg-2" strokeWidth={1.4} aria-hidden="true" />
             <span className="min-w-0 truncate">Νέο έργο «{query.trim()}»</span>
@@ -156,7 +156,7 @@ const LastSubmissionCard: React.FC<{
   ].filter(Boolean).join(' · ');
 
   return (
-    <section data-last-submission className="overflow-hidden rounded-[2px] border border-line bg-surface">
+    <section data-last-submission className="overflow-hidden rounded-xl border border-line bg-surface">
       <button
         type="button"
         aria-expanded={open}
@@ -300,7 +300,7 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
         </>
       ) : (
         <>
-          <section aria-disabled data-steps-disabled className="rounded-[2px] border border-line bg-surface px-4 py-3 opacity-60">
+          <section aria-disabled data-steps-disabled className="rounded-xl border border-line bg-surface px-4 py-3 opacity-60">
             <p className="eyebrow text-fg-3!">Βήμα 1 από 2 · Check-in</p>
             <p className="mt-1 text-[13px] text-fg-3">Διαλέξτε έργο για να ξεκινήσετε.</p>
           </section>

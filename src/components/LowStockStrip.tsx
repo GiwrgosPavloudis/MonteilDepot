@@ -25,7 +25,7 @@ export const LowStockStrip: React.FC<LowStockStripProps> = ({
 
   if (!onGoToOrders) {
     return (
-      <div className="flex h-11 w-full items-center rounded-[2px] border border-line bg-surface px-4 text-[12.5px]">
+      <div className="flex h-11 w-full items-center rounded-xl border border-line bg-surface px-4 text-[12.5px]">
         {summary}
       </div>
     );
@@ -34,7 +34,7 @@ export const LowStockStrip: React.FC<LowStockStripProps> = ({
   return (
     <button
       onClick={onGoToOrders}
-      className="flex h-10 w-full items-center justify-between rounded-[2px] border border-line bg-surface px-4 text-[12.5px] transition-colors hover:border-line-2 hover:bg-surface-2"
+      className="flex h-10 w-full items-center justify-between rounded-xl border border-line bg-surface px-4 text-[12.5px] transition-colors hover:border-line-2 hover:bg-surface-2"
     >
       {summary}
       <span className="flex shrink-0 items-center gap-1.5 text-fg-3">

@@ -182,7 +182,7 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 
 **Blocking function `beforeUserCreated`** (`functions/src/block-signup.ts`, λογική στο `block-signup-logic.ts`): απορρίπτει ΚΑΘΕ δημιουργία χρήστη από client με `permission-denied` «Η εγγραφή γίνεται μόνο μέσω αίτησης»· ο Admin SDK (`requestSignup`, `createAccessCode`, scripts, create-org) δεν περνά από blocking functions. **Απαιτεί Identity Platform**· μετά το deploy έλεγχος στο Console (Authentication → Settings → Blocking functions) ότι είναι καταχωρημένη, και στο Sign-in method μένει ενεργό **μόνο** το Email/Password. Υποχρεωτικό export στο preflight. Ο client δεν καλεί ποτέ `createUserWithEmailAndPassword` ή `signInAnonymously` (το ελέγχει grep)· **μην τα προσθέσεις**. Ο Auth emulator δεν τρέχει τη function στο ανώνυμο signUp (σενάριο `block-signup`).
 
-Η οθόνη εκτός σύνδεσης ανοίγει **πάντα** στη σύνδεση. **Καμία δημόσια εγγραφή οργανισμού, μόνο δημόσια ΑΙΤΗΣΗ**: η callable `requestSignup` (`functions/src/signup.ts`, χωρίς σύνδεση,
+Η οθόνη εκτός σύνδεσης ανοίγει στην landing (παραγωγή) ή στη σύνδεση (emulators, `?screen=login`). **Καμία δημόσια εγγραφή οργανισμού, μόνο δημόσια ΑΙΤΗΣΗ**: η callable `requestSignup` (`functions/src/signup.ts`, χωρίς σύνδεση,
 `{ orgName, name, email, password }`, όριο 5 αιτήσεις/ώρα ανά IP από την τελευταία τιμή του `X-Forwarded-For`, `signupAttempts`)
 φτιάχνει λογαριασμό Auth **χωρίς claims** και `signupRequests/{uid}` σε `pending` (rollback του λογαριασμού αν αποτύχει η
 εγγραφή). Οργανισμός δημιουργείται **μόνο** με έγκριση της αίτησης από το script `signup-requests approve` (βλ. παρακάτω) ή με το script
@@ -260,42 +260,24 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 
 ## Κανόνες UI (μη τους αλλάξεις χωρίς λόγο)
 
-### Design system — Monteil Noir (απόφαση του χρήστη, 20/11/2026· αντικατέστησε το μπορντό/χρυσό/Cormorant)
-Όλα τα tokens είναι στο `src/index.css` (`@theme`, και aliases `--bg`, `--panel`, `--input`, `--selected`, `--cognac`, `--cognac-light`, `--low`, `--gold`… στο `:root`).
-Μην χρησιμοποιείς `slate-*` / `sky-*`. Τα ονόματα των utilities μένουν· αλλάζουν μόνο οι τιμές. **Μόνο εμφάνιση και κείμενα — καμία λειτουργία.**
+### Design system — Red Noir (απόφαση του χρήστη, 28/11/2026· αντικατέστησε το Monteil Noir: cognac/χρυσό/GFS Didot)
+Μαύρο καμβάς, λευκό κείμενο, **ένα** accent: κόκκινο σήματος. Tokens στο `src/index.css` (`@theme`), τα ονόματα των utilities μένουν. Μόνο εμφάνιση.
 
 | Token | Τιμή | Χρήση |
 |---|---|---|
-| `bg-canvas` | `#000000` | φόντο σελίδας (html, body, root), απόλυτο μαύρο |
-| `bg-surface` / `bg-input` | `#070708` / `#0C0C0D` | πίνακες, κάρτες, κενές καταστάσεις / πεδία, dropdown |
-| `surface-2` / `surface-3` | `#111112` / `#1E1E21` | hover γραμμής / ενεργό φίλτρο, πατημένο κουμπί, hover σε ghost |
-| `border-line` / `line-2` | `rgb(138 131 119 / .22)` / `.35` | διαχωριστικά / πεδία και κουμπιά· **0,5px** (τα `.border*`, `.divide-y` στο `index.css`) |
-| `text-fg` / `fg-2` / `fg-3` | `#F4EFE6` / `#A39C90` / `#8D867A` | Papier (όχι λευκό) / δευτερεύον / βοηθητικό (ανοίχτηκε από `#8A8377` για αντίθεση ≥ 4.5:1 πάνω στο `surface-3`) |
-| `text-accent` (`--cognac-light`) | `#D9925F` | ΜΟΝΟ ενεργή καρτέλα (υπογράμμιση + εικονίδιο), links, focus ring |
-| `bg-primary` (`--cognac`) | `#8C4A1E` | φόντο ΜΟΝΟ στο κύριο κουμπί κάθε οθόνης |
-| `text-warn` (`--low`) | `#E6A97E` | κείμενο «Λίγο έμεινε» |
-| `text-gold` | `#A8865A` | ΜΟΝΟ μονόγραμμα, περίγραμμα/γράμμα avatar, ρόλος «Διαχειριστής» |
-| `danger` / `ok` / `pending` | `#F4EFE6` / `#8A8377` / `#A39C90` | ουδέτερα aliases (κανένα κόκκινο/πράσινο/κίτρινο/μπλε στο UI) |
+| `bg-canvas` / `surface` / `input` / `surface-2` / `surface-3` | `#000` / `#08080a` / `#0b0b0d` / `#111114` / `#1b1b1f` | φόντο / πίνακες / πεδία / hover / ενεργό |
+| `border-line` / `line-2` | `rgb(255 255 255 / .10)` / `.20` | hairlines 0,5px |
+| `text-fg` / `fg-2` / `fg-3` | `#fff` / `#a3a3a3` / `#8f8f8f` | κύριο / δευτερεύον / βοηθητικό. **Ουδέτερα γκρι, χωρίς μπλε τόνο** (όχι zinc)· ≥ 4.5:1 σε canvas, surface, surface-2 και surface-3 |
+| `accent` · `bg-primary` | `#ef233c` (κείμενο, δακτύλιοι) · `#e51f38` (φόντο κουμπιού, λευκό κείμενο ≥ 4.5:1· hover `#c81d32`) | μία λέξη τίτλου, κύριο CTA, ενεργές καταστάσεις, ειδοποιήσεις, focus ring |
+| `accent-text` · `danger` | `#f13d53` | κόκκινο ΚΕΙΜΕΝΟ πάνω σε επιφάνεια (`text-accent-text`, `text-danger`): η πιο κοντινή απόχρωση στο `#ef233c` με ≥ 4.5:1 σε όλες τις επιφάνειες. Το `text-accent` (`#ef233c`) μένει για δακτυλίους/κουκκίδες/περιγράμματα, όχι για κείμενο |
+| `warn` / `gold` | `#e5e5e5` | «Λίγο έμεινε» (κείμενο), ρόλος «Διαχειριστής», avatar: ουδέτερα |
 
-Γωνίες **2px παντού** (`rounded-[2px]`, εξαίρεση ο κύκλος του avatar και οι κύκλοι κατάστασης), χωρίς σκιές (μόνο το dropdown λογαριασμού: `0 12px 32px rgba(0,0,0,.5)`), χωρίς gradients, focus `outline 1px accent / offset 2px`, hover 280ms ease-out.
-Έτοιμες κλάσεις: `.panel`, `.btn` + `.btn-primary|outline|ghost|danger` (το danger είναι ουδέτερο), `.input` (44px), `.label`, `.num`, `.num-serif`, `.font-title`, `.eyebrow`, `.th`
-(Inter 500, 10px, κεφαλαία, 0.22em), `.diamond` / `.diamond-filled` (ρόμβος 6px), `.toile` (μοτίβο Toile Noir, opacity .06, **μόνο σε κενές καταστάσεις**, ποτέ πίσω από πίνακες/φόρμες),
-`.touch-btn`, `.animate-fade`, `.animate-sheet`. Components: `LogoMark`/`Wordmark` (`LogoMark.tsx`), `PageHeader`, `StatusPill`.
-
-**Γραμματοσειρές** (self-hosted, `src/fonts.css`· **ποτέ Google Fonts** — `font-src 'self' data:`): Inter (σώμα 14px/300, κουμπιά και ενεργή καρτέλα 500) και **GFS Didot** (`--font-serif`, `@fontsource/gfs-didot`
-latin + greek + greek-ext, μόνο βάρος 400, γι' αυτό `font-synthesis-weight: none`): λογότυπο 21px, τίτλοι σελίδων 30px, αριθμοί ποσοτήτων (19–26px, `.num-serif`, πάντα `lining-nums tabular-nums`), γράμμα avatar.
-**Μετρητές κάτω από 18px** (chips, καρτέλες, κεφαλίδες) σε Inter (`.num`, `font-bold`).
-**Καταστάσεις** (`StatusPill`, χωρίς περίγραμμα/φόντο): Επαρκεί κενός ρόμβος `#8A8377`· Λίγο έμεινε ρόμβος `accent` + κείμενο `--low`· Τελείωσε γεμάτος ρόμβος `fg`· Αναμένεται παραλαβή κύκλος 7px `fg-2`.
-Ιστορικό: φίλτρα-chips χωρίς κουκκίδες, ο αριθμός μεταβολής σε GFS Didot και δίπλα ο τύπος σε `fg-2`. «Συχνά»: γεμάτο αστέρι `fg`, αλλιώς περίγραμμα `fg-3`.
-**Φωνή της Maison:** πληθυντικός ευγενείας, χωρίς θαυμαστικά και emoji. Οι χρήστες λέγονται «Μέλη ομάδας» (μενού «Μέλη ομάδας», στήλη «Μέλος»).
-**Σελίδες:** κάθε οθόνη ανοίγει με `PageHeader` (eyebrow `fg-3`, τίτλος serif, υπότιτλος, ενέργειες δεξιά). Στο Απόθεμα η κεφαλίδα κρύβεται στο κινητό.
-**Έργα στις Εργασίες:** κάρτες-radio (`<label>` με πραγματικό `<input type="radio">` που καλύπτει την κάρτα, `opacity-0`· όχι `sr-only`, γιατί δεν πατιέται από τα e2e) κάτω από το πεδίο `#job-project`. Η επιλογή γίνεται αμέσως, άρα το radio είναι πάντα `checked={false}` (στα e2e `.click()`, όχι `.check()`). Το «Νέο έργο «…»» μένει `role="option"`.
-**Σενάρια e2e και CSS `text-transform`:** το `innerText` επιστρέφει κεφαλαία σε στοιχεία με `.eyebrow`/`.th`· διάβασε `textContent` (π.χ. `[data-step-indicator]`).
-**Οθόνες σύνδεσης/αίτησης/αναμονής/επαναφοράς κωδικού:** `LogoMark` 44px + `Wordmark` 32px στην κορυφή, panel έως 360px, inputs 48px, primary 52px. Μόνο εμφάνιση.
-**Seed των e2e** (`tests/e2e/seed-items.mjs`): ρεαλιστικές ποσότητες/ελάχιστα, ώστε να φαίνονται σωστά ο αριθμός και η μπάρα «Υπάρχουν».
-
-**Logo:** `LogoMark` = το μονόγραμμα (διπλός δακτύλιος + Μ, SVG σε `#A8865A`, 32px desktop / 28px κινητό, τετράγωνο) και `Wordmark` «Monteil Depot» σε GFS Didot 21px, χρώμα `fg`.
-Τα εικονίδια εφαρμογής (`public/app-icon.svg` και PNG) **δεν** έχουν ακόμη ενημερωθεί στη νέα ταυτότητα (μένουν με το παλιό σήμα)· πηγή `public/app-icon.svg`, PNG με `node scripts/make-icons.mjs`.
+Ακτίνες: **12px** κάρτες/πεδία/κουμπιά (`rounded-xl`), **pill** για navbar, badges και `btn-primary`. Χωρίς σκιές· μόνο η λάμψη της κουκκίδας «Τελείωσε» (`dot-glow`) και η landing.
+**Γραμματοσειρές** (self-hosted, `src/fonts.css`, ποτέ Google Fonts): Inter (σώμα) και **Manrope** 600–800 (`--font-serif`, `@fontsource-variable/manrope`, latin + greek): λογότυπο, τίτλοι, μεγάλοι αριθμοί (`.font-title`, `.num-serif`, tracking −0.03/−0.04em). Eyebrows/`.th`: 10px, 700, κεφαλαία (στα ελληνικά το CSS βγάζει τόνους, `lang="el"`).
+**Καταστάσεις** (`StatusPill`, σχήμα + ένταση + ετικέτα): Τελείωσε γεμάτη κόκκινη κουκκίδα με λάμψη + κόκκινο κείμενο· Λίγο έμεινε κόκκινος δακτύλιος + ανοιχτό κείμενο· Σε παραγγελία διακεκομμένος γκρι δακτύλιος· Επαρκεί γεμάτη γκρι κουκκίδα. Η κλάση `.diamond` είναι πλέον κύκλος 8px.
+**Logo:** `LogoMark` = κόκκινος ρόμβος· `Wordmark` «MonteilDepot» Manrope 700.
+**Landing** (`LandingScreen.tsx`): πριν τη σύνδεση, στην παραγωγή. Navbar pill, hero, «Πώς δουλεύει», bento με ενδεικτικό πίνακα, κόκκινη μπάντα, «Πώς ξεκινάτε», τελικό CTA, footer με outline «MONTEILDEPOT». «Ζητήστε πρόσβαση» → `SignupScreen`, «Σύνδεση» → login. `?screen=landing|login|signup` την παρακάμπτει· **στους emulators ανοίγει η σύνδεση** (τοπική χρήση, e2e). Χωρίς ψεύτικες κριτικές, λογότυπα πελατών ή μετρικές. `prefers-reduced-motion` κλείνει αστέρια, ping, conic, reveal.
+**Φωνή:** πληθυντικός ευγενείας, χωρίς θαυμαστικά και emoji. Κενές καταστάσεις (`.toile`): αχνό κόκκινο radial glow.
 
 ### Κανόνες
 - **Dark-only.** Καμία light mode, κανένα theme switcher.
@@ -303,8 +285,8 @@ latin + greek + greek-ext, μόνο βάρος 400, γι' αυτό `font-synthes
   Radii 2px παντού. Χωρίς gradients.
 - **Χωρίς glow και σκιές**, εκτός από το dropdown λογαριασμού.
 - **Κατάσταση = σχήμα ΚΑΙ ένταση** (`StatusPill`): βλ. «Καταστάσεις» παραπάνω.
-- **Χωρίς έντονα χρώματα:** κανένα κίτρινο, κόκκινο, μπλε ή πράσινο. Η κατάσταση φαίνεται από ρόμβο και κείμενο· `status === 'low'` → `--low`, `status === 'out'` → `fg`.
-- **Ένα primary κουμπί ανά οθόνη**, Cognac (`btn-primary`). Τα υπόλοιπα `btn-outline`/`btn-ghost`. Το χρυσό ΜΟΝΟ όπως στον πίνακα παραπάνω.
+- **Ένα accent (κόκκινο):** κανένα κίτρινο, μπλε, πράσινο ή μωβ. Το κόκκινο είναι σπάνιο και σημαντικό (CTA, ενεργό, ειδοποίηση). Κατάσταση = σχήμα + ένταση + ετικέτα, βλ. «Καταστάσεις».
+- **Ένα primary κουμπί ανά οθόνη**, κόκκινο (`btn-primary`). Τα υπόλοιπα `btn-outline`/`btn-ghost`. Το χρυσό ΜΟΝΟ όπως στον πίνακα παραπάνω.
 - **Τυπογραφία:** 13–14px βάση για περιεχόμενο, 11–12px για meta, 10px uppercase tracking 0.22em για
   table headers (`.th`). Τίτλοι σελίδων σε GFS Didot (`.font-title`) με eyebrow πάνω (`.eyebrow`). Ποτέ `font-black`. Αριθμοί πάντα με `.num` ή `.num-serif`.
 - **Touch targets:** `.btn` και `.input` έχουν ελάχιστο ύψος 44px· κουμπιά αναφοράς **48px** (`h-12`)· ≥44px για τα υπόλοιπα κύρια χειριστήρια
@@ -631,9 +613,10 @@ latin + greek + greek-ext, μόνο βάρος 400, γι' αυτό `font-synthes
 
 ## PWA και συνεδρία
 
-- Εικονίδια: πηγή το `public/app-icon.svg` (σήμα Μ-πόρτα σε μπορντό, μέσα στη ζώνη ασφαλείας 80%)·
+- Εικονίδια: πηγή το `public/app-icon.svg` (κόκκινος ρόμβος `#ef233c` σε μαύρο, με αχνό εσωτερικό ρόμβο, μέσα στη ζώνη ασφαλείας 80%)·
+  favicon (`favicon.svg`, `favicon-48.png`) = μόνο ο κόκκινος ρόμβος, χωρίς εσωτερικό (δεν διαβάζεται στα 48px)·
   PNG `pwa-192.png`, `pwa-512.png`, `pwa-maskable-512.png` και `apple-touch-icon.png` (180, iPhone — το iOS
-  δεν δέχεται SVG). Αν αλλάξει το SVG: `node scripts/make-icons.mjs`. `theme_color`/`background_color` = `#0F0C0D`.
+  δεν δέχεται SVG). Αν αλλάξει το SVG: `node scripts/make-icons.mjs`. `theme_color`/`background_color` = `#000000`.
 - Manifest στο `vite.config.ts` (όνομα «Monteil Depot», `standalone`, portrait).
   Ελεγμένο με τον έλεγχο εγκαταστασιμότητας του Chrome (κανένα σφάλμα) και άνοιγμα χωρίς δίκτυο.
 - **Η συνεδρία δεν λήγει:** ο χρήστης μένει συνδεδεμένος μέχρι «Αποσύνδεση» ή διαγραφή του
@@ -670,8 +653,8 @@ latin + greek + greek-ext, μόνο βάρος 400, γι' αυτό `font-synthes
 
 ## Security headers και CSP
 
-- Ορίζονται στο `firebase.json` (`hosting.headers`, source `**`): `Content-Security-Policy-Report-Only`, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (`camera=(self)`: η φωτογραφία εργασίας), COOP `same-origin-allow-popups`. **Μην αλλάξεις τα `Cache-Control`** (το ελέγχει το `tests/headers.test.ts`).
-- Το CSP είναι **Report-Only** μέχρι να περάσουν 1–2 μέρες χωρίς παραβιάσεις στην κονσόλα· μετά μόνο αλλαγή ονόματος σε `Content-Security-Policy` (ίδια τιμή) — `docs/DEPLOY_CHECKLIST.md`, Η2. **Μην το κάνεις enforcing χωρίς αυτό.**
+- Ορίζονται στο `firebase.json` (`hosting.headers`, source `**`): `Content-Security-Policy` (**enforcing**), HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (`camera=(self)`: η φωτογραφία εργασίας), COOP `same-origin-allow-popups`. **Μην αλλάξεις τα `Cache-Control`** (το ελέγχει το `tests/headers.test.ts`).
+- Το CSP είναι **enforcing** (από 28/11/2026, `docs/DEPLOY_CHECKLIST.md`, Η2): το `tests/headers.test.ts` αποτυγχάνει αν ξαναβρεθεί το όνομα `Content-Security-Policy-Report-Only`. **Μην το γυρίσεις σε Report-Only.** Αλλαγή της πολιτικής μόνο μαζί με το σενάριο `csp`.
 - Νέα εξωτερική πηγή (script, font, API, iframe) = αλλαγή στο CSP **και** έλεγχος με το σενάριο `csp` (`tests/e2e/csp.mjs`: build, server με τα πραγματικά headers, όλες οι οθόνες, αποτυγχάνει σε κάθε παραβίαση). Όχι `unsafe-eval`, όχι `unsafe-inline` στα scripts. Το `style-src 'unsafe-inline'` χρειάζεται (React inline styles).
 - Το hosting emulator του firebase-tools **δεν εφαρμόζει headers στα Windows** (`glob-slasher`)· γι' αυτό το `csp` χρησιμοποιεί τον δικό του server (`tests/e2e/helpers/hosting.mjs`) που διαβάζει το `firebase.json`. Το build του σεναρίου είναι με `NODE_ENV=development` (το production build αγνοεί σκόπιμα τους emulators).
 - Η Inter είναι self-hosted (`@fontsource-variable/inter`, μόνο latin + greek, `@font-face` στο `src/index.css`, τα `.woff2` στο precache): **μην ξαναβάλεις Google Fonts** — το `font-src` είναι `'self' data:`.

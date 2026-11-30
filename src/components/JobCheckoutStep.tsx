@@ -69,7 +69,7 @@ export const JobCheckoutStep: React.FC<{
       <input ref={fileInput} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
       {hasPhoto ? (
         <section data-photo className="panel flex items-center gap-3 p-2">
-          <JobPhoto key={photoVersion} job={job} className="h-14 w-14 shrink-0 rounded-[2px] border border-line object-cover" />
+          <JobPhoto key={photoVersion} job={job} className="h-14 w-14 shrink-0 rounded-xl border border-line object-cover" />
           <span className="min-w-0 flex-1 text-[12px] text-fg-2">Φωτογραφία απόδειξης</span>
           <button
             type="button"
