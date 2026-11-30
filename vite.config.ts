@@ -45,7 +45,7 @@ export default defineConfig(({ command, mode }) => {
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },
       // Τα PNG παράγονται από το public/app-icon.svg με `node scripts/make-icons.mjs` (192/512 και maskable για Android, 180 για iPhone).
-      includeAssets: ['app-icon.svg', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png'],
+      includeAssets: ['app-icon.svg', 'favicon.svg', 'favicon-48.png', 'apple-touch-icon.png', 'pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png'],
       manifest: {
         id: '/',
         name: 'Monteil Depot',

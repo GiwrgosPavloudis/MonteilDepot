@@ -275,7 +275,7 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 Ακτίνες: **12px** κάρτες/πεδία/κουμπιά (`rounded-xl`), **pill** για navbar, badges και `btn-primary`. Χωρίς σκιές· μόνο η λάμψη της κουκκίδας «Τελείωσε» (`dot-glow`) και η landing.
 **Γραμματοσειρές** (self-hosted, `src/fonts.css`, ποτέ Google Fonts): Inter (σώμα) και **Manrope** 600–800 (`--font-serif`, `@fontsource-variable/manrope`, latin + greek): λογότυπο, τίτλοι, μεγάλοι αριθμοί (`.font-title`, `.num-serif`, tracking −0.03/−0.04em). Eyebrows/`.th`: 10px, 700, κεφαλαία (στα ελληνικά το CSS βγάζει τόνους, `lang="el"`).
 **Καταστάσεις** (`StatusPill`, σχήμα + ένταση + ετικέτα): Τελείωσε γεμάτη κόκκινη κουκκίδα με λάμψη + κόκκινο κείμενο· Λίγο έμεινε κόκκινος δακτύλιος + ανοιχτό κείμενο· Σε παραγγελία διακεκομμένος γκρι δακτύλιος· Επαρκεί γεμάτη γκρι κουκκίδα. Η κλάση `.diamond` είναι πλέον κύκλος 8px.
-**Logo:** `LogoMark` = κόκκινος ρόμβος· `Wordmark` «MonteilDepot» Manrope 700. Τα εικονίδια PWA (`public/app-icon.svg`) δεν έχουν ενημερωθεί.
+**Logo:** `LogoMark` = κόκκινος ρόμβος· `Wordmark` «MonteilDepot» Manrope 700.
 **Landing** (`LandingScreen.tsx`): πριν τη σύνδεση, στην παραγωγή. Navbar pill, hero, «Πώς δουλεύει», bento με ενδεικτικό πίνακα, κόκκινη μπάντα, «Πώς ξεκινάτε», τελικό CTA, footer με outline «MONTEILDEPOT». «Ζητήστε πρόσβαση» → `SignupScreen`, «Σύνδεση» → login. `?screen=landing|login|signup` την παρακάμπτει· **στους emulators ανοίγει η σύνδεση** (τοπική χρήση, e2e). Χωρίς ψεύτικες κριτικές, λογότυπα πελατών ή μετρικές. `prefers-reduced-motion` κλείνει αστέρια, ping, conic, reveal.
 **Φωνή:** πληθυντικός ευγενείας, χωρίς θαυμαστικά και emoji. Κενές καταστάσεις (`.toile`): αχνό κόκκινο radial glow.
 
@@ -613,9 +613,10 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 
 ## PWA και συνεδρία
 
-- Εικονίδια: πηγή το `public/app-icon.svg` (σήμα Μ-πόρτα σε μπορντό, μέσα στη ζώνη ασφαλείας 80%)·
+- Εικονίδια: πηγή το `public/app-icon.svg` (κόκκινος ρόμβος `#ef233c` σε μαύρο, με αχνό εσωτερικό ρόμβο, μέσα στη ζώνη ασφαλείας 80%)·
+  favicon (`favicon.svg`, `favicon-48.png`) = μόνο ο κόκκινος ρόμβος, χωρίς εσωτερικό (δεν διαβάζεται στα 48px)·
   PNG `pwa-192.png`, `pwa-512.png`, `pwa-maskable-512.png` και `apple-touch-icon.png` (180, iPhone — το iOS
-  δεν δέχεται SVG). Αν αλλάξει το SVG: `node scripts/make-icons.mjs`. `theme_color`/`background_color` = `#0F0C0D`.
+  δεν δέχεται SVG). Αν αλλάξει το SVG: `node scripts/make-icons.mjs`. `theme_color`/`background_color` = `#000000`.
 - Manifest στο `vite.config.ts` (όνομα «Monteil Depot», `standalone`, portrait).
   Ελεγμένο με τον έλεγχο εγκαταστασιμότητας του Chrome (κανένα σφάλμα) και άνοιγμα χωρίς δίκτυο.
 - **Η συνεδρία δεν λήγει:** ο χρήστης μένει συνδεδεμένος μέχρι «Αποσύνδεση» ή διαγραφή του
