@@ -22,6 +22,7 @@ import { LoginScreen } from './LoginScreen';
 import { PendingApprovalScreen } from './PendingApprovalScreen';
 import { SignupScreen } from './SignupScreen';
 import { LandingScreen } from './LandingScreen';
+import { useAuthScreen } from '../lib/authHistory';
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
 import type { StockItem } from '../types';
@@ -54,10 +55,14 @@ const initialAuthScreen = (): 'landing' | 'login' | 'signup' => {
   return import.meta.env.VITE_FIREBASE_EMULATORS === 'true' ? 'login' : 'landing';
 };
 
+// Δίχτυ ασφαλείας του ιστορικού: στην παραγωγή πάντα· στους emulators (η σύνδεση είναι η αρχική οθόνη) μόνο με ρητό ?screen=.
+const DIRECT_LINK_NET = import.meta.env.VITE_FIREBASE_EMULATORS !== 'true' || new URLSearchParams(window.location.search).has('screen');
+
 export const MainContent: React.FC = () => {
   const { currentUser, isAdmin, loading: authLoading, signupStatus } = useAuth();
   // Οθόνη εκτός σύνδεσης: σύνδεση ή αίτηση για νέο οργανισμό (χωρίς router).
-  const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup'>(initialAuthScreen);
+  // Κάθε οθόνη είναι εγγραφή στο ιστορικό, ώστε το «πίσω» από τη σύνδεση να γυρνά στην landing (lib/authHistory.ts).
+  const { screen: authScreen, go: goAuth, home: goHome } = useAuthScreen(initialAuthScreen, DIRECT_LINK_NET, !!currentUser);
   const { items, filters, deleteItems, favorites } = useStock();
 
   const deepLinkTab = useRef(tabFromUrl(window.location.href));
@@ -254,8 +259,8 @@ export const MainContent: React.FC = () => {
   // σύνδεση ή αίτηση· αλλιώς η εφαρμογή.
   if (!currentUser) {
     if (signupStatus) return <PendingApprovalScreen />;
-    if (authScreen === 'landing') return <LandingScreen onLogin={() => setAuthScreen('login')} />;
-    return authScreen === 'signup' ? <SignupScreen onLogin={() => setAuthScreen('login')} /> : <LoginScreen onSignup={() => setAuthScreen('signup')} />;
+    if (authScreen === 'landing') return <LandingScreen onLogin={() => goAuth('login')} />;
+    return authScreen === 'signup' ? <SignupScreen onLogin={() => goAuth('login')} /> : <LoginScreen onSignup={() => goAuth('signup')} onHome={goHome} />;
   }
 
   // Create an O(1) lookup map of items

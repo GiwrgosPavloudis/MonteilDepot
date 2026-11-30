@@ -41,6 +41,7 @@ const SUITES = [
   { name: 'org-functions', clear: true },
   { name: 'remember-me', clear: true },
   { name: 'landing' },
+  { name: 'auth-history', clear: true },
   { name: 'signup-screen', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'signup', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },
   { name: 'signup-approve', clear: true, rootFixtures: ['signupRequests', 'signupAttempts'] },

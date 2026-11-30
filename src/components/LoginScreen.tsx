@@ -21,7 +21,7 @@ const readStoredEmail = () => {
 // Πάντα το ίδιο μήνυμα, ώστε να μη φαίνεται ποιος έχει λογαριασμό.
 const RESET_NOTICE = 'Αν υπάρχει λογαριασμός με αυτό το email, στάλθηκε σύνδεσμος επαναφοράς.';
 
-export const LoginScreen: React.FC<{ onSignup?: () => void }> = ({ onSignup }) => {
+export const LoginScreen: React.FC<{ onSignup?: () => void; onHome?: () => void }> = ({ onSignup, onHome }) => {
   const { login, resetPassword, sessionNotice, rememberMe } = useAuth();
   const [mode, setMode] = useState<'login' | 'reset'>('login');
   const [email, setEmail] = useState<string>(readStoredEmail);
@@ -73,6 +73,18 @@ export const LoginScreen: React.FC<{ onSignup?: () => void }> = ({ onSignup }) =
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
+      {onHome && (
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            onHome();
+          }}
+          className="absolute left-2 top-[max(0.5rem,env(safe-area-inset-top))] flex min-h-11 items-center px-3 text-[13px] text-fg-3 transition-colors hover:text-fg"
+        >
+          ← Αρχική
+        </a>
+      )}
       <div className="w-full max-w-[360px]">
         {/* Brand */}
         <div className="mb-8 flex flex-col items-center">
