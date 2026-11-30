@@ -113,6 +113,7 @@ service cloud.firestore {
         && reportId != resource.data.get('statusReportId', '')
         && !exists(movementPath(org, reportId))
         && after.status in ['low', 'out']
+        && !after.keys().hasAny(['cancelledBy', 'cancelledAt'])
         && after.get('statusBy', '') == myLabel(org)
         && after.get('statusAt', null) == request.time
         && m.type == 'αναφορά'
@@ -133,44 +134,54 @@ service cloud.firestore {
         && getAfter(movementPath(org, reportId)).data.get('undone', false) == true
         && withinUndoWindow(before)
         && after.status == before.get('previousStatus', 'none')
+        && !after.keys().hasAny(['cancelledBy', 'cancelledAt'])
         && after.get('statusBy', '') == before.get('previousStatusBy', '')
         && after.get('statusReportId', '') == before.get('previousReportId', '');
     }
 
-    // Ακύρωση της δικής του αναφοράς από τον Εργάτη (διακόπτης «Λίγο έμεινε»/«Τελείωσε»), χωρίς
-    // όριο χρόνου: το είδος γυρίζει σε «καμία» και σβήνει statusBy/At/ReportId, στο ίδιο batch με
-    // κίνηση «ακύρωση» που έχει id = <id της αναφοράς>_c (άρα μία ακύρωση ανά αναφορά). «Δική του»
-    // = η κίνηση της τρέχουσας αναφοράς έχει userId = uid (το statusBy είναι όνομα, όχι uid).
-    // Η απουσία orderedAt και τα επιτρεπτά πεδία ελέγχονται στο canUpdateItem.
-    function isOwnCancel(org) {
+    // Ακύρωση αναφοράς από Εργάτη (διακόπτης «Λίγο έμεινε»/«Τελείωσε»), χωρίς όριο χρόνου και
+    // ανεξάρτητα από το ποιος δήλωσε (και του Διαχειριστή): το είδος γυρίζει σε «καμία» και σβήνει
+    // statusBy/At/ReportId, στο ίδιο batch με κίνηση «ακύρωση» που έχει id = <id της αναφοράς>_c
+    // (άρα μία ακύρωση ανά αναφορά). Όταν δεν είναι δική του δήλωση, το είδος κρατά
+    // cancelledBy (δικό του όνομα) / cancelledAt (ώρα server) για τη γραμμή «Ακυρώθηκε από».
+    // Η απουσία orderedAt (ακύρωση με παραγγελία μόνο ο Διαχειριστής) και τα επιτρεπτά πεδία
+    // ελέγχονται στο canUpdateItem.
+    function isCancelByWorker(org) {
       let after = request.resource.data;
       let reportId = resource.data.get('statusReportId', '');
       let report = get(movementPath(org, reportId)).data;
       let cancel = getAfter(movementPath(org, reportId + '_c')).data;
+      let ownReport = resource.data.get('statusBy', '') == myLabel(org);
       return reportId != ''
         && resource.data.get('status', 'none') in ['low', 'out']
         && report.type == 'αναφορά'
-        && report.userId == request.auth.uid
         && after.status == 'none'
         && !after.keys().hasAny(['statusBy', 'statusAt', 'statusReportId'])
+        && ((ownReport && !after.keys().hasAny(['cancelledBy', 'cancelledAt']))
+          || (!ownReport
+            && after.get('cancelledBy', '') == myLabel(org)
+            && after.get('cancelledAt', null) == request.time))
         && !exists(movementPath(org, reportId + '_c'))
         && cancel.type == 'ακύρωση'
         && cancel.userId == request.auth.uid;
     }
 
-    // Η κίνηση «ακύρωση» του Εργάτη: μόνο για αναλώσιμο χωρίς παραγγελία, με τρέχουσα αναφορά δική
-    // του, id = <id της αναφοράς>_c, previousStatus = η κατάσταση πριν, και το είδος «καμία» μετά.
-    function isOwnCancelMovement(org, movementId) {
+    // Η κίνηση «ακύρωση» του Εργάτη: μόνο για αναλώσιμο χωρίς παραγγελία και με τρέχουσα αναφορά
+    // (οποιουδήποτε), id = <id της αναφοράς>_c, previous* = ό,τι είχε το είδος πριν (ποια κατάσταση,
+    // ποιος τη δήλωσε, ποιο id), και το είδος «καμία» μετά.
+    function isCancelMovementByWorker(org, movementId) {
       let item = get(movementItemPath(org)).data;
       let reportId = item.get('statusReportId', '');
+      let m = request.resource.data;
       return !isMachine(item)
         && item.get('orderedAt', null) == null
         && item.get('status', 'none') in ['low', 'out']
         && reportId != ''
         && movementId == reportId + '_c'
         && get(movementPath(org, reportId)).data.type == 'αναφορά'
-        && get(movementPath(org, reportId)).data.userId == request.auth.uid
-        && request.resource.data.get('previousStatus', 'none') == item.get('status', 'none')
+        && m.get('previousStatus', 'none') == item.get('status', 'none')
+        && m.get('previousStatusBy', '') == item.get('statusBy', '')
+        && m.get('previousReportId', '') == reportId
         && getAfter(movementItemPath(org)).data.get('status', 'none') == 'none';
     }
 
@@ -192,16 +203,17 @@ service cloud.firestore {
     }
 
     // Είδη: τα βλέπουν όλοι. Δημιουργία, επεξεργασία, διαγραφή, παραγγελία/παραλαβή, ακύρωση
-    // αναφοράς και «Επισκευάστηκε» μόνο ο Διαχειριστής. Ο Εργάτης μόνο:
-    //   - σε αναλώσιμα (χωρίς εκκρεμή παραγγελία): νέα δική του αναφορά ή αναίρεση της δικής του·
+    // αναφοράς με εκκρεμή παραγγελία και «Επισκευάστηκε» μόνο ο Διαχειριστής. Ο Εργάτης μόνο:
+    //   - σε αναλώσιμα (χωρίς εκκρεμή παραγγελία): νέα δική του αναφορά, αναίρεση της δικής του
+    //     ή ακύρωση οποιασδήποτε αναφοράς (και του Διαχειριστή)·
     //   - σε μηχανήματα χωρίς ανοιχτή βλάβη: δήλωση βλάβης.
     function canUpdateItem(org) {
       return isOrgAdmin(org)
         || (inOrg(org)
           && !isMachine(resource.data)
           && resource.data.get('orderedAt', null) == null
-          && changesOnly(['status', 'statusBy', 'statusAt', 'statusReportId', 'updatedAt', 'updatedBy'])
-          && (isOwnReport(org) || isOwnUndo(org) || isOwnCancel(org)))
+          && changesOnly(['status', 'statusBy', 'statusAt', 'statusReportId', 'cancelledBy', 'cancelledAt', 'updatedAt', 'updatedBy'])
+          && (isOwnReport(org) || isOwnUndo(org) || isCancelByWorker(org)))
         || (inOrg(org)
           && isMachine(resource.data)
           && !hasOpenFault(resource.data)
@@ -265,10 +277,10 @@ service cloud.firestore {
             && workerReportMatchesItem(org, movementId))
           || (inOrg(org)
             && request.resource.data.type == 'ακύρωση'
-            && request.resource.data.keys().hasOnly(['itemId', 'itemName', 'type', 'amount', 'quantityBefore', 'quantityAfter', 'note', 'status', 'previousStatus', 'userId', 'userDisplayName', 'timestamp'])
+            && request.resource.data.keys().hasOnly(['itemId', 'itemName', 'type', 'amount', 'quantityBefore', 'quantityAfter', 'note', 'status', 'previousStatus', 'previousStatusBy', 'previousReportId', 'userId', 'userDisplayName', 'timestamp'])
             && isWorkerMovementShape(org)
             && request.resource.data.status == 'none'
-            && isOwnCancelMovement(org, movementId))
+            && isCancelMovementByWorker(org, movementId))
           || (inOrg(org)
             && request.resource.data.type == 'βλάβη'
             && request.resource.data.keys().hasOnly(['itemId', 'itemName', 'type', 'amount', 'quantityBefore', 'quantityAfter', 'note', 'userId', 'userDisplayName', 'timestamp'])

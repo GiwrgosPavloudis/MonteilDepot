@@ -109,6 +109,17 @@ export const describeReport = (
     : `Το δήλωσε: ${item.statusBy}`;
 };
 
+/** «Ακυρώθηκε από: Νίκος, χθες 10:30» — ή null αν η τελευταία αναφορά δεν ακυρώθηκε από άλλον. */
+export const describeCancel = (
+  item: Pick<StockItem, 'status' | 'cancelledBy' | 'cancelledAt'>,
+  now?: number
+): string | null => {
+  if (item.status !== 'none' || !item.cancelledBy) return null;
+  return item.cancelledAt
+    ? `Ακυρώθηκε από: ${item.cancelledBy}, ${formatReportTime(item.cancelledAt, now)}`
+    : `Ακυρώθηκε από: ${item.cancelledBy}`;
+};
+
 /**
  * Η έλλειψη έχει παραγγελθεί και αναμένεται παραλαβή. Όσο ισχύει, τα κουμπιά αναφοράς είναι
  * ανενεργά (και ο server απορρίπτει αναφορές Εργάτη).

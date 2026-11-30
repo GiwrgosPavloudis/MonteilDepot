@@ -3,9 +3,12 @@ import { Check, CloudOff, Star, Wrench } from 'lucide-react';
 import clsx from 'clsx';
 import type { StockItem } from '../types';
 import { useStock } from '../context/StockContext';
+import { useAuth } from '../context/AuthContext';
 import { StatusPill } from './StatusPill';
 import {
+  describeCancel,
   describeFault,
+  describeOrder,
   describeReport,
   FAULT_DESCRIPTION_MAX,
   FAULT_DESCRIPTION_MIN,
@@ -45,9 +48,13 @@ export const StockCard: React.FC<StockCardProps> = ({
 
   const isOut = isOutOfStock(item);
   const isLow = isLowStock(item);
-  const reportedBy = isMachine ? null : describeReport(item);
-  // Εκκρεμεί παραγγελία: ένδειξη «Παραγγέλθηκε» και ανενεργά κουμπιά αναφοράς μέχρι την παραλαβή.
+  const { isAdmin } = useAuth();
+  const reportedBy = isMachine ? null : describeReport(item) ?? describeCancel(item);
+  // Εκκρεμεί παραγγελία: ένδειξη «Παραγγέλθηκε» και, για τον Εργάτη, ανενεργά κουμπιά αναφοράς
+  // μέχρι την παραλαβή. Ο Διαχειριστής τα κρατά ενεργά (του εξηγεί το toast).
   const ordered = isOrdered(item);
+  const orderedLine = ordered ? describeOrder(item) : null;
+  const lockedForWorker = ordered && !isAdmin;
 
   const [faultFormOpen, setFaultFormOpen] = useState(false);
   const [faultText, setFaultText] = useState('');
@@ -94,7 +101,12 @@ export const StockCard: React.FC<StockCardProps> = ({
         // Η περιγραφή μετράει: έως δύο γραμμές αντί για αποκοπή.
         <div className="mt-1 line-clamp-2 text-[11.5px] leading-4 text-fg-2">{faultLine}</div>
       ) : (
-        reportedBy && <div className="mt-1 truncate text-[11.5px] leading-4 text-fg-3">{reportedBy}</div>
+        <>
+          {reportedBy && <div className="mt-1 truncate text-[11.5px] leading-4 text-fg-3">{reportedBy}</div>}
+          {orderedLine && !isMachine && (
+            <div className="mt-0.5 truncate text-[11.5px] leading-4 text-fg-3">{orderedLine}</div>
+          )}
+        </>
       )}
     </>
   );
@@ -202,10 +214,10 @@ export const StockCard: React.FC<StockCardProps> = ({
               type="button"
               onClick={() => toggleReport(item.id, 'low')}
               aria-pressed={item.status === 'low'}
-              aria-disabled={ordered || undefined}
-              title={ordered ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
+              disabled={lockedForWorker}
+              title={lockedForWorker ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
               className={clsx(
-                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
+                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                 item.status === 'low'
                   ? 'border-warn/40 bg-warn/10 text-warn'
                   : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
@@ -219,10 +231,10 @@ export const StockCard: React.FC<StockCardProps> = ({
               type="button"
               onClick={() => toggleReport(item.id, 'out')}
               aria-pressed={item.status === 'out'}
-              aria-disabled={ordered || undefined}
-              title={ordered ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
+              disabled={lockedForWorker}
+              title={lockedForWorker ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
               className={clsx(
-                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-40',
+                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                 item.status === 'out'
                   ? 'border-danger/40 bg-danger/10 text-danger'
                   : 'border-line-2 bg-surface text-fg hover:bg-surface-3',

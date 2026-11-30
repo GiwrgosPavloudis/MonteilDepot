@@ -1,5 +1,6 @@
 // Ακύρωση αναφοράς από Εργάτη (διακόπτης «Λίγο έμεινε»/«Τελείωσε») — έλεγχος των rules με απευθείας κλήσεις API.
-// Ο Εργάτης ακυρώνει ΜΟΝΟ τη δική του αναφορά, χωρίς παραγγελία, με κίνηση «ακύρωση» id = <id αναφοράς>_c στο ίδιο batch.
+// Ο Εργάτης ακυρώνει οποιαδήποτε αναφορά (και του Διαχειριστή) ΧΩΡΙΣ παραγγελία, με κίνηση «ακύρωση» id = <id αναφοράς>_c
+// στο ίδιο batch· με παραγγελία (orderedAt) μόνο ο Διαχειριστής, που σβήνει και τα ordered*.
 import { provision } from './helpers/auth.mjs';
 import { writeFile } from 'node:fs/promises';
 import { COMMIT, DOCS, FS } from './paths.mjs';
@@ -50,16 +51,18 @@ const report = (u, itemId, status, before) => {
   };
 };
 
-// Ακύρωση όπως ο client. Οι παράμετροι κάνουν «κακές» εκδοχές για τα αρνητικά τεστ.
-const cancel = (u, itemId, { reportId, previousStatus, movId = `${reportId}_c`, userId = u.uid, withMovement = true, withItem = true, extraItem = {}, extraMask = [] }) => {
-  const itemFields = { status: S('none'), updatedBy: S(u.label), ...extraItem };
+// Ακύρωση όπως ο client. `byOther` = ακυρώνει αναφορά ΑΛΛΟΥ (το είδος κρατά cancelledBy/cancelledAt).
+// Οι υπόλοιπες παράμετροι κάνουν «κακές» εκδοχές για τα αρνητικά τεστ.
+const cancel = (u, itemId, { reportId, previousStatus, previousStatusBy = u.label, byOther = false, cancelledBy = u.label, fakeCancelledAt = null, movId = `${reportId}_c`, userId = u.uid, withMovement = true, withItem = true, extraItem = {}, extraMask = [] }) => {
+  const itemFields = { status: S('none'), updatedBy: S(u.label), ...(byOther ? { cancelledBy: S(cancelledBy), ...(fakeCancelledAt ? { cancelledAt: { timestampValue: fakeCancelledAt } } : {}) } : {}), ...extraItem };
   const mov = {
     itemId: S(itemId), itemName: S('x'), type: S('ακύρωση'), amount: N(0), quantityBefore: N(3), quantityAfter: N(3), status: S('none'),
-    previousStatus: S(previousStatus), note: S('Αναφορά από x'), userId: S(userId), userDisplayName: S(u.label),
+    previousStatus: S(previousStatus), previousStatusBy: S(previousStatusBy), previousReportId: S(reportId),
+    note: S(`Ήταν: x — ${previousStatusBy}`), userId: S(userId), userDisplayName: S(u.label),
   };
   return [
-    ...(withItem ? [{ update: { name: `${DOCS}/items/${itemId}`, fields: itemFields }, updateMask: { fieldPaths: ['status', 'statusBy', 'statusAt', 'statusReportId', 'updatedBy', ...extraMask] },
-      updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] }] : []),
+    ...(withItem ? [{ update: { name: `${DOCS}/items/${itemId}`, fields: itemFields }, updateMask: { fieldPaths: ['status', 'statusBy', 'statusAt', 'statusReportId', 'updatedBy', ...(byOther ? ['cancelledBy', 'cancelledAt'] : []), ...extraMask] },
+      updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }, ...(byOther && !fakeCancelledAt ? [{ fieldPath: 'cancelledAt', setToServerValue: 'REQUEST_TIME' }] : [])] }] : []),
     ...(withMovement ? [{ update: { name: `${DOCS}/movements/${movId}`, fields: mov }, currentDocument: { exists: false },
       updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] }] : []),
   ];
@@ -107,22 +110,35 @@ check('Αλλαγή ordered* μαζί (orderedBy)', (await commit(worker, cancel
 check('Μόνο η κίνηση _c, χωρίς αλλαγή του είδους', (await commit(worker, cancel(worker, itemA, { reportId: third.movId, previousStatus: 'out', withItem: false }))) === 403);
 check('…το είδος μένει «Τελείωσε» μετά από όλες τις απορρίψεις', (await statusOf(itemA)) === 'out');
 
-section('Εργάτης: αναφορά ΑΛΛΟΥ → 403');
+section('Εργάτης: ακύρωση αναφοράς ΑΛΛΟΥ (και Διαχειριστή), χωρίς παραγγελία → επιτυχία + κίνηση');
 const adminReport = report(admin, itemB, 'low', await getDoc(`items/${itemB}`));
 check('(Ο Διαχειριστής δηλώνει «Λίγο έμεινε» στο Β)', (await commit(admin, adminReport.writes)) === 200);
-check('Ακύρωση αναφοράς Διαχειριστή από τη Μαρία (είδος + _c)', (await commit(worker, cancel(worker, itemB, { reportId: adminReport.movId, previousStatus: 'low' }))) === 403);
-check('Μόνο κίνηση _c για αναφορά άλλου', (await commit(worker, cancel(worker, itemB, { reportId: adminReport.movId, previousStatus: 'low', withItem: false }))) === 403);
-check('Ο Νίκος δεν ακυρώνει την αναφορά της Μαρίας (Α)', (await commit(other, cancel(other, itemA, { reportId: third.movId, previousStatus: 'out' }))) === 403);
-check('…το Β μένει «Λίγο έμεινε»', (await statusOf(itemB)) === 'low');
+const adminLabel = admin.label;
+const cancelB = (over = {}) => cancel(worker, itemB, { reportId: adminReport.movId, previousStatus: 'low', previousStatusBy: adminLabel, byOther: true, ...over });
+check('Μόνο κίνηση _c για αναφορά άλλου (χωρίς το είδος)', (await commit(worker, cancelB({ withItem: false }))) === 403);
+check('Αναφορά άλλου χωρίς cancelledBy/cancelledAt στο είδος', (await commit(worker, cancel(worker, itemB, { reportId: adminReport.movId, previousStatus: 'low', previousStatusBy: adminLabel }))) === 403);
+check('cancelledBy στο όνομα άλλου', (await commit(worker, cancelB({ cancelledBy: other.label }))) === 403);
+check('cancelledAt με ώρα συσκευής αντί για ώρα server', (await commit(worker, cancelB({ fakeCancelledAt: new Date(Date.now() - 3600_000).toISOString() }))) === 403);
+check('Κίνηση με λάθος previousStatusBy', (await commit(worker, cancelB({ previousStatusBy: 'Άλλος' }))) === 403);
+check('…το Β μένει «Λίγο έμεινε» μετά από τις απορρίψεις', (await statusOf(itemB)) === 'low');
+check('Ακύρωση αναφοράς Διαχειριστή από τη Μαρία (είδος + _c)', (await commit(worker, cancelB())) === 200);
+const cancelledB = await getDoc(`items/${itemB}`);
+check('…το Β είναι «καμία», με «Ακυρώθηκε από» τη Μαρία και ώρα', cancelledB.status?.stringValue === 'none' && cancelledB.cancelledBy?.stringValue === worker.label && !!cancelledB.cancelledAt && !cancelledB.statusBy);
+const movB = await getDoc(`movements/${adminReport.movId}_c`);
+check('…η κίνηση «ακύρωση» υπάρχει στο Ιστορικό (ποιος ακύρωσε, ποιος είχε δηλώσει, ποια δήλωση)',
+  movB.type?.stringValue === 'ακύρωση' && movB.userDisplayName?.stringValue === worker.label && movB.previousStatusBy?.stringValue === adminLabel
+    && movB.previousStatus?.stringValue === 'low' && movB.previousReportId?.stringValue === adminReport.movId);
+check('Ο Νίκος δεν ακυρώνει δεύτερη φορά την ίδια αναφορά (ίδιο _c)', (await commit(other, cancel(other, itemB, { reportId: adminReport.movId, previousStatus: 'low', previousStatusBy: adminLabel, byOther: true }))) === 403);
 
-section('Εργάτης: με εκκρεμή παραγγελία (orderedAt) → 403');
+section('Εργάτης: αναφορά άλλου ΜΕ εκκρεμή παραγγελία (orderedAt) → 403');
 const forC = report(worker, itemC, 'out', await getDoc(`items/${itemC}`));
 check('(Η Μαρία δηλώνει «Τελείωσε» στο Γ)', (await commit(worker, forC.writes)) === 200);
 check('(Ο Διαχειριστής το παραγγέλλει)', (await fetch(`${FS}/items/${itemC}?updateMask.fieldPaths=orderedBy&updateMask.fieldPaths=orderedAt`, {
   method: 'PATCH', headers: auth(admin), body: JSON.stringify({ fields: { orderedBy: S('Διαχειριστής'), orderedAt: { timestampValue: new Date().toISOString() } } }),
 })).status === 200);
 check('Ακύρωση δικής του αναφοράς με orderedAt', (await commit(worker, cancel(worker, itemC, { reportId: forC.movId, previousStatus: 'out' }))) === 403);
-check('…το Γ μένει «Τελείωσε»', (await statusOf(itemC)) === 'out');
+check('Ακύρωση αναφοράς άλλου με orderedAt (Νίκος)', (await commit(other, cancel(other, itemC, { reportId: forC.movId, previousStatus: 'out', previousStatusBy: worker.label, byOther: true }))) === 403);
+check('…το Γ μένει «Τελείωσε» και «Παραγγέλθηκε»', (await statusOf(itemC)) === 'out' && !!(await getDoc(`items/${itemC}`)).orderedAt);
 
 section('Διαχειριστής: ακύρωση, χωρίς regression');
 {
@@ -135,10 +151,9 @@ section('Διαχειριστής: ακύρωση, χωρίς regression');
       currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
   ]);
   check('Ακύρωση αναφοράς της Μαρίας (Α, τυχαίο id)', (await adminCancel(itemA, 'out')) === 200);
-  check('Ακύρωση δικής του αναφοράς (Β)', (await adminCancel(itemB, 'low')) === 200);
   check('Ακύρωση αναφοράς με παραγγελία (Γ — σβήνει και τα ordered*)', (await adminCancel(itemC, 'out')) === 200);
   const c = await getDoc(`items/${itemC}`);
-  check('…Α, Β, Γ είναι «καμία», το Γ χωρίς orderedAt', (await statusOf(itemA)) === 'none' && (await statusOf(itemB)) === 'none' && c.status?.stringValue === 'none' && !c.orderedAt);
+  check('…Α, Γ είναι «καμία», το Γ χωρίς orderedAt/orderedBy', (await statusOf(itemA)) === 'none' && c.status?.stringValue === 'none' && !c.orderedAt && !c.orderedBy);
   // Ο Διαχειριστής μπορεί να γράψει και κίνηση _c (απλώς δεν το χρειάζεται).
   const adminOwn = report(admin, itemD, 'out', await getDoc(`items/${itemD}`));
   check('(Διαχειριστής: δήλωση στο Δ)', (await commit(admin, adminOwn.writes)) === 200);
