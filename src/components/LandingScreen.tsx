@@ -31,8 +31,6 @@ const FAQ: [string, string][] = [
   ['Ποιο είναι το κόστος;', 'Την τιμή τη συζητάμε στη συνάντηση, αφού δείτε την εφαρμογή. Η συνάντηση δεν σας δεσμεύει σε τίποτα.'],
 ];
 
-const BOOKING_NOTE = 'Συνάντηση 30 λεπτών, online μέσω Zoom. Την τιμή την συζητάμε στη συνάντηση.';
-
 const STARS = Array.from({ length: 28 }, (_, i) => ({
   left: `${(i * 37 + 11) % 100}%`,
   top: `${(i * 53 + 7) % 100}%`,
@@ -152,7 +150,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
         </Reveal>
         <Reveal step={2}>
           <p className="mx-auto mt-8 max-w-2xl text-[16px] font-light leading-7 text-fg-2 sm:text-[18px] sm:leading-8">
-            Ανεβάστε τον κατάλογο των προϊόντων σας (CSV, JSON, PDF ή Word). Το MonteilDepot σας δείχνει τι τελείωσε και τι λιγοστεύει, βγάζει αναφορές και μοιράζει τις εργασίες στο προσωπικό της αποθήκης.
+            Ανεβάστε τον κατάλογο των προϊόντων σας. Το MonteilDepot σας δείχνει τι τελείωσε και τι λιγοστεύει, βγάζει αναφορές και μοιράζει τις εργασίες στο προσωπικό της αποθήκης.
           </p>
         </Reveal>
         <Reveal step={3} className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -164,9 +162,6 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
           <button type="button" onClick={onLogin} className="btn btn-outline h-[52px] rounded-full bg-surface-2 px-7 text-[14px]">
             <LogIn size={16} aria-hidden="true" /> Σύνδεση
           </button>
-        </Reveal>
-        <Reveal step={4}>
-          <p className="mt-4 text-[12px] text-fg-3">{BOOKING_NOTE}</p>
         </Reveal>
       </section>
 
@@ -231,8 +226,9 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
 
       {/* Κόκκινη μπάντα */}
       <section className="mt-24 bg-primary px-5 py-14 text-center">
-        <p className="font-serif mx-auto max-w-3xl text-[clamp(1.5rem,4vw,2.5rem)] font-extrabold leading-[1.15] tracking-[-0.04em] text-white">
-          Να ξέρετε τι λείπει πριν το ζητήσει η δουλειά.
+        <p className="font-serif mx-auto max-w-3xl text-balance text-[clamp(1.5rem,4vw,2.5rem)] font-extrabold leading-[1.15] tracking-[-0.04em] text-white">
+          <span className="block">Ξέρετε τι τελειώνει.</span>
+          <span className="block">Πριν τελειώσει.</span>
         </p>
       </section>
 
@@ -241,7 +237,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
         <p className="eyebrow">Πώς ξεκινάτε</p>
         <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-3">
           {[
-            { icon: CalendarCheck, t: 'Κλείνετε μια συνάντηση', d: 'Συνάντηση 30 λεπτών, online μέσω Zoom: σας δείχνουμε την εφαρμογή και συζητάμε την τιμή.' },
+            { icon: CalendarCheck, t: 'Κλείνετε μια συνάντηση', d: '30 λεπτά, online. Σας δείχνουμε την εφαρμογή και συζητάμε την τιμή.' },
             { icon: Wrench, t: 'Στήνουμε τον οργανισμό σας', d: 'Δημιουργούμε τον οργανισμό και τον λογαριασμό του Διαχειριστή.' },
             { icon: Upload, t: 'Συνδέεστε και ανεβάζετε τον κατάλογο', d: 'Εισάγετε το αρχείο σας (CSV, JSON, PDF, Word) και ξεκινάτε.' },
           ].map(({ icon: Icon, t, d }, i) => (
@@ -285,7 +281,6 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
             Σύνδεση
           </button>
         </div>
-        <p className="mt-4 text-[12px] text-fg-3">{BOOKING_NOTE}</p>
       </section>
     </main>
 

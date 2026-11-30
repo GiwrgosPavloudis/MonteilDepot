@@ -102,7 +102,13 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
     await seen(page, 'h1:has-text("πάντα υπό")');
   }
   check(`${label}: δεν προβάλλεται «Ζητήστε πρόσβαση»`, (await page.getByText('Ζητήστε πρόσβαση').count()) === 0);
-  check(`${label}: microcopy 30 λεπτά, Zoom`, (await page.getByText('30 λεπτών, online μέσω Zoom').count()) >= 2);
+  check(`${label}: καμία αναφορά στο «Zoom» στη σελίδα`, !/zoom/i.test(await page.locator('body').innerText()) && !/zoom/i.test(await page.content()));
+  check(`${label}: βήμα 01 «30 λεπτά, online»`, (await page.locator('#start').getByText('30 λεπτά, online. Σας δείχνουμε την εφαρμογή και συζητάμε την τιμή.').count()) === 1);
+  const band = page.locator('main section.bg-primary p');
+  check(`${label}: κόκκινη μπάντα, δύο γραμμές`, (await band.innerText()).replace(/\s+/g, ' ').trim() === 'Ξέρετε τι τελειώνει. Πριν τελειώσει.' && (await band.locator('span').count()) === 2);
+  const lines = await band.evaluate((el) => [...el.querySelectorAll('span')].map((sp) => Math.round(sp.getBoundingClientRect().height / parseFloat(getComputedStyle(sp).lineHeight))));
+  check(`${label}: κάθε πρόταση σε μία γραμμή (καμία ορφανή λέξη)`, lines.every((n) => n === 1), lines.join(','));
+  check(`${label}: καμία παρένθεση λίστας μορφών στο hero`, !(await page.locator('main section').first().innerText()).includes('('));
   // «Σύνδεση» (hero) → login
   await page.goto(`${APP}?screen=landing`);
   await page.locator('main').getByRole('button', { name: /Σύνδεση/ }).first().click();
