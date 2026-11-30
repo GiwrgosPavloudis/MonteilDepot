@@ -1,12 +1,22 @@
 import React from 'react';
-import { ArrowRight, BellRing, ClipboardList, FileBarChart, History, KeyRound, LogIn, PackageSearch, Upload, UserCheck } from 'lucide-react';
+import { ArrowRight, BellRing, CalendarCheck, ClipboardList, FileBarChart, History, LogIn, PackageSearch, Upload, Wrench } from 'lucide-react';
 import { LogoMark, Wordmark } from './LogoMark';
 import { StatusPill } from './StatusPill';
 
+/** Σύνδεσμος κρατήσεων της παρουσίασης (cal.com). Χωρίς fallback σε mailto. */
+export const BOOKING_URL = 'https://cal.com/monteildepot/parousiasi';
+
 interface LandingScreenProps {
-  onSignup: () => void;
   onLogin: () => void;
 }
+
+const BookingLink: React.FC<{ className: string; children: React.ReactNode }> = ({ className, children }) => (
+  <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" className={className}>
+    {children}
+  </a>
+);
+
+const BOOKING_NOTE = 'Συνάντηση 30 λεπτών, online μέσω Zoom. Την τιμή την συζητάμε στη συνάντηση.';
 
 const STARS = Array.from({ length: 28 }, (_, i) => ({
   left: `${(i * 37 + 11) % 100}%`,
@@ -28,8 +38,8 @@ const Reveal: React.FC<{ step?: number; className?: string; children: React.Reac
   </div>
 );
 
-/** Landing Red Noir: εμφανίζεται πριν τη σύνδεση. Το «Ζητήστε πρόσβαση» ανοίγει την αίτηση, η «Σύνδεση» την είσοδο. */
-export const LandingScreen: React.FC<LandingScreenProps> = ({ onSignup, onLogin }) => (
+/** Landing Red Noir: εμφανίζεται πριν τη σύνδεση. Η «Κλείστε παρουσίαση» ανοίγει τον σύνδεσμο κρατήσεων, η «Σύνδεση» την είσοδο. */
+export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => (
   <div className="relative min-h-dvh overflow-x-hidden bg-canvas text-fg">
     {/* Φόντο: warm gradient, αστέρια, πλέγμα 40px, κόκκινη λάμψη */}
     <div className="pointer-events-none absolute inset-x-0 top-0 h-[900px] bg-[linear-gradient(#1a0505,#000)] opacity-90" aria-hidden="true" />
@@ -60,11 +70,11 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onSignup, onLogin 
           <button type="button" onClick={onLogin} className="btn btn-ghost h-11 rounded-full px-2.5 text-[13px]">
             Σύνδεση
           </button>
-          <button type="button" onClick={onSignup} className="btn btn-outline h-11 rounded-full px-3 text-[11px] sm:px-4 font-bold uppercase tracking-[0.12em]">
-            <span className="hidden sm:inline">Ζητήστε πρόσβαση</span>
-            <span className="sm:hidden">Πρόσβαση</span>
+          <BookingLink className="btn btn-outline h-11 rounded-full px-3 text-[11px] sm:px-4 font-bold uppercase tracking-[0.12em]">
+            <span className="hidden sm:inline">Κλείστε παρουσίαση</span>
+            <span className="sm:hidden">Παρουσίαση</span>
             <ArrowRight size={14} aria-hidden="true" />
-          </button>
+          </BookingLink>
         </div>
       </nav>
     </header>
@@ -96,18 +106,21 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onSignup, onLogin 
         </Reveal>
         <Reveal step={2}>
           <p className="mx-auto mt-8 max-w-2xl text-[16px] font-light leading-7 text-fg-2 sm:text-[18px] sm:leading-8">
-            Ανεβάστε τον κατάλογο των προϊόντων σας. Το MonteilDepot σας δείχνει τι τελείωσε και τι λιγοστεύει, βγάζει αναφορές και μοιράζει τις εργασίες στο προσωπικό της αποθήκης.
+            Ανεβάστε τον κατάλογο των προϊόντων σας (CSV, JSON, PDF ή Word). Το MonteilDepot σας δείχνει τι τελείωσε και τι λιγοστεύει, βγάζει αναφορές και μοιράζει τις εργασίες στο προσωπικό της αποθήκης.
           </p>
         </Reveal>
         <Reveal step={3} className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <span className="ld-conic rounded-full p-px">
-            <button type="button" onClick={onSignup} className="btn h-[52px] rounded-full bg-black px-7 text-[14px] text-fg">
-              Ζητήστε πρόσβαση <ArrowRight size={16} aria-hidden="true" />
-            </button>
+            <BookingLink className="btn h-[52px] rounded-full bg-black px-7 text-[14px] text-fg">
+              Κλείστε παρουσίαση <CalendarCheck size={16} aria-hidden="true" />
+            </BookingLink>
           </span>
           <button type="button" onClick={onLogin} className="btn btn-outline h-[52px] rounded-full bg-surface-2 px-7 text-[14px]">
             <LogIn size={16} aria-hidden="true" /> Σύνδεση
           </button>
+        </Reveal>
+        <Reveal step={4}>
+          <p className="mt-4 text-[12px] text-fg-3">{BOOKING_NOTE}</p>
         </Reveal>
       </section>
 
@@ -182,9 +195,9 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onSignup, onLogin 
         <p className="eyebrow">Πώς ξεκινάτε</p>
         <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-3">
           {[
-            { icon: UserCheck, t: 'Ζητάτε πρόσβαση', d: 'Συμπληρώνετε την εταιρεία σας και το email σας.' },
-            { icon: KeyRound, t: 'Εγκρίνουμε την αίτηση', d: 'Η αίτηση ελέγχεται και ο οργανισμός σας δημιουργείται.' },
-            { icon: Upload, t: 'Συνδέεστε και ανεβάζετε τον κατάλογο', d: 'Εισάγετε το αρχείο σας (CSV, PDF, Word) και ξεκινάτε.' },
+            { icon: CalendarCheck, t: 'Κλείνετε μια συνάντηση', d: 'Συνάντηση 30 λεπτών, online μέσω Zoom: σας δείχνουμε την εφαρμογή και συζητάμε την τιμή.' },
+            { icon: Wrench, t: 'Στήνουμε τον οργανισμό σας', d: 'Δημιουργούμε τον οργανισμό και τον λογαριασμό του Διαχειριστή.' },
+            { icon: Upload, t: 'Συνδέεστε και ανεβάζετε τον κατάλογο', d: 'Εισάγετε το αρχείο σας (CSV, JSON, PDF, Word) και ξεκινάτε.' },
           ].map(({ icon: Icon, t, d }, i) => (
             <article key={t} className="rounded-xl border border-line bg-surface p-6">
               <div className="flex items-center justify-between">
@@ -203,13 +216,14 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onSignup, onLogin 
         <PackageSearch size={22} className="mx-auto text-accent" aria-hidden="true" />
         <h2 className="font-serif mt-4 text-[clamp(1.75rem,5vw,3rem)] font-extrabold leading-[1.1] tracking-[-0.045em]">Έτοιμοι να δείτε το απόθεμά σας;</h2>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <button type="button" onClick={onSignup} className="btn btn-primary h-[52px] px-7 text-[14px]">
-            Ζητήστε πρόσβαση <ArrowRight size={16} aria-hidden="true" />
-          </button>
+          <BookingLink className="btn btn-primary h-[52px] px-7 text-[14px]">
+            Κλείστε παρουσίαση <ArrowRight size={16} aria-hidden="true" />
+          </BookingLink>
           <button type="button" onClick={onLogin} className="btn btn-outline h-[52px] rounded-full px-7 text-[14px]">
             Σύνδεση
           </button>
         </div>
+        <p className="mt-4 text-[12px] text-fg-3">{BOOKING_NOTE}</p>
       </section>
     </main>
 

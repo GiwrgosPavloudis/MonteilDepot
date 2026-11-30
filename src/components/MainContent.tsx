@@ -254,7 +254,7 @@ export const MainContent: React.FC = () => {
   // σύνδεση ή αίτηση· αλλιώς η εφαρμογή.
   if (!currentUser) {
     if (signupStatus) return <PendingApprovalScreen />;
-    if (authScreen === 'landing') return <LandingScreen onSignup={() => setAuthScreen('signup')} onLogin={() => setAuthScreen('login')} />;
+    if (authScreen === 'landing') return <LandingScreen onLogin={() => setAuthScreen('login')} />;
     return authScreen === 'signup' ? <SignupScreen onLogin={() => setAuthScreen('login')} /> : <LoginScreen onSignup={() => setAuthScreen('signup')} />;
   }
 

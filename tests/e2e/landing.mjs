@@ -51,24 +51,22 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
   check(`${label}: ο τίτλος σε Manrope`, /Manrope/.test(fonts.h1));
   check(`${label}: καμία GFS Didot στα φορτωμένα fonts`, !fonts.loaded.some((f) => /didot/i.test(f)) && fonts.loaded.some((f) => f === 'Manrope'), fonts.loaded.join(', '));
 
-  // «Ζητήστε πρόσβαση» (hero) → φόρμα αίτησης
-  await page.locator('main').getByRole('button', { name: /Ζητήστε πρόσβαση/ }).first().click();
-  check(`${label}: «Ζητήστε πρόσβαση» (hero) ανοίγει την αίτηση`, await seen(page, '#signup-org'));
+  // «Κλείστε παρουσίαση»: εξωτερικός σύνδεσμος κρατήσεων, χωρίς mailto και χωρίς αίτηση εγγραφής
+  const BOOKING = 'https://cal.com/monteildepot/parousiasi';
+  const links = await page.locator(`a[href="${BOOKING}"]`).count();
+  check(`${label}: 3 σύνδεσμοι κρατήσεων (navbar, hero, τελικό CTA)`, links === 3, String(links));
+  check(`${label}: κανένας σύνδεσμος mailto`, (await page.locator('a[href^="mailto:"]').count()) === 0);
+  check(`${label}: οι σύνδεσμοι κρατήσεων ανοίγουν σε νέα καρτέλα με noopener`, (await page.locator(`a[href="${BOOKING}"][target="_blank"][rel~="noopener"]`).count()) === 3);
+  check(`${label}: δεν προβάλλεται «Ζητήστε πρόσβαση»`, (await page.getByText('Ζητήστε πρόσβαση').count()) === 0);
+  check(`${label}: microcopy 30 λεπτά, Zoom`, (await page.getByText('30 λεπτών, online μέσω Zoom').count()) >= 2);
   // «Σύνδεση» (hero) → login
   await page.goto(`${APP}?screen=landing`);
   await page.locator('main').getByRole('button', { name: /Σύνδεση/ }).first().click();
   check(`${label}: «Σύνδεση» (hero) ανοίγει τη σύνδεση`, await seen(page, '#login-email'));
   // Navbar
   await page.goto(`${APP}?screen=landing`);
-  await page.locator('header').getByRole('button', { name: /Πρόσβαση|Ζητήστε πρόσβαση/ }).click();
-  check(`${label}: «Ζητήστε πρόσβαση» (navbar) ανοίγει την αίτηση`, await seen(page, '#signup-org'));
-  await page.goto(`${APP}?screen=landing`);
   await page.locator('header').getByRole('button', { name: 'Σύνδεση' }).click();
   check(`${label}: «Σύνδεση» (navbar) ανοίγει τη σύνδεση`, await seen(page, '#login-email'));
-  // Τελικό CTA
-  await page.goto(`${APP}?screen=landing`);
-  await page.locator('main section').last().getByRole('button', { name: /Ζητήστε πρόσβαση/ }).click();
-  check(`${label}: «Ζητήστε πρόσβαση» (τελικό CTA) ανοίγει την αίτηση`, await seen(page, '#signup-org'));
   await ctx.close();
 }
 
