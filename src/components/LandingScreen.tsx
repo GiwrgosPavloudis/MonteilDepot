@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, BellRing, CalendarCheck, ClipboardList, FileBarChart, History, LogIn, Menu, PackageSearch, Upload, Wrench, X } from 'lucide-react';
+import { ArrowRight, BellRing, CalendarCheck, ClipboardList, FileBarChart, History, LogIn, Menu, PackageSearch, Plus, Upload, Wrench, X } from 'lucide-react';
 import { LogoMark, Wordmark } from './LogoMark';
 import { StatusPill } from './StatusPill';
 
@@ -16,10 +16,19 @@ const BookingLink: React.FC<{ className: string; children: React.ReactNode }> = 
   </a>
 );
 
-/** Σύνδεσμοι του navbar. Δεν υπάρχει ενότητα «Συχνές ερωτήσεις», άρα δεν υπάρχει σύνδεσμος. */
+/** Σύνδεσμοι του navbar (και του πάνελ στο κινητό). */
 const NAV_LINKS: [string, string][] = [
   ['#how', 'Πώς λειτουργεί'],
   ['#start', 'Πώς ξεκινάτε'],
+  ['#faq', 'Συχνές ερωτήσεις'],
+];
+
+const FAQ: [string, string][] = [
+  ['Χρειάζεται να καταχωρίσω ξανά τα είδη μου;', 'Όχι. Εισάγετε τον υπάρχοντα κατάλογό σας από αρχείο CSV, JSON, PDF ή Word.'],
+  ['Σε ποιες επιχειρήσεις απευθύνεται;', 'Σε κάθε επιχείρηση με φυσικό απόθεμα, όπως αναλώσιμα, υλικά ή ανταλλακτικά, που θέλει να ξέρει έγκαιρα τι λείπει και ποιος το χρησιμοποίησε.'],
+  ['Πόσο εύκολα το μαθαίνει το προσωπικό;', 'Κάθε εργαζόμενος έχει δικό του λογαριασμό και αναφέρει με ένα πάτημα ότι κάτι «Λίγο έμεινε» ή «Τελείωσε». Δεν χρειάζεται εγκατάσταση: η εφαρμογή ανοίγει από τον browser, σε κινητό ή υπολογιστή.'],
+  ['Γιατί χρειάζεται συνάντηση πριν από την πρόσβαση;', 'Θέλουμε να γνωρίζουμε τις ανάγκες σας ώστε ο λογαριασμός να στηθεί σωστά από την αρχή. Αν η εφαρμογή δεν σας καλύπτει, θα σας το πούμε ευθέως.'],
+  ['Ποιο είναι το κόστος;', 'Την τιμή τη συζητάμε στη συνάντηση, αφού δείτε την εφαρμογή. Η συνάντηση δεν σας δεσμεύει σε τίποτα.'],
 ];
 
 const BOOKING_NOTE = 'Συνάντηση 30 λεπτών, online μέσω Zoom. Την τιμή την συζητάμε στη συνάντηση.';
@@ -244,6 +253,22 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
               <h3 className="font-serif mt-4 text-[18px] font-bold tracking-[-0.03em]">{t}</h3>
               <p className="mt-2 text-[14px] text-fg-2">{d}</p>
             </article>
+          ))}
+        </div>
+      </section>
+
+      {/* Συχνές ερωτήσεις: το ίδιο name στα <details> κρατά ανοιχτό ένα τη φορά */}
+      <section id="faq" className="mx-auto mt-24 max-w-3xl scroll-mt-24 px-5">
+        <p className="eyebrow">Συχνές ερωτήσεις</p>
+        <div className="mt-6 divide-y divide-line rounded-xl border border-line bg-surface">
+          {FAQ.map(([q, a]) => (
+            <details key={q} name="faq" className="group">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 py-3 text-[15px] font-medium marker:hidden [&::-webkit-details-marker]:hidden">
+                {q}
+                <Plus size={16} className="shrink-0 text-fg-2 transition-transform group-open:rotate-45" aria-hidden="true" />
+              </summary>
+              <p className="px-5 pb-5 text-[14px] leading-6 text-fg-2">{a}</p>
+            </details>
           ))}
         </div>
       </section>

@@ -58,16 +58,25 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
   check(`${label}: κανένας σύνδεσμος mailto`, (await page.locator('a[href^="mailto:"]').count()) === 0);
   check(`${label}: οι σύνδεσμοι κρατήσεων ανοίγουν σε νέα καρτέλα με noopener`, (await page.locator(`a[href="${BOOKING}"][target="_blank"][rel~="noopener"]`).count()) === 3);
 
+  // FAQ: ένα ανοίγει τη φορά, μετά το τελικό CTA δεν μπαίνει (η ενότητα είναι πριν από αυτό)
+  const faq = page.locator('#faq details');
+  await faq.nth(0).locator('summary').click();
+  await faq.nth(2).locator('summary').click();
+  const openFaq = await page.locator('#faq details[open]').count();
+  check(`${label}: FAQ, ανοιχτό μόνο ένα τη φορά`, openFaq === 1 && (await faq.nth(2).evaluate((el) => el.open)), String(openFaq));
+  check(`${label}: FAQ πριν από το τελικό CTA`, await page.evaluate(() => { const f = document.querySelector('#faq'); const last = document.querySelector('main section:last-of-type'); return !!f && !!last && f !== last && !!(f.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING); }));
+  check(`${label}: καμία οριζόντια κύλιση με ανοιχτό FAQ`, (await overflow(page)) <= 0);
+
   // Navbar: μενού desktop / ☰ κινητό
   const nav = page.locator('header nav');
   const navText = await nav.innerText();
   check(`${label}: κανένα «Λειτουργίες» στο navbar`, !/Λειτουργίες/.test(navText));
-  check(`${label}: κανένα «Συχνές ερωτήσεις» (δεν υπάρχει ενότητα FAQ)`, (await page.getByText('Συχνές ερωτήσεις').count()) === 0);
+  check(`${label}: υπάρχει ενότητα #faq με 5 ερωτήσεις`, (await page.locator('#faq details').count()) === 5);
   const burger = page.getByRole('button', { name: 'Μενού' });
-  const linksVisible = await Promise.all(['Πώς λειτουργεί', 'Πώς ξεκινάτε'].map((t) => nav.getByRole('link', { name: t }).isVisible()));
+  const linksVisible = await Promise.all(['Πώς λειτουργεί', 'Πώς ξεκινάτε', 'Συχνές ερωτήσεις'].map((t) => nav.getByRole('link', { name: t }).isVisible()));
   const pill = nav.getByRole('link', { name: 'Κλείστε παρουσίαση' });
   if (!mobile) {
-    check(`${label}: σύνδεσμοι «Πώς λειτουργεί», «Πώς ξεκινάτε» ορατοί`, linksVisible.every(Boolean));
+    check(`${label}: σύνδεσμοι «Πώς λειτουργεί», «Πώς ξεκινάτε», «Συχνές ερωτήσεις» ορατοί`, linksVisible.every(Boolean));
     check(`${label}: δεν υπάρχει ☰`, !(await burger.isVisible()));
     check(`${label}: «Σύνδεση» και pill «Κλείστε παρουσίαση» ορατά`, (await nav.getByRole('button', { name: 'Σύνδεση' }).isVisible()) && (await pill.isVisible()));
   } else {
@@ -81,7 +90,7 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
     const bg = await menu.evaluate((el) => getComputedStyle(el).backgroundColor);
     check(`${label}: το πάνελ έχει συμπαγές φόντο`, /^rgb\(/.test(bg), bg);
     const items = await menu.locator('a, button').allInnerTexts();
-    check(`${label}: περιεχόμενο πάνελ με σειρά`, items.map((t) => t.trim()).join('|') === 'Πώς λειτουργεί|Πώς ξεκινάτε|Σύνδεση|Κλείστε παρουσίαση', items.join('|'));
+    check(`${label}: περιεχόμενο πάνελ με σειρά`, items.map((t) => t.trim()).join('|') === 'Πώς λειτουργεί|Πώς ξεκινάτε|Συχνές ερωτήσεις|Σύνδεση|Κλείστε παρουσίαση', items.join('|'));
     check(`${label}: το πάνελ έχει σύνδεσμο κρατήσεων`, (await menu.locator(`a[href="${BOOKING}"]`).count()) === 1);
     check(`${label}: καμία οριζόντια κύλιση με ανοιχτό μενού`, (await overflow(page)) <= 0);
     await menu.getByRole('link', { name: 'Πώς ξεκινάτε' }).click();
