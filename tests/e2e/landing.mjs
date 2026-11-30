@@ -57,6 +57,41 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
   check(`${label}: 3 σύνδεσμοι κρατήσεων (navbar, hero, τελικό CTA)`, links === 3, String(links));
   check(`${label}: κανένας σύνδεσμος mailto`, (await page.locator('a[href^="mailto:"]').count()) === 0);
   check(`${label}: οι σύνδεσμοι κρατήσεων ανοίγουν σε νέα καρτέλα με noopener`, (await page.locator(`a[href="${BOOKING}"][target="_blank"][rel~="noopener"]`).count()) === 3);
+
+  // Navbar: μενού desktop / ☰ κινητό
+  const nav = page.locator('header nav');
+  const navText = await nav.innerText();
+  check(`${label}: κανένα «Λειτουργίες» στο navbar`, !/Λειτουργίες/.test(navText));
+  check(`${label}: κανένα «Συχνές ερωτήσεις» (δεν υπάρχει ενότητα FAQ)`, (await page.getByText('Συχνές ερωτήσεις').count()) === 0);
+  const burger = page.getByRole('button', { name: 'Μενού' });
+  const linksVisible = await Promise.all(['Πώς λειτουργεί', 'Πώς ξεκινάτε'].map((t) => nav.getByRole('link', { name: t }).isVisible()));
+  const pill = nav.getByRole('link', { name: 'Κλείστε παρουσίαση' });
+  if (!mobile) {
+    check(`${label}: σύνδεσμοι «Πώς λειτουργεί», «Πώς ξεκινάτε» ορατοί`, linksVisible.every(Boolean));
+    check(`${label}: δεν υπάρχει ☰`, !(await burger.isVisible()));
+    check(`${label}: «Σύνδεση» και pill «Κλείστε παρουσίαση» ορατά`, (await nav.getByRole('button', { name: 'Σύνδεση' }).isVisible()) && (await pill.isVisible()));
+  } else {
+    check(`${label}: σύνδεσμοι κρυμμένοι, ☰ ορατό`, !linksVisible.some(Boolean) && (await burger.isVisible()));
+    check(`${label}: το pill κρύβεται στα 360px`, !(await pill.isVisible()));
+    const badge = await page.locator('main span.rounded-2xl').first().boundingBox();
+    check(`${label}: το badge του hero δεν ξεχειλίζει`, !!badge && badge.x >= 0 && badge.x + badge.width <= 360, JSON.stringify(badge));
+    await burger.click();
+    const menu = page.locator('#ld-menu');
+    check(`${label}: το ☰ ανοίγει πάνελ`, await seen(page, '#ld-menu'));
+    const bg = await menu.evaluate((el) => getComputedStyle(el).backgroundColor);
+    check(`${label}: το πάνελ έχει συμπαγές φόντο`, /^rgb\(/.test(bg), bg);
+    const items = await menu.locator('a, button').allInnerTexts();
+    check(`${label}: περιεχόμενο πάνελ με σειρά`, items.map((t) => t.trim()).join('|') === 'Πώς λειτουργεί|Πώς ξεκινάτε|Σύνδεση|Κλείστε παρουσίαση', items.join('|'));
+    check(`${label}: το πάνελ έχει σύνδεσμο κρατήσεων`, (await menu.locator(`a[href="${BOOKING}"]`).count()) === 1);
+    check(`${label}: καμία οριζόντια κύλιση με ανοιχτό μενού`, (await overflow(page)) <= 0);
+    await menu.getByRole('link', { name: 'Πώς ξεκινάτε' }).click();
+    check(`${label}: πάτημα συνδέσμου κλείνει το μενού`, (await page.locator('#ld-menu').count()) === 0);
+    await burger.click();
+    await page.locator('#ld-menu').getByRole('button', { name: 'Σύνδεση' }).click();
+    check(`${label}: «Σύνδεση» από το μενού ανοίγει τη σύνδεση`, await seen(page, '#login-email'));
+    await page.goto(`${APP}?screen=landing`);
+    await seen(page, 'h1:has-text("πάντα υπό")');
+  }
   check(`${label}: δεν προβάλλεται «Ζητήστε πρόσβαση»`, (await page.getByText('Ζητήστε πρόσβαση').count()) === 0);
   check(`${label}: microcopy 30 λεπτά, Zoom`, (await page.getByText('30 λεπτών, online μέσω Zoom').count()) >= 2);
   // «Σύνδεση» (hero) → login
@@ -65,7 +100,8 @@ for (const [label, viewport, mobile] of [['360px', { width: 360, height: 740 }, 
   check(`${label}: «Σύνδεση» (hero) ανοίγει τη σύνδεση`, await seen(page, '#login-email'));
   // Navbar
   await page.goto(`${APP}?screen=landing`);
-  await page.locator('header').getByRole('button', { name: 'Σύνδεση' }).click();
+  if (!mobile) await page.locator('header').getByRole('button', { name: 'Σύνδεση' }).click();
+  else { await page.getByRole('button', { name: 'Μενού' }).click(); await page.locator('#ld-menu').getByRole('button', { name: 'Σύνδεση' }).click(); }
   check(`${label}: «Σύνδεση» (navbar) ανοίγει τη σύνδεση`, await seen(page, '#login-email'));
   await ctx.close();
 }

@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight, BellRing, CalendarCheck, ClipboardList, FileBarChart, History, LogIn, PackageSearch, Upload, Wrench } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, BellRing, CalendarCheck, ClipboardList, FileBarChart, History, LogIn, Menu, PackageSearch, Upload, Wrench, X } from 'lucide-react';
 import { LogoMark, Wordmark } from './LogoMark';
 import { StatusPill } from './StatusPill';
 
@@ -15,6 +15,12 @@ const BookingLink: React.FC<{ className: string; children: React.ReactNode }> = 
     {children}
   </a>
 );
+
+/** Σύνδεσμοι του navbar. Δεν υπάρχει ενότητα «Συχνές ερωτήσεις», άρα δεν υπάρχει σύνδεσμος. */
+const NAV_LINKS: [string, string][] = [
+  ['#how', 'Πώς λειτουργεί'],
+  ['#start', 'Πώς ξεκινάτε'],
+];
 
 const BOOKING_NOTE = 'Συνάντηση 30 λεπτών, online μέσω Zoom. Την τιμή την συζητάμε στη συνάντηση.';
 
@@ -39,7 +45,16 @@ const Reveal: React.FC<{ step?: number; className?: string; children: React.Reac
 );
 
 /** Landing Red Noir: εμφανίζεται πριν τη σύνδεση. Η «Κλείστε παρουσίαση» ανοίγει τον σύνδεσμο κρατήσεων, η «Σύνδεση» την είσοδο. */
-export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => (
+export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+  const closeMenu = () => setMenuOpen(false);
+  return (
   <div className="relative min-h-dvh overflow-x-hidden bg-canvas text-fg">
     {/* Φόντο: warm gradient, αστέρια, πλέγμα 40px, κόκκινη λάμψη */}
     <div className="pointer-events-none absolute inset-x-0 top-0 h-[900px] bg-[linear-gradient(#1a0505,#000)] opacity-90" aria-hidden="true" />
@@ -61,30 +76,52 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => (
           <LogoMark width={26} />
           <Wordmark size={17} className="max-[400px]:hidden" />
         </div>
-        <div className="hidden items-center gap-6 text-[13px] text-fg-2 md:flex">
-          <a href="#how" className="hover:text-fg">Πώς δουλεύει</a>
-          <a href="#features" className="hover:text-fg">Λειτουργίες</a>
-          <a href="#start" className="hover:text-fg">Πώς ξεκινάτε</a>
+        <div className="hidden items-center gap-6 text-[13px] text-fg-2 min-[761px]:flex">
+          {NAV_LINKS.map(([href, label]) => (
+            <a key={href} href={href} className="hover:text-fg">{label}</a>
+          ))}
         </div>
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={onLogin} className="btn btn-ghost h-11 rounded-full px-2.5 text-[13px]">
+          <button type="button" onClick={onLogin} className="btn btn-ghost h-11 rounded-full px-2.5 text-[13px] max-[760px]:hidden">
             Σύνδεση
           </button>
-          <BookingLink className="btn btn-outline h-11 rounded-full px-3 text-[11px] sm:px-4 font-bold uppercase tracking-[0.12em]">
-            <span className="hidden sm:inline">Κλείστε παρουσίαση</span>
-            <span className="sm:hidden">Παρουσίαση</span>
+          <BookingLink className="btn btn-outline h-11 rounded-full px-4 text-[11px] font-bold uppercase tracking-[0.12em] max-[600px]:hidden">
+            Κλείστε παρουσίαση
             <ArrowRight size={14} aria-hidden="true" />
           </BookingLink>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label="Μενού"
+            aria-expanded={menuOpen}
+            aria-controls="ld-menu"
+            className="btn btn-ghost h-11 w-11 rounded-full p-0 min-[761px]:hidden"
+          >
+            {menuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+          </button>
         </div>
       </nav>
+      {menuOpen && (
+        <div id="ld-menu" className="mx-auto mt-2 flex max-w-5xl flex-col gap-1 rounded-2xl border border-line-2 bg-surface-2 p-3 min-[761px]:hidden">
+          {NAV_LINKS.map(([href, label]) => (
+            <a key={href} href={href} onClick={closeMenu} className="flex min-h-12 items-center rounded-xl px-3 text-[15px] hover:bg-surface-3">{label}</a>
+          ))}
+          <button type="button" onClick={() => { closeMenu(); onLogin(); }} className="flex min-h-12 items-center rounded-xl px-3 text-left text-[15px] hover:bg-surface-3">
+            Σύνδεση
+          </button>
+          <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" onClick={closeMenu} className="btn btn-primary mt-1 h-12 w-full">
+            Κλείστε παρουσίαση
+          </a>
+        </div>
+      )}
     </header>
 
     <main className="relative z-10">
       {/* Hero */}
       <section className="mx-auto max-w-4xl px-5 pb-20 pt-16 text-center sm:pt-24">
         <Reveal>
-          <span className="inline-flex items-center gap-2.5 rounded-full border border-line-2 bg-surface/80 py-1.5 pl-3 pr-3.5 text-[12px] text-fg-2">
-            <span className="relative flex h-2 w-2" aria-hidden="true">
+          <span className="inline-flex max-w-full items-center gap-2.5 rounded-2xl border border-line-2 bg-surface/80 py-1.5 pl-3 pr-3.5 text-left text-[12px] text-fg-2 sm:rounded-full">
+            <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
               <span className="ld-ping absolute inset-0 rounded-full bg-accent" />
               <span className="relative h-2 w-2 rounded-full bg-accent" />
             </span>
@@ -235,3 +272,4 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => (
     </footer>
   </div>
 );
+};
