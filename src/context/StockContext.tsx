@@ -32,7 +32,7 @@ import {
   parseStockStatus,
   REPORT_LABEL,
 } from '../lib/stockStatus';
-import { decideReportToggle, notOwnerMessage, ORDERED_TOGGLE_MESSAGE, workerCancelMovementId } from '../lib/reportToggle';
+import { decideReportToggle, NO_REPORT_MESSAGE, notOwnerMessage, ORDERED_TOGGLE_MESSAGE, workerCancelMovementId } from '../lib/reportToggle';
 import { FAVORITES_CATEGORY, normalizeSearch } from '../lib/search';
 import { parseMeasureMode } from '../lib/measure';
 import type { ImportDraft, ImportUpdate } from '../lib/importFile';
@@ -1412,7 +1412,11 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // Ο Εργάτης δεν αγγίζει τα ordered*: η κίνηση παίρνει id = <statusReportId>_c (τα rules το
     // απαιτούν, firestore.rules: isCancelByWorker).
     const asWorker = !isAdmin;
-    if (asWorker && (isOrdered(item) || !item.statusReportId)) return;
+    if (asWorker && (isOrdered(item) || !item.statusReportId)) {
+      // Δεν στέλνεται τίποτα (τα rules θα το απέρριπταν)· ο χρήστης πρέπει να το μάθει.
+      showToast(isOrdered(item) ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : NO_REPORT_MESSAGE, { tone: 'info' });
+      return;
+    }
 
     const by = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
@@ -1503,6 +1507,9 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       case 'not-owner':
         showToast(notOwnerMessage(decision.reportedBy), { tone: 'info' });
+        return;
+      case 'no-report':
+        showToast(NO_REPORT_MESSAGE, { tone: 'info' });
         return;
     }
   };

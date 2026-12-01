@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import type { StockItem } from '../types';
 import { useStock } from '../context/StockContext';
 import { useAuth } from '../context/AuthContext';
+import { workerCancelBlock } from '../lib/reportToggle';
 import { StatusPill } from './StatusPill';
 import {
   describeCancel,
@@ -48,13 +49,18 @@ export const StockCard: React.FC<StockCardProps> = ({
 
   const isOut = isOutOfStock(item);
   const isLow = isLowStock(item);
-  const { isAdmin } = useAuth();
+  const { isAdmin, currentUser } = useAuth();
   const reportedBy = isMachine ? null : describeReport(item) ?? describeCancel(item);
   // Εκκρεμεί παραγγελία: ένδειξη «Παραγγέλθηκε» και, για τον Εργάτη, ανενεργά κουμπιά αναφοράς
   // μέχρι την παραλαβή. Ο Διαχειριστής τα κρατά ενεργά (του εξηγεί το toast).
   const ordered = isOrdered(item);
   const orderedLine = ordered ? describeOrder(item) : null;
   const lockedForWorker = ordered && !isAdmin;
+  // Ο Εργάτης δεν ακυρώνει αναφορά άλλου, ούτε κατάσταση χωρίς αναφορά: το κουμπί της τρέχουσας
+  // κατάστασης μένει ανενεργό, με εξήγηση (όχι σιωπή ή toast μετά το πάτημα). Μηχανήματα: καμία έλλειψη.
+  const cancelBlock = isMachine || ordered ? null : workerCancelBlock(item, { isAdmin, label: currentUser?.label ?? '' });
+  const lowBlocked = cancelBlock !== null && item.status === 'low';
+  const outBlocked = cancelBlock !== null && item.status === 'out';
 
   const [faultFormOpen, setFaultFormOpen] = useState(false);
   const [faultText, setFaultText] = useState('');
@@ -214,10 +220,12 @@ export const StockCard: React.FC<StockCardProps> = ({
               type="button"
               onClick={() => toggleReport(item.id, 'low')}
               aria-pressed={item.status === 'low'}
-              disabled={lockedForWorker}
-              title={lockedForWorker ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
+              disabled={lockedForWorker || lowBlocked}
+              title={lockedForWorker ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : lowBlocked ? (cancelBlock ?? undefined) : undefined}
+              aria-describedby={lowBlocked ? `cancel-block-${item.id}` : undefined}
               className={clsx(
-                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed',
+                lowBlocked ? 'disabled:opacity-70' : 'disabled:opacity-40',
                 item.status === 'low'
                   ? 'border-warn/40 bg-warn/10 text-warn'
                   : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
@@ -231,10 +239,12 @@ export const StockCard: React.FC<StockCardProps> = ({
               type="button"
               onClick={() => toggleReport(item.id, 'out')}
               aria-pressed={item.status === 'out'}
-              disabled={lockedForWorker}
-              title={lockedForWorker ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : undefined}
+              disabled={lockedForWorker || outBlocked}
+              title={lockedForWorker ? 'Εκκρεμεί παραγγελία — αναμένεται παραλαβή' : outBlocked ? (cancelBlock ?? undefined) : undefined}
+              aria-describedby={outBlocked ? `cancel-block-${item.id}` : undefined}
               className={clsx(
-                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                'h-12 rounded-xl border px-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed',
+                outBlocked ? 'disabled:opacity-70' : 'disabled:opacity-40',
                 item.status === 'out'
                   ? 'border-danger/40 bg-danger/10 text-danger'
                   : 'border-line-2 bg-surface text-fg hover:bg-surface-3',
@@ -243,6 +253,11 @@ export const StockCard: React.FC<StockCardProps> = ({
             >
               {REPORT_LABEL.out}
             </button>
+            {cancelBlock && (
+              <p id={`cancel-block-${item.id}`} className="col-span-2 text-[11.5px] leading-4 text-fg-3">
+                {cancelBlock}
+              </p>
+            )}
           </div>
         )}
       </div>

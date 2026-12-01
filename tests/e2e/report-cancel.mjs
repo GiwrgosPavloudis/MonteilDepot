@@ -2,10 +2,13 @@
 // Ο Εργάτης ακυρώνει ΜΟΝΟ τη δική του αναφορά (userId της κίνησης αναφοράς = uid) ΧΩΡΙΣ παραγγελία, με κίνηση «ακύρωση»
 // id = <id αναφοράς>_c στο ίδιο batch· αναφορά άλλου Εργάτη ή του Διαχειριστή → 403. Ο Διαχειριστής ακυρώνει οποιαδήποτε,
 // και με παραγγελία (orderedAt), οπότε σβήνει και τα ordered*.
-import { provision } from './helpers/auth.mjs';
+// Στο τέλος: κατάσταση χωρίς αναφορά (rules) και τι βλέπει η Μαρία στο κινητό (360px) στις τρεις περιπτώσεις: δική της αναφορά, αναφορά άλλου, χωρίς αναφορά.
+import { chromium } from 'playwright-core';
+import { fillLogin, provision } from './helpers/auth.mjs';
 import { writeFile } from 'node:fs/promises';
 import { COMMIT, DOCS, FS } from './paths.mjs';
 
+const APP = 'http://localhost:5273/';
 const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 
 const results = [];
@@ -177,5 +180,72 @@ section('Διαχειριστής: ακύρωση, χωρίς regression');
   check('Ο Διαχειριστής ακυρώνει και με _c (ίδιο σχήμα με τον Εργάτη)', (await commit(admin, cancel(admin, itemD, { reportId: adminOwn.movId, previousStatus: 'out' }))) === 200);
 }
 
-for (const id of [itemA, itemB, itemC, itemD]) await fetch(`${FS}/items/${id}`, { method: 'DELETE', headers: OWNER });
+section('(γ) Κατάσταση χωρίς αναφορά (χωρίς statusReportId): ο Εργάτης δεν ακυρώνει → 403');
+const itemE = await createItem('Ακύρωση Ε');
+const itemF = await createItem('Ακύρωση ΣΤ');
+const setStatus = (itemId, status, by) => fetch(`${FS}/items/${itemId}?updateMask.fieldPaths=status${by ? '&updateMask.fieldPaths=statusBy' : ''}`, {
+  method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { status: S(status), ...(by ? { statusBy: S(by) } : {}) } }),
+}).then((r) => r.status);
+check('(Ο Διαχειριστής βάζει «Τελείωσε» στο Ε χωρίς αναφορά)', (await setStatus(itemE, 'out')) === 200);
+check('Η Μαρία ακυρώνει με πλαστό id αναφοράς', (await commit(worker, cancel(worker, itemE, { reportId: 'den-yparxei', previousStatus: 'out', previousStatusBy: '' }))) === 403);
+check('(Το ΣΤ: κατάσταση με το όνομα της Μαρίας αλλά χωρίς αναφορά)', (await setStatus(itemF, 'low', worker.label)) === 200);
+check('Η Μαρία ακυρώνει «δική της» κατάσταση χωρίς αναφορά', (await commit(worker, cancel(worker, itemF, { reportId: 'den-yparxei', previousStatus: 'low' }))) === 403);
+check('…Ε και ΣΤ μένουν όπως ήταν', (await statusOf(itemE)) === 'out' && (await statusOf(itemF)) === 'low');
+check('Ο Διαχειριστής την ακυρώνει κανονικά (τυχαίο id)', (await commit(admin, [
+  { update: { name: `${DOCS}/items/${itemE}`, fields: { status: S('none'), updatedBy: S('Διαχειριστής') } }, updateMask: { fieldPaths: ['status', 'statusBy', 'statusAt', 'statusReportId', 'updatedBy'] },
+    updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
+  { update: { name: `${DOCS}/movements/${newId('cancel')}`, fields: { itemId: S(itemE), itemName: S('x'), type: S('ακύρωση'), amount: N(0), quantityBefore: N(3), quantityAfter: N(3), status: S('none'), previousStatus: S('out'), userId: S(admin.uid), userDisplayName: S('Διαχειριστής') } },
+    currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
+])) === 200 && (await statusOf(itemE)) === 'none');
+
+section('Στο κινητό (360px): τι βλέπει η Μαρία στα κουμπιά');
+{
+  // Α: δική της αναφορά (ακυρώνεται) · Β: αναφορά του Νίκου · Γ: κατάσταση χωρίς αναφορά.
+  const uiOwn = await createItem('Ακύρωση UI δική');
+  const uiOther = await createItem('Ακύρωση UI άλλου');
+  const uiNone = await createItem('Ακύρωση UI χωρίς αναφορά');
+  const own = report(worker, uiOwn, 'out', await getDoc(`items/${uiOwn}`));
+  const theirs = report(other, uiOther, 'low', await getDoc(`items/${uiOther}`));
+  check('(Η Μαρία δηλώνει «Τελείωσε», ο Νίκος «Λίγο έμεινε», ο Διαχειριστής «Τελείωσε» χωρίς αναφορά)',
+    (await commit(worker, own.writes)) === 200 && (await commit(other, theirs.writes)) === 200 && (await setStatus(uiNone, 'out')) === 200);
+
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto(APP);
+  await fillLogin(page, 'Μαρία', '1111');
+  await page.locator('nav button', { hasText: 'Απόθεμα' }).waitFor({ timeout: 15000 });
+  const row = (name) => page.locator('div.group', { has: page.getByText(name, { exact: true }) });
+  await row('Ακύρωση UI δική').waitFor({ timeout: 15000 });
+  const btn = (name, label) => row(name).getByRole('button', { name: label, exact: true });
+  const toast = (text) => page.locator('[role="status"]', { hasText: text }).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+
+  // (β) αναφορά άλλου: ανενεργό το κουμπί της κατάστασης, με εξήγηση· το άλλο κουμπί μένει ενεργό.
+  check('(β) «Λίγο έμεινε» σε αναφορά του Νίκου είναι ανενεργό', await btn('Ακύρωση UI άλλου', 'Λίγο έμεινε').isDisabled());
+  check('(β) …και το «Τελείωσε» μένει ενεργό (αλλαγή κατάστασης)', await btn('Ακύρωση UI άλλου', 'Τελείωσε').isEnabled());
+  check('(β) …με εξήγηση «Το δήλωσε Νίκος — ακυρώνει ο ίδιος ή ο Διαχειριστής»', (await row('Ακύρωση UI άλλου').innerText()).includes('Το δήλωσε Νίκος — ακυρώνει ο ίδιος ή ο Διαχειριστής'));
+  // (γ) χωρίς αναφορά.
+  check('(γ) «Τελείωσε» χωρίς αναφορά είναι ανενεργό', await btn('Ακύρωση UI χωρίς αναφορά', 'Τελείωσε').isDisabled());
+  check('(γ) …με εξήγηση «Η κατάσταση μπήκε από τον Διαχειριστή — ακυρώνει ο Διαχειριστής»', (await row('Ακύρωση UI χωρίς αναφορά').innerText()).includes('Η κατάσταση μπήκε από τον Διαχειριστή — ακυρώνει ο Διαχειριστής'));
+  // (α) δική της: ενεργό, χωρίς εξήγηση, και ακυρώνεται.
+  check('(α) το «Τελείωσε» στη δική της αναφορά είναι ενεργό, χωρίς εξήγηση ακύρωσης', (await btn('Ακύρωση UI δική', 'Τελείωσε').isEnabled()) && !(await row('Ακύρωση UI δική').innerText()).includes('ακυρώνει ο'));
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check('Χωρίς οριζόντια κύλιση στα 360px', over <= 0, over > 0 ? `+${over}px` : '');
+  await btn('Ακύρωση UI δική', 'Τελείωσε').click();
+  check('(α) το πάτημα ακυρώνει (toast «αφαιρέθηκε από τις ελλείψεις»)', await toast('αφαιρέθηκε από τις ελλείψεις'));
+  await page.waitForTimeout(1500);
+  check('(α) …και ο server το έχει «καμία»', (await statusOf(uiOwn)) === 'none');
+  // Πάτημα στα ανενεργά: τίποτα δεν στέλνεται (ο server μένει όπως ήταν).
+  await btn('Ακύρωση UI άλλου', 'Λίγο έμεινε').click({ force: true, timeout: 3000 }).catch(() => {});
+  await btn('Ακύρωση UI χωρίς αναφορά', 'Τελείωσε').click({ force: true, timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  check('(β) (γ) πάτημα στα ανενεργά: ο server δεν αλλάζει', (await statusOf(uiOther)) === 'low' && (await statusOf(uiNone)) === 'out');
+  check('Κανένα σφάλμα σελίδας', pageErrors.length === 0, pageErrors.join(' | '));
+  await browser.close();
+  for (const id of [uiOwn, uiOther, uiNone]) await fetch(`${FS}/items/${id}`, { method: 'DELETE', headers: OWNER });
+}
+
+for (const id of [itemA, itemB, itemC, itemD, itemE, itemF]) await fetch(`${FS}/items/${id}`, { method: 'DELETE', headers: OWNER });
 await save();

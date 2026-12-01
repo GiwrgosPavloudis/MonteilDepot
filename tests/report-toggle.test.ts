@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { describeCancel } from '../src/lib/stockStatus.ts';
-import { decideReportToggle, notOwnerMessage, ORDERED_TOGGLE_MESSAGE, workerCancelMovementId } from '../src/lib/reportToggle.ts';
+import { decideReportToggle, NO_REPORT_MESSAGE, notOwnerMessage, ORDERED_TOGGLE_MESSAGE, workerCancelBlock, workerCancelMovementId } from '../src/lib/reportToggle.ts';
 
 const item = (over: Record<string, unknown> = {}) =>
   ({ status: 'none', orderedAt: undefined, kind: 'consumable', ...over }) as Parameters<typeof decideReportToggle>[0];
@@ -17,23 +17,48 @@ describe('διακόπτης αναφοράς', () => {
   });
 
   it('ξαναπάτημα της ίδιας κατάστασης από τον δηλώσαντα → ακύρωση', () => {
-    assert.deepEqual(decideReportToggle(item({ status: 'low', statusBy: 'Μαρία' }), 'low', worker), { kind: 'cancel' });
-    assert.deepEqual(decideReportToggle(item({ status: 'out', statusBy: 'Μαρία' }), 'out', worker), { kind: 'cancel' });
+    assert.deepEqual(decideReportToggle(item({ status: 'low', statusBy: 'Μαρία', statusReportId: 'r1' }), 'low', worker), { kind: 'cancel' });
+    assert.deepEqual(decideReportToggle(item({ status: 'out', statusBy: 'Μαρία', statusReportId: 'r1' }), 'out', worker), { kind: 'cancel' });
   });
 
-  it('Εργάτης σε αναφορά άλλου (ή χωρίς όνομα δηλώσαντα) → not-owner, χωρίς εγγραφή', () => {
-    assert.deepEqual(decideReportToggle(item({ status: 'low', statusBy: 'Νίκος' }), 'low', worker), { kind: 'not-owner', reportedBy: 'Νίκος' });
-    assert.deepEqual(decideReportToggle(item({ status: 'out' }), 'out', worker), { kind: 'not-owner', reportedBy: '' });
+  it('(β) Εργάτης σε αναφορά άλλου → not-owner, χωρίς εγγραφή', () => {
+    assert.deepEqual(decideReportToggle(item({ status: 'low', statusBy: 'Νίκος', statusReportId: 'r1' }), 'low', worker), { kind: 'not-owner', reportedBy: 'Νίκος' });
+    assert.deepEqual(decideReportToggle(item({ status: 'out', statusBy: 'Νίκος', statusReportId: 'r1' }), 'out', worker), { kind: 'not-owner', reportedBy: 'Νίκος' });
   });
 
-  it('Διαχειριστής ακυρώνει αναφορά οποιουδήποτε', () => {
-    assert.deepEqual(decideReportToggle(item({ status: 'low', statusBy: 'Νίκος' }), 'low', admin), { kind: 'cancel' });
-    assert.deepEqual(decideReportToggle(item({ status: 'out', statusBy: 'Μαρία' }), 'out', admin), { kind: 'cancel' });
+  it('(γ) κατάσταση χωρίς αναφορά (χωρίς statusReportId) → no-report, ακόμη και με το όνομα του Εργάτη', () => {
+    assert.deepEqual(decideReportToggle(item({ status: 'out' }), 'out', worker), { kind: 'no-report' });
+    assert.deepEqual(decideReportToggle(item({ status: 'low', statusBy: 'Νίκος' }), 'low', worker), { kind: 'no-report' });
+    assert.deepEqual(decideReportToggle(item({ status: 'low', statusBy: 'Μαρία' }), 'low', worker), { kind: 'no-report' });
   });
 
-  it('toast για αναφορά άλλου: με όνομα ή χωρίς', () => {
-    assert.equal(notOwnerMessage('Νίκος'), 'Το δήλωσε Νίκος· ακύρωση μόνο από τον Διαχειριστή');
-    assert.equal(notOwnerMessage(''), 'Ακύρωση μόνο από τον Διαχειριστή');
+  it('Εργάτης με statusReportId αλλά χωρίς όνομα δηλώσαντα → not-owner χωρίς όνομα', () => {
+    assert.deepEqual(decideReportToggle(item({ status: 'out', statusReportId: 'r1' }), 'out', worker), { kind: 'not-owner', reportedBy: '' });
+  });
+
+  it('Διαχειριστής ακυρώνει αναφορά οποιουδήποτε, και κατάσταση χωρίς αναφορά', () => {
+    assert.deepEqual(decideReportToggle(item({ status: 'low', statusBy: 'Νίκος', statusReportId: 'r1' }), 'low', admin), { kind: 'cancel' });
+    assert.deepEqual(decideReportToggle(item({ status: 'out', statusBy: 'Μαρία', statusReportId: 'r1' }), 'out', admin), { kind: 'cancel' });
+    assert.deepEqual(decideReportToggle(item({ status: 'out' }), 'out', admin), { kind: 'cancel' });
+  });
+
+  it('μηνύματα για αναφορά άλλου: με όνομα ή χωρίς, και για κατάσταση χωρίς αναφορά', () => {
+    assert.equal(notOwnerMessage('Νίκος'), 'Το δήλωσε Νίκος — ακυρώνει ο ίδιος ή ο Διαχειριστής');
+    assert.equal(notOwnerMessage(''), 'Ακυρώνει ο Διαχειριστής');
+    assert.equal(NO_REPORT_MESSAGE, 'Η κατάσταση μπήκε από τον Διαχειριστή — ακυρώνει ο Διαχειριστής');
+  });
+
+  it('workerCancelBlock: ανενεργό κουμπί με εξήγηση μόνο στο (β) και (γ), ποτέ στο (α), ποτέ για Διαχειριστή', () => {
+    // (α) δική του αναφορά
+    assert.equal(workerCancelBlock(item({ status: 'low', statusBy: 'Μαρία', statusReportId: 'r1' }), worker), null);
+    // (β) αναφορά άλλου
+    assert.equal(workerCancelBlock(item({ status: 'low', statusBy: 'Νίκος', statusReportId: 'r1' }), worker), 'Το δήλωσε Νίκος — ακυρώνει ο ίδιος ή ο Διαχειριστής');
+    // (γ) χωρίς αναφορά
+    assert.equal(workerCancelBlock(item({ status: 'out' }), worker), NO_REPORT_MESSAGE);
+    // χωρίς έλλειψη, Διαχειριστής
+    assert.equal(workerCancelBlock(item(), worker), null);
+    assert.equal(workerCancelBlock(item({ status: 'low', statusBy: 'Νίκος', statusReportId: 'r1' }), admin), null);
+    assert.equal(workerCancelBlock(item({ status: 'out' }), admin), null);
   });
 
   it('low → «Τελείωσε» και out → «Λίγο έμεινε» αλλάζουν κατάσταση (δεν ακυρώνουν)', () => {
