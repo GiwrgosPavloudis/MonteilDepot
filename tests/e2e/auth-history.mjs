@@ -1,5 +1,5 @@
 // Ιστορικό browser στις οθόνες εκτός σύνδεσης: landing → σύνδεση → αίτηση με «πίσω»/«μπροστά», μάζεμα των εγγραφών μετά τη
-// σύνδεση (ένα «πίσω» βγάζει από το site), καθαρή landing μετά την αποσύνδεση, «← Αρχική», κινητό με το μενού.
+// σύνδεση (ένα «πίσω» βγάζει από το site), καθαρή σύνδεση μετά την αποσύνδεση, «← Αρχική», κινητό με το μενού.
 // Το «εξωτερικό site» είναι η about:blank: «βγήκε από το site» σημαίνει ότι το URL έγινε about:blank.
 import { mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -158,10 +158,10 @@ const landing = (page) => waitFor(page, 'h1:has-text("πάντα υπό")');
   await toLogin(page); await toApp(page); await settle(page);
   await page.getByRole('button', { name: /Μενού χρήστη/ }).click();
   await page.getByRole('menuitem', { name: 'Αποσύνδεση' }).click();
-  await landing(page); await settle(page);
+  await waitFor(page, '#login-email'); await settle(page);
   const afterLogout = await now(page);
   const state = await page.evaluate(() => JSON.stringify(history.state));
-  check('g) μετά την αποσύνδεση καθαρή landing', afterLogout.startsWith('landing'), `είδα: ${afterLogout}, history.state=${state}`);
+  check('g) μετά την αποσύνδεση καθαρή σύνδεση (όχι landing)', afterLogout.startsWith('login'), `είδα: ${afterLogout}, history.state=${state}`);
   await back(page);
   const afterBack = await now(page);
   check('g) πίσω δεν ξαναμπαίνει στην εφαρμογή', afterBack === 'about:blank', `είδα: ${afterBack}`);

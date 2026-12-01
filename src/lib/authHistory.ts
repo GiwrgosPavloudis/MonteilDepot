@@ -27,7 +27,8 @@ const currentEntry = (): AuthEntry | null => (isEntry(window.history.state) ? wi
  * - `go` προσθέτει εγγραφή (push), δεν αντικαθιστά την προηγούμενη.
  * - Δίχτυ ασφαλείας: αν η σύνδεση ανοίγει απευθείας (άλλο site ή καθόλου referrer), η landing μπαίνει πριν από αυτήν.
  * - Μετά τη σύνδεση οι δικές μας εγγραφές μαζεύονται σε μία (της εφαρμογής): ένα «πίσω» βγάζει από το site. Στην
- *   αποσύνδεση η εγγραφή γίνεται καθαρή landing.
+ *   αποσύνδεση η εγγραφή γίνεται καθαρή σύνδεση (απόφαση του χρήστη, 1/12/2026): ο χρήστης που έφυγε δεν ξαναβλέπει
+ *   landing. Ένα «πίσω» από εκεί βγάζει από το site (καμία προηγούμενη εγγραφή της εφαρμογής).
  * - `home` γυρνά στην landing με «πίσω» όταν υπάρχει δική μας landing πίσω, αλλιώς την αντικαθιστά.
  */
 export const useAuthScreen = (initial: () => AuthScreen, safetyNet: boolean, loggedIn: boolean) => {
@@ -78,8 +79,8 @@ export const useAuthScreen = (initial: () => AuthScreen, safetyNet: boolean, log
         window.history.replaceState(APP_STATE, '');
       }
     } else {
-      window.history.replaceState({ mdAuth: 'landing', mdIdx: 0, mdRoot: 'landing' } satisfies AuthEntry, '');
-      setScreen('landing');
+      window.history.replaceState({ mdAuth: 'login', mdIdx: 0, mdRoot: 'login' } satisfies AuthEntry, '');
+      setScreen('login');
     }
   }, [loggedIn]);
 

@@ -62,7 +62,8 @@ export const MainContent: React.FC = () => {
   const { currentUser, isAdmin, loading: authLoading, signupStatus } = useAuth();
   // Οθόνη εκτός σύνδεσης: σύνδεση ή αίτηση για νέο οργανισμό (χωρίς router).
   // Κάθε οθόνη είναι εγγραφή στο ιστορικό, ώστε το «πίσω» από τη σύνδεση να γυρνά στην landing (lib/authHistory.ts).
-  const { screen: authScreen, go: goAuth, home: goHome } = useAuthScreen(initialAuthScreen, DIRECT_LINK_NET, !!currentUser);
+  // «Συνδεδεμένος» μετρά και ο χρήστης που περιμένει έγκριση (signupStatus, χωρίς currentUser): η αποσύνδεσή του γυρνά στη σύνδεση.
+  const { screen: authScreen, go: goAuth, home: goHome } = useAuthScreen(initialAuthScreen, DIRECT_LINK_NET, !!currentUser || !!signupStatus);
   const { items, filters, deleteItems, favorites } = useStock();
 
   const deepLinkTab = useRef(tabFromUrl(window.location.href));

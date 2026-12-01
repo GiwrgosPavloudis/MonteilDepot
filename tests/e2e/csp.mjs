@@ -149,7 +149,7 @@ await anon.page.getByRole('button', { name: 'Υποβολή αίτησης' }).c
 check('Εγγραφή → οθόνη αναμονής', await seen(anon.page, '[data-signup-status=pending]'));
 await harvest(anon.page);
 await anon.page.getByRole('button', { name: 'Αποσύνδεση' }).click();
-await anon.page.getByRole('button', { name: 'Έχω ήδη λογαριασμό' }).click();
+// Η αποσύνδεση από την οθόνη αναμονής πηγαίνει κατευθείαν στη σύνδεση (authHistory, 1/12/2026).
 const backToLogin = await seen(anon.page, '#login-email', 20000);
 if (!backToLogin) await anon.page.screenshot({ path: path.join(OUT, 'csp-signout.png') });
 check('Αποσύνδεση → σύνδεση', backToLogin);
