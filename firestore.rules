@@ -50,10 +50,6 @@ service cloud.firestore {
       return get(myCodePath(org)).data.get('label', '');
     }
 
-    function isValidStatus(status) {
-      return status in ['none', 'low', 'out'];
-    }
-
     function changesOnly(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }

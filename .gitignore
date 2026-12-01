@@ -36,6 +36,8 @@ functions/migration*.csv
 functions/reset-links*.csv
 
 # Editor directories and files
+# Τοπικές ρυθμίσεις και δικαιώματα του Claude Code (όχι κώδικας του έργου)
+.claude/
 .vscode/*
 !.vscode/extensions.json
 .idea
