@@ -71,6 +71,18 @@ check('…χωρίς οριζόντια κύλιση', (await overflow()) <= 0);
 await page.reload();
 check('Μετά από reload μένει στην οθόνη αναμονής (η συνεδρία κράτησε)', await seen('[data-signup-status=pending]'));
 
+// Σε αναμονή: ΜΟΝΟ η οθόνη αναμονής, ποτέ οθόνη της εφαρμογής ή οθόνη εκτός σύνδεσης, ούτε μέσω URL.
+const onlyPending = async () => (await seen('[data-signup-status=pending]'))
+  && (await page.locator('nav[aria-label="Κύρια πλοήγηση"]').count()) === 0
+  && (await page.locator('#login-email, #signup-org').count()) === 0
+  && (await page.getByText(/Αναζήτηση είδους|Λίγο έμεινε|Τελείωσε|Νέα εργασία|Λίστα παραγγελίας/).count()) === 0;
+check('Σε αναμονή: μόνο η οθόνη αναμονής, καμία οθόνη εφαρμογής', await onlyPending());
+for (const query of ['?screen=login', '?screen=signup', '?screen=landing', '?tab=stock', '?tab=orders', '?tab=jobs', '?tab=movements', '?tab=codes', '?screen=login&tab=stock']) {
+  await page.goto(`${APP}${query}`);
+  await page.waitForTimeout(800);
+  check(`Σε αναμονή, URL ${query}: μόνο η οθόνη αναμονής`, await onlyPending());
+}
+
 // Απόρριψη από τον server (εδώ: owner στον emulator).
 const requests = (await (await fetch(`${DB}/signupRequests?pageSize=10`, { headers: OWNER })).json()).documents ?? [];
 const mine = requests.find((d) => d.fields?.email?.stringValue === EMAIL.toLowerCase());
@@ -81,6 +93,10 @@ await fetch(`${DB}/${mine.name.split('/documents/')[1]}?updateMask.fieldPaths=st
   body: JSON.stringify({ fields: { status: { stringValue: 'rejected' }, rejectReason: { stringValue: 'Ελλιπή στοιχεία εταιρείας' } } }),
 });
 check('Απόρριψη: «Η αίτηση δεν εγκρίθηκε» και ο λόγος, ζωντανά', await seen('[data-signup-status=rejected]') && (await page.getByText('Η αίτηση δεν εγκρίθηκε').count()) === 1 && (await page.getByText('Ελλιπή στοιχεία εταιρείας').count()) === 1);
+check('Απορριμμένη αίτηση: ούτε εδώ οθόνη εφαρμογής', (await page.locator('nav[aria-label="Κύρια πλοήγηση"]').count()) === 0 && (await page.locator('#login-email, #signup-org').count()) === 0);
+await page.goto(`${APP}?tab=stock`);
+await page.waitForTimeout(800);
+check('Απορριμμένη αίτηση, URL ?tab=stock: μόνο η οθόνη «δεν εγκρίθηκε»', (await seen('[data-signup-status=rejected]')) && (await page.locator('nav[aria-label="Κύρια πλοήγηση"]').count()) === 0);
 
 await page.getByRole('button', { name: 'Αποσύνδεση' }).click();
 check('«Αποσύνδεση» γυρίζει στη σύνδεση', await seen('#login-email'));
