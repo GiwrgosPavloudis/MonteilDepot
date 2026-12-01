@@ -28,6 +28,7 @@ const SUITES = [
   { name: 'jobs-steps', clear: true },
   { name: 'jobs-sizes' },
   { name: 'job-details' },
+  { name: 'job-assigned', clear: true },
   { name: 'photo-optional' },
   { name: 'product-picker' },
   { name: 'pdf-preview' },

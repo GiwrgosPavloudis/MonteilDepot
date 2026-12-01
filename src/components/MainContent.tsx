@@ -25,6 +25,9 @@ import { LandingScreen } from './LandingScreen';
 import { useAuthScreen } from '../lib/authHistory';
 import { useAuth } from '../context/AuthContext';
 import { useStock } from '../context/StockContext';
+import { useJobs } from '../context/JobsContext';
+import { NewJobBanner } from './NewJobBanner';
+import { projectKey, writeStored } from '../lib/jobDrafts';
 import type { StockItem } from '../types';
 import { hasOpenFault, isLowStock, isOutOfStock, isShortage, statusRank } from '../lib/stockStatus';
 import { FAVORITES_CATEGORY, matchesCategory, matchesSearch } from '../lib/search';
@@ -65,6 +68,7 @@ export const MainContent: React.FC = () => {
   // «Συνδεδεμένος» μετρά και ο χρήστης που περιμένει έγκριση (signupStatus, χωρίς currentUser): η αποσύνδεσή του γυρνά στη σύνδεση.
   const { screen: authScreen, go: goAuth, home: goHome } = useAuthScreen(initialAuthScreen, DIRECT_LINK_NET, !!currentUser || !!signupStatus);
   const { items, filters, deleteItems, favorites } = useStock();
+  const { newJobs } = useJobs();
 
   const deepLinkTab = useRef(tabFromUrl(window.location.href));
   const [selectedTab, setActiveTab] = useState<Tab>('stock');
@@ -304,6 +308,12 @@ export const MainContent: React.FC = () => {
     else setConfirmBulkDelete(false);
   };
 
+  // «Άνοιγμα» στο banner: ένα νέο έργο ανοίγει απευθείας, περισσότερα δείχνουν τη λίστα έργων.
+  const openNewJobs = () => {
+    writeStored(projectKey(currentUser.id), newJobs.length === 1 ? newJobs[0].locationId : '');
+    changeTab('jobs');
+  };
+
   const handleOpenDetails = (item: StockItem) => {
     setDetailItem(item);
     setIsDetailOpen(true);
@@ -328,6 +338,7 @@ export const MainContent: React.FC = () => {
         setActiveTab={changeTab}
         lowStockCount={totalWarehouseLow}
         faultCount={openFaultCount}
+        newJobCount={newJobs.length}
       />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-4 safe-bottom">
@@ -364,6 +375,9 @@ export const MainContent: React.FC = () => {
                 isRefreshing={isRefreshing}
               />
             </div>
+
+            {/* Μόνο για Εργάτη (το `newJobs` είναι κενό για Διαχειριστή). */}
+            <NewJobBanner jobs={newJobs} onOpen={openNewJobs} />
 
             {/* Χωρίς είδη δεν υπάρχει τίποτα να φιλτράρει: μένουν μόνο η κεφαλίδα, η αναζήτηση και η κάρτα «άδεια». */}
             {!isEmpty && (

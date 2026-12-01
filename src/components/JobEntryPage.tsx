@@ -24,9 +24,11 @@ const SUBMITTED_SHOWN = 10;
 const ProjectField: React.FC<{
   selected: JobLocation | null;
   statusOf: (projectId: string) => string | null;
+  /** Ανατεθειμένο έργο που ο Εργάτης δεν έχει ανοίξει ακόμη. */
+  isNew: (projectId: string) => boolean;
   onPick: (project: JobLocation) => void;
   onClear: () => void;
-}> = ({ selected, statusOf, onPick, onClear }) => {
+}> = ({ selected, statusOf, isNew, onPick, onClear }) => {
   const { locations, createProject } = useJobs();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -116,8 +118,16 @@ const ProjectField: React.FC<{
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold text-fg">{location.name}</span>
               {location.address && <span className="block truncate text-[12.5px] text-fg-2">{location.address}</span>}
+              {statusOf(location.id) && isNew(location.id) && (
+                <span data-new-job className="mt-0.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-fg">
+                  <span className="diamond diamond-filled dot-glow text-accent" aria-hidden="true" />
+                  Νέο · {statusOf(location.id)}
+                </span>
+              )}
             </span>
-            {statusOf(location.id) && <span className="shrink-0 text-[11.5px] font-semibold text-fg-2">{statusOf(location.id)}</span>}
+            {statusOf(location.id) && !isNew(location.id) && (
+              <span className="shrink-0 text-[11.5px] font-semibold text-fg-2">{statusOf(location.id)}</span>
+            )}
           </label>
         ))}
         {typed && !exact && (
@@ -205,7 +215,7 @@ const LastSubmissionCard: React.FC<{
  */
 export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }) => {
   const { currentUser } = useAuth();
-  const { locations, jobs, consumables, loading } = useJobs();
+  const { locations, jobs, consumables, loading, newJobs, markJobsSeen } = useJobs();
   const uid = currentUser?.id ?? '';
   const [projectId, setProjectIdState] = useState(() => readStored(projectKey(uid)));
   const [view, setView] = useState<{ jobId: string; target: Exclude<JobStepOverride, null> } | null>(null);
@@ -232,6 +242,13 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
   }, [loading, mine, uid]);
 
   const job = projectId ? openJobOf(projectId) : undefined;
+
+  // «Είδα»: μόλις ανοίξει το συγκεκριμένο έργο (όχι απλώς η καρτέλα). Όλες οι νέες εργασίες του ίδιου έργου.
+  const openedNewIds = projectId ? newJobs.filter((j) => j.locationId === projectId).map((j) => j.id) : [];
+  const openedNewKey = openedNewIds.join(',');
+  useEffect(() => {
+    if (openedNewKey) markJobsSeen(openedNewKey.split(','));
+  }, [openedNewKey, markJobsSeen]);
   // Το έργο από τη λίστα· αν δεν έχει φτάσει ακόμη (ή απενεργοποιήθηκε), από το αντίγραφο της εργασίας.
   const project: JobLocation | null = projectId
     ? (locations.find((location) => location.id === projectId) ??
@@ -273,7 +290,13 @@ export const JobEntryPage: React.FC<{ onNewItem?: () => void }> = ({ onNewItem }
 
   return (
     <div className="mx-auto max-w-[760px] space-y-4 pt-2 safe-bottom sm:pt-4">
-      <ProjectField selected={project} statusOf={statusOf} onPick={(picked) => setProjectId(picked.id)} onClear={() => setProjectId('')} />
+      <ProjectField
+        selected={project}
+        statusOf={statusOf}
+        isNew={(id) => newJobs.some((j) => j.locationId === id)}
+        onPick={(picked) => setProjectId(picked.id)}
+        onClear={() => setProjectId('')}
+      />
 
       {project ? (
         <>

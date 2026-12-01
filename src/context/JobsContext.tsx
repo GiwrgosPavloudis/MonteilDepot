@@ -25,6 +25,7 @@ import { consumedFor, rejectedBottlesMessage } from '../lib/consumption';
 import { parseMeasureMode } from '../lib/measure';
 import { compressPhoto, deleteLocalPhoto, loadLocalPhoto, savePhotoLocally } from '../lib/jobPhotos';
 import { normalizeSearch } from '../lib/search';
+import { pruneSeen, readSeen, unseenAssignedJobs, writeSeen } from '../lib/jobSeen';
 import type { AccessCode, Job, JobAnomaly, JobConsumable, JobCost, JobLocation, StockItem } from '../types';
 import { useAuth } from './AuthContext';
 import { useStock } from './StockContext';
@@ -37,6 +38,10 @@ interface JobsContextType {
   /** Κόστος υποβληθεισών εργασίας ανά id. Μόνο για Διαχειριστή: για Εργάτη είναι πάντα κενό. */
   jobCosts: Readonly<Record<string, JobCost>>;
   loading: boolean;
+  /** Μόνο για Εργάτη: ανατεθειμένες εργασίες που δεν έχει ανοίξει ακόμη σε αυτή τη συσκευή (πάντα κενό για Διαχειριστή). */
+  newJobs: Job[];
+  /** Σημαίνει ως «είδα» (τοπικά στη συσκευή) τις εργασίες με αυτά τα ids. */
+  markJobsSeen: (ids: string[]) => void;
   /** Καταναλώσεις του προϊόντος στην τοποθεσία (παλαιότερες → νεότερες), από το `locationStats`. */
   locationHistory: (locationId: string, productId: string) => number[];
   addLocation: (name: string, address: string) => void;
@@ -168,6 +173,8 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [stats, setStats] = useState<Record<string, Record<string, number[]>>>({});
   const [remoteCosts, setRemoteCosts] = useState<Record<string, JobCost>>({});
   const [loading, setLoading] = useState(true);
+  // Έχει φτάσει απάντηση από τον server (όχι μόνο από την cache): μόνο τότε καθαρίζουν τα «είδα».
+  const [jobsSynced, setJobsSynced] = useState(false);
   // Μπουκάλια που έβγαλε ο ίδιος ο χρήστης: η εξαφάνισή τους δεν είναι απόρριψη από τον server.
   const removedBottles = useRef<Set<string>>(new Set());
 
@@ -178,8 +185,10 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setRemoteBottles([]);
       setStats({});
       setLoading(true);
+      setJobsSynced(false);
       return;
     }
+    setJobsSynced(false);
     const onError = (err: unknown) => console.warn('Jobs sync failed:', err);
     const unconfirmedBottles = new Map<string, string>();
     const jobsRef = dataCollection(db, orgId, 'jobs');
@@ -195,9 +204,11 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Ο Εργάτης ζητά μόνο τα δικά του (τα rules δεν δίνουν ξένες εργασίες).
       onSnapshot(
         isAdmin ? query(jobsRef, orderBy('createdAt', 'desc'), limit(ADMIN_JOB_LIMIT)) : query(jobsRef, where('workerId', '==', uid)),
+        { includeMetadataChanges: true },
         (snap) => {
           setRemoteJobs(snap.docs.map(toJob));
           setLoading(false);
+          if (!snap.metadata.fromCache) setJobsSynced(true);
         },
         (err) => {
           onError(err);
@@ -244,6 +255,33 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const jobs = useMemo(() => [...remoteJobs].sort(byNewest), [remoteJobs]);
   const consumables = remoteBottles;
+
+  // «Νέο έργο»: μόνο για Εργάτη, με «είδα» τοπικά στη συσκευή (lib/jobSeen.ts).
+  const seenUid = uid && !isAdmin ? uid : null;
+  const [seenState, setSeenState] = useState<{ uid: string | null; ids: Set<string> }>({ uid: null, ids: new Set() });
+  // Άλλος χρήστης (ή αποσύνδεση): φορτώνει τα δικά του «είδα» κατά το render, χωρίς effect.
+  if (seenState.uid !== seenUid) setSeenState({ uid: seenUid, ids: seenUid ? readSeen(seenUid) : new Set() });
+  // Εργασία που ξεκίνησε, υποβλήθηκε ή διαγράφηκε δεν μπορεί να ξαναγίνει «νέα»: φεύγει από τα «είδα». Μόνο μετά
+  // από απάντηση του server, ώστε μια ελλιπής cache να μη σβήσει ids που ισχύουν ακόμη.
+  const seen = useMemo(
+    () => (jobsSynced && seenState.uid === seenUid ? pruneSeen(seenState.ids, remoteJobs) : seenState.ids),
+    [jobsSynced, seenState, seenUid, remoteJobs]
+  );
+  useEffect(() => {
+    if (seenUid && seenState.uid === seenUid) writeSeen(seenUid, seen);
+  }, [seenUid, seenState.uid, seen]);
+
+  const newJobs = useMemo(
+    () => (seenUid && seenState.uid === seenUid ? unseenAssignedJobs(remoteJobs, seenUid, seen) : []),
+    [seenUid, seenState.uid, remoteJobs, seen]
+  );
+
+  const markJobsSeen = useCallback(
+    (ids: string[]) =>
+      setSeenState((prev) => (ids.every((id) => prev.ids.has(id)) ? prev : { uid: prev.uid, ids: new Set([...prev.ids, ...ids]) })),
+    []
+  );
+
   const jobCosts = isAdmin ? remoteCosts : NO_COSTS;
   const sortedLocations = useMemo(
     () => [...locations].sort((a, b) => a.name.localeCompare(b.name, 'el')),
@@ -503,6 +541,8 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
         consumables,
         jobCosts,
         loading,
+        newJobs,
+        markJobsSeen,
         locationHistory,
         addLocation,
         setLocationActive,

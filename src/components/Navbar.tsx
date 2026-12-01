@@ -26,6 +26,8 @@ interface NavbarProps {
   setActiveTab: (tab: Tab) => void;
   lowStockCount: number;
   faultCount: number;
+  /** Νέα έργα που ανατέθηκαν στον Εργάτη και δεν τα έχει ανοίξει ακόμη (πάντα 0 για Διαχειριστή). */
+  newJobCount: number;
 }
 
 // `adminOnly`: ο Εργάτης βλέπει μόνο Απόθεμα και Εργασίες (τα δεδομένα προστατεύονται και από τα rules).
@@ -51,6 +53,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   setActiveTab,
   lowStockCount,
   faultCount,
+  newJobCount,
 }) => {
   const { currentUser, isAdmin, logout } = useAuth();
   const visibleTabs = TABS.filter((tab) => isAdmin || !tab.adminOnly);
@@ -220,6 +223,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {id === 'orders' && lowStockCount > 0 && (
                   <span className="num rounded-xl bg-surface-3 px-1.5 text-[11px] font-bold leading-5 text-fg-2">
                     {lowStockCount}
+                  </span>
+                )}
+                {id === 'jobs' && newJobCount > 0 && (
+                  <span
+                    data-new-jobs-badge
+                    className="num rounded-xl bg-surface-3 px-1.5 text-[11px] font-bold leading-5 text-fg"
+                  >
+                    {newJobCount}
                   </span>
                 )}
                 {id === 'faults' && faultCount > 0 && (

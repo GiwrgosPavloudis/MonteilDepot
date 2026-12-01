@@ -151,6 +151,7 @@ describe('κεντρικές διαδρομές Firestore', () => {
       'stocktracer_job_project_v1_',
       'stocktracer_job_checkin_v2_',
       'stocktracer_job_sizes_v1',
+      'stocktracer_job_seen_v1_',
       'stocktracer_job_photos',
     ];
     const used = filesIn('src', ['.ts', '.tsx']).flatMap((file) => [...readFileSync(path.join(ROOT, file), 'utf8').matchAll(/stocktracer_\w+/g)].map((m) => m[0]));
