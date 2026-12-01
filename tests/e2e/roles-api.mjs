@@ -146,24 +146,28 @@ section('Εργάτης: αναίρεση μόνο της δικής του, μ�
   ])) === 403);
   check('«Αναιρέθηκε» σε αναφορά άλλου (μόνο η κίνηση)', (await patch(worker, `movements/${adminReport.movId}`, { undone: { booleanValue: true } })) === 403);
 
-  // Ακύρωση αναφοράς ΑΛΛΟΥ από Εργάτη (χωρίς παραγγελία): επιτρέπεται, με κίνηση <αναφορά>_c και «Ακυρώθηκε από» στο είδος.
-  const cancelWrites = [
+  // Ακύρωση αναφοράς ΑΛΛΟΥ από Εργάτη: ΑΠΑΓΟΡΕΥΕΤΑΙ (μόνο η δική του), είτε με cancelledBy είτε χωρίς.
+  const cancelMovWrite = { update: { name: `${DOCS}/movements/${adminReport.movId}_c`, fields: {
+    itemId: S(itemB), itemName: S('x'), type: S('ακύρωση'), amount: { integerValue: '0' }, quantityBefore: { integerValue: '3' }, quantityAfter: { integerValue: '3' },
+    status: S('none'), previousStatus: S('low'), previousStatusBy: S('Διαχειριστής'), previousReportId: S(adminReport.movId),
+    userId: S(worker.uid), userDisplayName: S(worker.label) } }, currentDocument: { exists: false },
+    updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] };
+  const withCancelledBy = [
     { update: { name: `${DOCS}/items/${itemB}`, fields: { status: S('none'), cancelledBy: S(worker.label), updatedBy: S(worker.label) } },
       updateMask: { fieldPaths: ['status', 'statusBy', 'statusAt', 'statusReportId', 'cancelledBy', 'cancelledAt', 'updatedBy'] },
       updateTransforms: [{ fieldPath: 'cancelledAt', setToServerValue: 'REQUEST_TIME' }, { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
-    { update: { name: `${DOCS}/movements/${adminReport.movId}_c`, fields: {
-      itemId: S(itemB), itemName: S('x'), type: S('ακύρωση'), amount: { integerValue: '0' }, quantityBefore: { integerValue: '3' }, quantityAfter: { integerValue: '3' },
-      status: S('none'), previousStatus: S('low'), previousStatusBy: S('Διαχειριστής'), previousReportId: S(adminReport.movId),
-      userId: S(worker.uid), userDisplayName: S(worker.label) } }, currentDocument: { exists: false },
-      updateTransforms: [{ fieldPath: 'timestamp', setToServerValue: 'REQUEST_TIME' }] },
+    cancelMovWrite,
   ];
-  check('Ακύρωση αναφοράς Διαχειριστή από Εργάτη (είδος + κίνηση _c)', (await commit(worker, cancelWrites)) === 200);
-  const cancelled = await getDoc(`items/${itemB}`);
-  check('…το είδος είναι «καμία» με «Ακυρώθηκε από» τη Μαρία', cancelled.status?.stringValue === 'none' && cancelled.cancelledBy?.stringValue === worker.label);
-  const cancelMovDoc = await getDoc(`movements/${adminReport.movId}_c`);
-  check('…και η κίνηση «ακύρωση» καταγράφει ποιος ακύρωσε και ποιος είχε δηλώσει', cancelMovDoc.userDisplayName?.stringValue === worker.label && cancelMovDoc.previousStatusBy?.stringValue === 'Διαχειριστής');
-  // Το Β ξαναδηλώνεται από τον Διαχειριστή, για τα επόμενα τεστ.
-  check('(Ο Διαχειριστής ξαναδηλώνει «Λίγο έμεινε» στο Β)', (await commit(admin, reportWrites(admin, itemB, 'low', await getDoc(`items/${itemB}`)).writes)) === 200);
+  const plain = [
+    { update: { name: `${DOCS}/items/${itemB}`, fields: { status: S('none'), updatedBy: S(worker.label) } },
+      updateMask: { fieldPaths: ['status', 'statusBy', 'statusAt', 'statusReportId', 'updatedBy'] },
+      updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
+    cancelMovWrite,
+  ];
+  check('Ακύρωση αναφοράς Διαχειριστή από Εργάτη (με cancelledBy)', (await commit(worker, withCancelledBy)) === 403);
+  check('Ακύρωση αναφοράς Διαχειριστή από Εργάτη (χωρίς cancelledBy)', (await commit(worker, plain)) === 403);
+  check('…το Β μένει «Λίγο έμεινε» του Διαχειριστή', (await getDoc(`items/${itemB}`)).status?.stringValue === 'low');
+  // Το Β μένει «Λίγο έμεινε» του Διαχειριστή για τα επόμενα τεστ.
 }
 {
   const beforeA = { status: S('none') }; // πριν την αναφορά της Μαρίας

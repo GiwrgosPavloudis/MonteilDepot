@@ -32,7 +32,7 @@ import {
   parseStockStatus,
   REPORT_LABEL,
 } from '../lib/stockStatus';
-import { decideReportToggle, ORDERED_TOGGLE_MESSAGE, workerCancelMovementId } from '../lib/reportToggle';
+import { decideReportToggle, notOwnerMessage, ORDERED_TOGGLE_MESSAGE, workerCancelMovementId } from '../lib/reportToggle';
 import { FAVORITES_CATEGORY, normalizeSearch } from '../lib/search';
 import { parseMeasureMode } from '../lib/measure';
 import type { ImportDraft, ImportUpdate } from '../lib/importFile';
@@ -1401,8 +1401,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   /**
-   * «Ακύρωση αναφοράς»: οποιαδήποτε αναφορά, οποιουδήποτε χρήστη, χωρίς όριο χρόνου, από κάθε
-   * συνδεδεμένο χρήστη. Το είδος γυρίζει σε «καμία» και γράφεται κίνηση `ακύρωση` στο Ιστορικό
+   * «Ακύρωση αναφοράς»: ο Διαχειριστής ακυρώνει οποιαδήποτε αναφορά, ο Εργάτης μόνο τη δική του, χωρίς όριο χρόνου. Το είδος γυρίζει σε «καμία» και γράφεται κίνηση `ακύρωση` στο Ιστορικό
    * (ποιος ακύρωσε, ποια κατάσταση, ποιος την είχε δηλώσει). Ο Διαχειριστής σβήνει και τυχόν
    * εκκρεμή παραγγελία· ο Εργάτης δεν αγγίζει είδος με παραγγελία (τα rules το απαγορεύουν).
    */
@@ -1417,8 +1416,8 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const by = currentUser?.label || 'Προσωπικό';
     const now = Date.now();
-    // «Ακυρώθηκε από» μόνο όταν ακυρώνει αναφορά ΑΛΛΟΥ (και όχι τη δική του).
-    const cancelsOthers = Boolean(item.statusBy) && item.statusBy !== by;
+    // «Ακυρώθηκε από» μόνο όταν ο Διαχειριστής ακυρώνει αναφορά ΑΛΛΟΥ· ο Εργάτης ακυρώνει μόνο τη δική του.
+    const cancelsOthers = !asWorker && Boolean(item.statusBy) && item.statusBy !== by;
     const movement: StockMovement = {
       id: asWorker ? workerCancelMovementId(item.statusReportId!) : newMovementId(),
       itemId: id,
@@ -1478,9 +1477,9 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       onSaved: (wasDelayed) => showToast(wasDelayed ? `Αποθηκεύτηκε: ${label}` : label),
       onError: (err) => {
         commitMovements(movementsRef.current.filter((m) => m.id !== movementId));
-        // Ο server απέρριψε την ακύρωση του Εργάτη: η αναφορά άλλαξε στο μεταξύ (π.χ. παραγγέλθηκε).
+        // Ο server απέρριψε την ακύρωση του Εργάτη: η αναφορά είναι άλλου, ή άλλαξε στο μεταξύ.
         if (asWorker && err instanceof FirebaseError && err.code === 'permission-denied') {
-          showToast('Η αναφορά δεν ακυρώθηκε — άλλαξε στο μεταξύ.', { tone: 'info' });
+          showToast(item.statusBy ? notOwnerMessage(item.statusBy) : 'Η αναφορά δεν ακυρώθηκε — άλλαξε στο μεταξύ.', { tone: 'info' });
         } else {
           reportWriteError(err);
         }
@@ -1491,7 +1490,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const toggleReport = (id: string, pressed: 'low' | 'out') => {
     const item = itemsRef.current.find((i) => i.id === id);
     if (!item || item.kind === 'machine') return;
-    const decision = decideReportToggle(item, pressed);
+    const decision = decideReportToggle(item, pressed, { isAdmin, label: currentUser?.label ?? '' });
     switch (decision.kind) {
       case 'report':
         reportStatus(id, pressed);
@@ -1501,6 +1500,9 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       case 'ordered':
         showToast(ORDERED_TOGGLE_MESSAGE, { tone: 'info' });
+        return;
+      case 'not-owner':
+        showToast(notOwnerMessage(decision.reportedBy), { tone: 'info' });
         return;
     }
   };
