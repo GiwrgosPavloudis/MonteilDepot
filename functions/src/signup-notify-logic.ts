@@ -17,7 +17,15 @@ export interface SignupNotice {
 
 const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export const buildSignupNotice = (uid: string, data: Record<string, unknown> | undefined, createdAtMs: number | null): SignupNotice => {
+export interface DecisionLinks {
+  approve: string;
+  reject: string;
+}
+
+const button = (href: string, label: string, primary: boolean) =>
+  `<a href="${escapeHtml(href)}" style="display:inline-block;margin:0 8px 8px 0;padding:12px 28px;border-radius:999px;font:600 15px Arial,sans-serif;text-decoration:none;${primary ? 'background:#e51f38;color:#ffffff;' : 'background:#ffffff;color:#111111;border:1px solid #888888;'}">${label}</a>`;
+
+export const buildSignupNotice = (uid: string, data: Record<string, unknown> | undefined, createdAtMs: number | null, links?: DecisionLinks | null): SignupNotice => {
   const orgName = oneLine(data?.orgName) || '—';
   const name = oneLine(data?.name) || '—';
   const email = oneLine(data?.email) || '—';
@@ -31,10 +39,15 @@ export const buildSignupNotice = (uid: string, data: Record<string, unknown> | u
     ['Ώρα', when],
     ['uid', uid],
   ];
-  const html =
-    `<p>Νέα αίτηση εγγραφής στο Monteil Depot.</p><p>` +
-    fields.map(([k, v]) => `${k}: ${escapeHtml(v)}`).join('<br>') +
-    `</p><p>Έγκριση:<br><code>${escapeHtml(approve)}</code></p><p>Απόρριψη:<br><code>${escapeHtml(reject)}</code></p>`;
+  const intro = `<p>Νέα αίτηση εγγραφής στο Monteil Depot.</p><p>` + fields.map(([k, v]) => `${k}: ${escapeHtml(v)}`).join('<br>') + `</p>`;
+  const html = links
+    ? `${intro}<p>${button(links.approve, 'Έγκριση', true)}${button(links.reject, 'Απόρριψη', false)}</p>` +
+      `<p style="color:#666666;font-size:13px">Τα κουμπιά ανοίγουν σελίδα επιβεβαίωσης· η ενέργεια γίνεται μόνο με το κουμπί εκεί. Ισχύουν 7 ημέρες.</p>` +
+      `<p style="color:#666666;font-size:13px">Εναλλακτικά, με script:<br><code>${escapeHtml(approve)}</code><br><code>${escapeHtml(reject)}</code></p>`
+    : `${intro}<p>Έγκριση:<br><code>${escapeHtml(approve)}</code></p><p>Απόρριψη:<br><code>${escapeHtml(reject)}</code></p>`;
+  const tail = links
+    ? ['', 'Έγκριση (ανοίγει σελίδα επιβεβαίωσης, ισχύει 7 ημέρες):', links.approve, '', 'Απόρριψη (ανοίγει σελίδα επιβεβαίωσης):', links.reject, '', 'Εναλλακτικά, με script:', approve, reject]
+    : ['', 'Έγκριση:', approve, '', 'Απόρριψη:', reject];
   return {
     html,
     subject: `Νέα αίτηση εγγραφής: ${orgName}`,
@@ -46,12 +59,7 @@ export const buildSignupNotice = (uid: string, data: Record<string, unknown> | u
       `Email: ${email}`,
       `Ώρα: ${when}`,
       `uid: ${uid}`,
-      '',
-      'Έγκριση:',
-      approve,
-      '',
-      'Απόρριψη:',
-      reject,
+      ...tail,
     ].join('\n'),
   };
 };
@@ -60,6 +68,8 @@ export interface NotifyDeps {
   sendEmail: SendEmail;
   /** Παραλήπτης (OWNER_NOTIFY_EMAIL), κενός αν δεν έχει οριστεί. */
   owner: string;
+  /** Σύνδεσμοι έγκρισης/απόρριψης για το uid, ή null αν δεν υπάρχει secret/διεύθυνση (τότε μόνο οι εντολές του script). */
+  makeLinks?: (uid: string) => DecisionLinks | null;
   warn: (message: string) => void;
   info: (message: string) => void;
 }
@@ -75,7 +85,7 @@ export const notifyNewSignup = async (
     deps.warn('Νέα αίτηση εγγραφής χωρίς ειδοποίηση: λείπει ή δεν είναι έγκυρο το OWNER_NOTIFY_EMAIL.');
     return { status: 'skipped-no-address' };
   }
-  const { subject, text, html } = buildSignupNotice(uid, data, createdAtMs);
+  const { subject, text, html } = buildSignupNotice(uid, data, createdAtMs, deps.makeLinks?.(uid) ?? null);
   let outcome: EmailOutcome;
   try {
     outcome = await deps.sendEmail(owner, subject, text, html);

@@ -35,6 +35,8 @@ export * from './locations.js';
 export * from './signup.js';
 // Email στον ιδιοκτήτη για κάθε νέα αίτηση εγγραφής.
 export * from './signup-notify.js';
+// Κουμπιά «Έγκριση»/«Απόρριψη» του email: σελίδα επιβεβαίωσης (GET) και ενέργεια (POST).
+export * from './signup-decision.js';
 // Email επαναφοράς κωδικού με δικό μας σύνδεσμο (/auth/action), χωρίς σύνδεση.
 export * from './password-reset.js';
 // Blocking function: καμία δημιουργία χρήστη από client (μόνο μέσω αίτησης).

@@ -72,6 +72,8 @@ tests/e2e/paths.mjs          # οι διαδρομές Firestore των σενα
 functions/src/create-org.ts  # δημιουργία οργανισμού (η μόνη): script και e2e
 functions/src/approve-signup.ts # έγκριση/απόρριψη/καθαρισμός αιτήσεων εγγραφής: καθαρή λογική, deps ως παράμετροι (χωρίς Firebase)
 functions/scripts/signup-requests.mjs # list / approve / reject / cleanup των αιτήσεων (--dry-run· στο cleanup, στην παραγωγή, επιβεβαίωση με το id του project)
+functions/src/signup-actions.ts # σύνδεση της έγκρισης/απόρριψης με Firestore/Auth (`createSignupActions`, `decidedBy: 'script' | 'email-link'`): ΜΙΑ υλοποίηση για το script και τη function· μην την αντιγράψεις
+functions/src/signup-decision.ts # HTTPS `signupDecision`: κουμπιά «Έγκριση»/«Απόρριψη» του email νέας αίτησης. GET = μόνο σελίδα επιβεβαίωσης (ποτέ ενέργεια, λόγω email scanners)· η ενέργεια ΜΟΝΟ με POST. Λογική στο signup-decision-logic.ts, tokens στο signup-token.ts (HMAC-SHA256, uid + ενέργεια + λήξη 7 ημερών, secret `SIGNUP_ACTION_SECRET`, ποτέ στον κώδικα)· μία χρήση = η αίτηση πρέπει να είναι ακόμη `pending`
 functions/src/org-logic.ts   # καθαρή λογική: έγκυρο orgId, email, cleanLabel/normalizeLabel, runEach
 functions/src/cleanup-legacy.ts # καθαρισμός παλιών δεδομένων (orgCodes, loginAttempts, nameIndex, code)
 functions/scripts/cleanup-legacy.mjs # το script του (--dry-run· στην παραγωγή επιβεβαίωση με το id του project)

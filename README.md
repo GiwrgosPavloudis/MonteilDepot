@@ -575,6 +575,21 @@ Add-Content functions/.env 'OWNER_NOTIFY_EMAIL=το-email-σου@example.com'
 - Αν λείπει το `RESEND_API_KEY` ή το `OWNER_NOTIFY_EMAIL`, γράφεται προειδοποίηση στα logs και η αίτηση δεν επηρεάζεται.
   Στον emulator δεν στέλνεται email, μόνο log.
 
+**Έγκριση/απόρριψη με ένα κλικ από το email:** το email έχει κουμπιά «Έγκριση» / «Απόρριψη». Ανοίγουν τη function
+`signupDecision` (GET = μόνο σελίδα επιβεβαίωσης στα ελληνικά· η ενέργεια γίνεται **μόνο** με POST από το κουμπί της
+σελίδας, ώστε τα email scanners να μην εγκρίνουν μόνα τους). Οι σύνδεσμοι είναι υπογεγραμμένοι (HMAC-SHA256, uid + ενέργεια +
+λήξη 7 ημερών) με το secret `SIGNUP_ACTION_SECRET`· μία χρήση: αν η αίτηση δεν είναι πια `pending`, η σελίδα λέει «ήδη
+εγκρίθηκε/απορρίφθηκε». Χρησιμοποιεί την ίδια λογική με το script (`signup-actions.ts` + `approve-signup.ts`), με
+`decidedBy: 'email-link'`. Χωρίς το secret το email στέλνεται όπως πριν, μόνο με τις εντολές του script.
+
+```powershell
+# Τυχαίο μυστικό, 32 bytes (δεν το βλέπεις ποτέ ξανά, μένει μόνο στο Firebase):
+$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+[Convert]::ToBase64String($bytes) | firebase functions:secrets:set SIGNUP_ACTION_SECRET --data-file -
+```
+
+Τα `approve-live.ps1` / `list-live.ps1` (service account) μένουν ως εφεδρική λύση.
+
 **2. Deploy, με αυτή τη σειρά**
 
 ```powershell
@@ -657,6 +672,8 @@ functions/src/create-org.ts  δημιουργία οργανισμού (script c
 functions/src/delete-org.ts  διαγραφή οργανισμού (script delete-organization και e2e)
 functions/src/cleanup-legacy.ts  καθαρισμός παλιών δεδομένων σύνδεσης (script cleanup-legacy και e2e)
 functions/src/approve-signup.ts  έγκριση/απόρριψη/καθαρισμός αιτήσεων εγγραφής (script signup-requests)
+functions/src/signup-actions.ts  η σύνδεσή τους με Firestore/Auth (κοινή για το script και τα κουμπιά του email)
+functions/src/signup-decision*.ts, signup-token.ts  τα κουμπιά του email: σελίδα επιβεβαίωσης, ενέργεια με POST, υπογεγραμμένα tokens
 scripts/preflight.mjs        έλεγχος πριν το deploy, μόνο ανάγνωση (npm run preflight)
 docs/DEPLOY_CHECKLIST.md     τα βήματα του deploy, με έλεγχο σε κάθε βήμα
 cors.json                    CORS του κάδου Storage (monteil-depot, μόνο GET)

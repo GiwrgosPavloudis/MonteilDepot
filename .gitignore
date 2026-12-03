@@ -60,3 +60,10 @@ serviceAccount*.json
 dist-emulator
 
 *.pid
+
+# Κλειδιά .json (service accounts κ.λπ.): ποτέ στο repo
+*service-account*.json
+*-sa.json
+*key*.json
+*credentials*.json
+!package.json

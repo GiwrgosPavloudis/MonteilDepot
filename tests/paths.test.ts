@@ -192,12 +192,14 @@ describe('κεντρικές διαδρομές Firestore', () => {
     const SERVER_ROOT_ALLOWED: string[] = [];
     const touches = /\b(db|firestore|getFirestore\(\))\s*\.\s*(collection|doc|collectionGroup|recursiveDelete)\b|\bcollectionGroup\b|\bgetStorage\b|firebase-admin\/storage|\.bucket\s*\(/;
     // Τα μόνα αρχεία που αγγίζουν τη βάση: το shared.ts (functions), το create-org.ts, το delete-org.ts και το
-    // cleanup-legacy.ts (δημιουργία, διαγραφή οργανισμού και καθαρισμός παλιών δεδομένων, για τα scripts).
-    const DB_FILES = ['shared.ts', 'create-org.ts', 'delete-org.ts', 'cleanup-legacy.ts'];
+    // cleanup-legacy.ts (δημιουργία, διαγραφή οργανισμού και καθαρισμός παλιών δεδομένων, για τα scripts) και το
+    // signup-actions.ts (έγκριση/απόρριψη αιτήσεων: το χρησιμοποιούν το script και η function των κουμπιών του email).
+    const DB_FILES = ['shared.ts', 'create-org.ts', 'delete-org.ts', 'cleanup-legacy.ts', 'signup-actions.ts'];
+    // `db.doc(path).create/delete` (signup-actions.ts): το `path` έρχεται από το organizationWrites του create-org.ts.
     const viaPaths =
-      /db\.(collection|doc)\((globalCollectionPath|globalDocPath|orgCollectionPath|orgDocPath|legacyGlobalCollectionPath|legacyOrgCollectionPath)\(|db\.doc\(write\.path\)/;
+      /db\.(collection|doc)\((globalCollectionPath|globalDocPath|orgCollectionPath|orgDocPath|legacyGlobalCollectionPath|legacyOrgCollectionPath)\(|db\.doc\(write\.path\)|db\.doc\(path\)\.(create|delete)\(/;
 
-    it('μόνο το shared.ts, το create-org.ts, το delete-org.ts και το cleanup-legacy.ts αγγίζουν τη βάση, και μόνο με διαδρομές του paths.ts', () => {
+    it('μόνο το shared.ts, το create-org.ts, το delete-org.ts, το cleanup-legacy.ts και το signup-actions.ts αγγίζουν τη βάση, και μόνο με διαδρομές του paths.ts', () => {
       assert.deepEqual(SERVER_ROOT_ALLOWED, []);
       const outside = offenders(serverFiles.filter((file) => !DB_FILES.some((name) => file.endsWith(name))), touches);
       assert.deepEqual(outside, []);

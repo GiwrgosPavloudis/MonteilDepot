@@ -15,12 +15,10 @@
 // ενέργεια. Κωδικοί: δεν διαβάζονται ούτε τυπώνονται ποτέ.
 import './require-node.mjs';
 import { createInterface } from 'node:readline/promises';
-import { FieldValue } from 'firebase-admin/firestore';
 import { connect, listOrgIds, resolveTarget } from './target.mjs';
 
 const logic = await import('../src/approve-signup.ts');
-const { newOrgId } = await import('../src/create-org.ts');
-const { deleteOrganization } = await import('../src/delete-org.ts');
+const { createSignupActions, toUserInfo } = await import('../src/signup-actions.ts');
 const { globalCollectionPath, globalDocPath, orgCollectionPath } = await import('../src/paths.ts');
 const { ApproveError, DEFAULT_CLEANUP_DAYS, SIGNUP_STATUSES, createEmailSender, emailWarning, formatRequestTable, isSignupStatus, selectRequests } = logic;
 
@@ -78,44 +76,10 @@ try {
 console.log(`Προορισμός: ${target.description}`);
 const { db, auth } = await connect(target);
 
-// ── Βοηθοί βάσης (όλες οι διαδρομές από το paths.ts) ──
-const millis = (value) => (typeof value?.toMillis === 'function' ? value.toMillis() : null);
-const toRequest = (snap) => {
-  const data = snap.data() ?? {};
-  return {
-    uid: snap.id,
-    orgName: String(data.orgName ?? ''),
-    name: String(data.name ?? ''),
-    email: String(data.email ?? ''),
-    status: String(data.status ?? ''),
-    createdAt: millis(data.createdAt),
-    decidedAt: millis(data.decidedAt),
-    orgId: typeof data.orgId === 'string' ? data.orgId : undefined,
-    rejectReason: typeof data.rejectReason === 'string' ? data.rejectReason : undefined,
-  };
-};
-const requestRef = (id) => db.doc(globalDocPath('signupRequests', id));
-const getRequest = async (id) => {
-  const snap = await requestRef(id).get();
-  return snap.exists ? toRequest(snap) : null;
-};
-const listRequests = async () => (await db.collection(globalCollectionPath('signupRequests')).get()).docs.map(toRequest);
-const toUserInfo = (user) => ({
-  uid: user.uid,
-  email: user.email,
-  claims: user.customClaims ?? {},
-  createdAt: Number.isFinite(Date.parse(user.metadata.creationTime)) ? Date.parse(user.metadata.creationTime) : null,
-});
+// ── Σύνδεση με τη βάση: ίδιος κώδικας με τη function των κουμπιών του email (functions/src/signup-actions.ts) ──
+const actions = createSignupActions({ db, auth, decidedBy: 'script' });
+const { listRequests, requestRef } = actions;
 const sendEmail = createEmailSender({ env: process.env, fetchFn: (url, init) => fetch(url, init), emulator: target.emulator });
-
-/** Αλλάζει το status μόνο αν η αίτηση είναι ακόμη pending (transaction: δύο ταυτόχρονες αποφάσεις δεν περνούν). */
-const decide = (id, fields) =>
-  db.runTransaction(async (tx) => {
-    const ref = requestRef(id);
-    const snap = await tx.get(ref);
-    if (!snap.exists || snap.get('status') !== 'pending') throw new Error('η αίτηση δεν είναι πια pending');
-    tx.update(ref, { ...fields, decidedAt: FieldValue.serverTimestamp(), decidedBy: 'script' });
-  });
 
 const table = (requests) => (requests.length ? formatRequestTable(requests, Date.now()) : '(καμία)');
 
@@ -126,19 +90,7 @@ try {
     console.log(`\nΑιτήσεις (${status}): ${requests.length}\n\n${table(requests)}`);
   } else if (command === 'approve') {
     const result = await logic.approveSignup(
-      {
-        getRequest,
-        getUser: (id) => auth.getUser(id).then(toUserInfo, (err) => (err?.code === 'auth/user-not-found' ? null : Promise.reject(err))),
-        createDoc: async (path, data) => void (await db.doc(path).create(data)),
-        deleteDoc: async (path) => void (await db.doc(path).delete()),
-        setClaims: (id, claims) => auth.setCustomUserClaims(id, claims),
-        markApproved: (id, orgId) => decide(id, { status: 'approved', orgId }),
-        // Ο οργανισμός μόλις φτιάχτηκε, άρα δεν έχει αρχεία: δεν χρειάζεται σύνδεση με το Storage.
-        deleteOrganization: (orgId) => deleteOrganization({ db, auth, files: { getFiles: async () => [[]], deleteFiles: async () => undefined } }, { orgId }).then(() => undefined),
-        sendEmail,
-        now: Date.now,
-        newOrgId,
-      },
+      actions.approveDeps(sendEmail),
       { uid, orgName: options['--org-name'], dryRun }
     );
     if (result.outcome === 'already-approved') {
@@ -158,7 +110,7 @@ try {
     }
   } else if (command === 'reject') {
     const result = await logic.rejectSignup(
-      { getRequest, markRejected: (id, reason) => decide(id, { status: 'rejected', rejectReason: reason }), sendEmail },
+      actions.rejectDeps(sendEmail),
       { uid, reason: options['--reason'], dryRun }
     );
     if (result.outcome === 'already-rejected') console.log('\nΈχει ήδη απορριφθεί. Δεν άλλαξε τίποτα.');
