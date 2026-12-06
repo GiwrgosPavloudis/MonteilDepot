@@ -12,10 +12,13 @@ import {
   Bell,
   ClipboardList,
   Wrench,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABEL } from '../lib/roles';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import { useTheme } from '../lib/theme';
 import { LogoMark, Wordmark } from './LogoMark';
 
 // Η διαχείριση εργασιών, οι Χρήστες και οι Ειδοποιήσεις ανοίγουν από το μενού χρήστη — δεν είναι καρτέλες.
@@ -56,6 +59,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   newJobCount,
 }) => {
   const { currentUser, isAdmin, logout } = useAuth();
+  const { theme, toggle: toggleTheme } = useTheme();
   const visibleTabs = TABS.filter((tab) => isAdmin || !tab.adminOnly);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const online = useOnlineStatus();
@@ -144,7 +148,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 />
                 <div
                   role="menu"
-                  className="absolute right-0 z-50 mt-2 w-[272px] max-w-[calc(100vw-2rem)] rounded-xl border border-line-2 bg-input p-2 shadow-[0_12px_32px_rgba(0,0,0,0.5)] animate-fade"
+                  className="absolute right-0 z-50 mt-2 w-[272px] max-w-[calc(100vw-2rem)] rounded-xl border border-line-2 bg-input p-2 shadow-[0_12px_32px_var(--color-shadow)] animate-fade"
                 >
                   <div className="flex items-center gap-3 px-2 pb-3 pt-2">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-[0.5px] border-gold bg-transparent font-serif text-[18px] leading-none text-gold">
@@ -179,6 +183,25 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ))}
 
                   {isAdmin && <div className="my-1 h-px bg-line" />}
+
+                  <div role="group" aria-label="Θέμα" className="flex h-[42px] items-center justify-between gap-3 px-2">
+                    <span className="text-[13px] text-fg-2">Θέμα</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={theme === 'dark'}
+                      aria-label={theme === 'dark' ? 'Σκούρο θέμα· πατήστε για Ανοιχτό' : 'Ανοιχτό θέμα· πατήστε για Σκούρο'}
+                      onClick={toggleTheme}
+                      className="flex h-9 items-center gap-0.5 rounded-full border border-line-2 bg-surface-2 p-0.5"
+                    >
+                      <span className={`grid h-8 w-9 place-items-center rounded-full transition-colors ${theme === 'light' ? 'bg-primary text-on-primary' : 'text-fg-3'}`}>
+                        <Sun className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
+                      </span>
+                      <span className={`grid h-8 w-9 place-items-center rounded-full transition-colors ${theme === 'dark' ? 'bg-primary text-on-primary' : 'text-fg-3'}`}>
+                        <Moon className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
+                      </span>
+                    </button>
+                  </div>
 
                   <button
                     role="menuitem"

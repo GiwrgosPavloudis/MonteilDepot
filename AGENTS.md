@@ -282,7 +282,7 @@ transaction και το `jobCosts/{jobId}` είναι το σημάδι «ήδη
 **Φωνή:** πληθυντικός ευγενείας, χωρίς θαυμαστικά και emoji. Κενές καταστάσεις (`.toile`): αχνό κόκκινο radial glow.
 
 ### Κανόνες
-- **Dark-only.** Καμία light mode, κανένα theme switcher.
+- **Θέμα Σκούρο/Ανοιχτό** (απόφαση του χρήστη, 6/12/2026· αντικατέστησε το «Dark-only»): διακόπτης ☀️/🌙 στο μενού χρήστη, για όλους. Τα χρώματα είναι μόνο tokens: `@theme` στο `src/index.css` = Σκούρο, `html[data-theme="light"]` = Ανοιχτό (ίδια ονόματα). **Μην βάζεις hardcoded χρώμα** (`bg-black`, `text-white`, hex) σε component· χρησιμοποίησε token (`bg-scrim`, `text-on-primary`, `--color-shadow`…). Επιλογή στο `localStorage` `stocktracer_theme_v1` (`light`/`dark`), αλλιώς `prefers-color-scheme`· `lib/theme.ts` και το `public/theme-init.js` (εξωτερικό, πριν το paint· ΟΧΙ inline, λόγω CSP hash). Νέο token = τιμή και στα δύο θέματα, με ≥ 4.5:1 για κείμενο.
 - **Πυκνό και ήσυχο:** λίστες σε ένα `.panel` με `divide-y`, όχι μία κάρτα ανά γραμμή.
   Radii 2px παντού. Χωρίς gradients.
 - **Χωρίς glow και σκιές**, εκτός από το dropdown λογαριασμού.

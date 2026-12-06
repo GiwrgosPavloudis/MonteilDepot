@@ -50,7 +50,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim animate-fade sm:items-center sm:p-4">
       <div className="w-full max-w-sm rounded-t-[2px] border border-line bg-surface p-4 safe-bottom animate-sheet sm:rounded-xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 pb-3">
@@ -119,7 +119,7 @@ export const NumpadModal: React.FC<NumpadModalProps> = ({
         <button
           type="button"
           onClick={handleConfirm}
-          className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary-line bg-primary text-[13.5px] font-semibold text-fg transition-colors hover:bg-white active:bg-fg/90"
+          className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-primary-line bg-primary text-[13.5px] font-semibold text-on-primary transition-colors hover:bg-white active:bg-fg/90"
         >
           <Check className="h-4 w-4" strokeWidth={2.25} />
           <span>Αποθήκευση</span>

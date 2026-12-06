@@ -86,7 +86,7 @@ export const ItemDetailSheet: React.FC<ItemDetailSheetProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim animate-fade sm:items-center sm:p-4">
       <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2px] border border-line bg-surface animate-sheet sm:rounded-xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">

@@ -198,7 +198,7 @@ const LocationsSection: React.FC = () => {
       )}
 
       {isAdmin && pendingDelete && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim animate-fade sm:items-center sm:p-4">
           <div
             role="alertdialog"
             aria-label="Διαγραφή έργου"

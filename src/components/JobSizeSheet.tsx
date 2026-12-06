@@ -32,7 +32,7 @@ export const JobSizeSheet: React.FC<{
     );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 animate-fade sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim animate-fade sm:items-center sm:p-4">
       <div
         role="dialog"
         aria-label="Μέγεθος συσκευασίας"

@@ -64,7 +64,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
   return (
   <div className="relative min-h-dvh overflow-x-hidden bg-canvas text-fg">
     {/* Φόντο: warm gradient, αστέρια, πλέγμα 40px, κόκκινη λάμψη */}
-    <div className="pointer-events-none absolute inset-x-0 top-0 h-[900px] bg-[linear-gradient(#1a0505,#000)] opacity-90" aria-hidden="true" />
+    <div className="pointer-events-none absolute inset-x-0 top-0 h-[900px] bg-[linear-gradient(var(--color-hero),var(--color-canvas))] opacity-90" aria-hidden="true" />
     <div className="ld-grid pointer-events-none absolute inset-x-0 top-0 h-[900px]" aria-hidden="true" />
     <div
       className="pointer-events-none absolute left-1/2 top-[120px] h-[420px] w-[720px] max-w-full -translate-x-1/2 rounded-full bg-accent/20 blur-[120px]"
@@ -78,7 +78,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
 
     {/* Navbar */}
     <header className="sticky top-3 z-30 px-3">
-      <nav className="mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-full border border-line-2 bg-black/70 py-2.5 pl-4 pr-2.5 backdrop-blur-md">
+      <nav className="mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-full border border-line-2 bg-canvas/70 py-2.5 pl-4 pr-2.5 backdrop-blur-md">
         <div className="flex items-center gap-2.5">
           <LogoMark width={26} />
           <Wordmark size={17} className="max-[400px]:hidden" />
@@ -137,9 +137,9 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
         </Reveal>
         <Reveal step={1}>
           <h1 className="font-serif mt-7 text-[clamp(2.4rem,8vw,4.75rem)] font-extrabold leading-[1.04] tracking-[-0.045em]">
-            <span className="bg-linear-to-b from-white to-white/55 bg-clip-text text-transparent">Το απόθεμά σας,</span>
+            <span className="bg-linear-to-b from-fg to-fg/55 bg-clip-text text-transparent">Το απόθεμά σας,</span>
             <br />
-            <span className="bg-linear-to-b from-white to-white/55 bg-clip-text text-transparent">πάντα υπό </span>
+            <span className="bg-linear-to-b from-fg to-fg/55 bg-clip-text text-transparent">πάντα υπό </span>
             <span className="relative inline-block text-accent-text">
               έλεγχο
               <svg className="absolute -bottom-2 left-0 w-full" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">
@@ -155,7 +155,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
         </Reveal>
         <Reveal step={3} className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <span className="ld-conic rounded-full p-px">
-            <BookingLink className="btn h-[52px] rounded-full bg-black px-7 text-[14px] text-fg">
+            <BookingLink className="btn h-[52px] rounded-full bg-canvas px-7 text-[14px] text-fg">
               Κλείστε συνάντηση <CalendarCheck size={16} aria-hidden="true" />
             </BookingLink>
           </span>
@@ -193,7 +193,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
             <BellRing size={18} className="text-fg-2" aria-hidden="true" />
             <h3 className="font-serif mt-4 text-[20px] font-bold tracking-[-0.03em]">Ειδοποιήσεις αποθέματος</h3>
             <p className="mt-2 text-[14px] text-fg-2">Τα είδη που τελείωσαν ή λιγοστεύουν έρχονται πρώτα, με σχήμα και ετικέτα που διαβάζονται με μια ματιά.</p>
-            <ul className="mt-5 divide-y rounded-xl border border-line bg-black/60">
+            <ul className="mt-5 divide-y rounded-xl border border-line bg-canvas/60">
               {SAMPLE_ROWS.map((r) => (
                 <li key={r.name} className="flex items-center justify-between gap-3 px-4 py-3">
                   <span className="min-w-0 truncate text-[13.5px]">{r.name}</span>
@@ -226,7 +226,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({ onLogin }) => {
 
       {/* Κόκκινη μπάντα */}
       <section className="mt-24 bg-primary px-5 py-14 text-center">
-        <p className="font-serif mx-auto max-w-3xl text-balance text-[clamp(1.5rem,4vw,2.5rem)] font-extrabold leading-[1.15] tracking-[-0.04em] text-white">
+        <p className="font-serif mx-auto max-w-3xl text-balance text-[clamp(1.5rem,4vw,2.5rem)] font-extrabold leading-[1.15] tracking-[-0.04em] text-on-primary">
           <span className="block">Ξέρετε τι τελειώνει.</span>
           <span className="block">Πριν τελειώσει.</span>
         </p>

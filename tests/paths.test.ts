@@ -146,6 +146,7 @@ describe('κεντρικές διαδρομές Firestore', () => {
       'stocktracer_last_name',
       'stocktracer_pwa_banner_seen',
       'stocktracer_auto_reload_at',
+      'stocktracer_theme_v1',
       'stocktracer_push_token_v1',
       'stocktracer_job_draft_v2_',
       'stocktracer_job_project_v1_',
