@@ -21,12 +21,12 @@ import { FirebaseError } from 'firebase/app';
 import { httpsCallable } from 'firebase/functions';
 
 import { db, functions, storage } from '../lib/firebase';
-import { consumedFor, rejectedBottlesMessage } from '../lib/consumption';
+import { consumedFor, parseAssignedProducts, rejectedBottlesMessage } from '../lib/consumption';
 import { parseMeasureMode } from '../lib/measure';
 import { compressPhoto, deleteLocalPhoto, loadLocalPhoto, savePhotoLocally } from '../lib/jobPhotos';
 import { normalizeSearch } from '../lib/search';
 import { pruneSeen, readSeen, unseenAssignedJobs, writeSeen } from '../lib/jobSeen';
-import type { AccessCode, Job, JobAnomaly, JobConsumable, JobCost, JobLocation, StockItem } from '../types';
+import type { AccessCode, AssignedProduct, Job, JobAnomaly, JobConsumable, JobCost, JobLocation, StockItem } from '../types';
 import { useAuth } from './AuthContext';
 import { useStock } from './StockContext';
 
@@ -48,7 +48,7 @@ interface JobsContextType {
   setLocationActive: (id: string, active: boolean) => void;
   /** Οριστική διαγραφή (callable, μόνο Διαχειριστής). Απορρίπτεται με το μήνυμα του server, π.χ. όταν το έργο έχει εργασίες. */
   deleteLocation: (id: string) => Promise<void>;
-  addJob: (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>) => void;
+  addJob: (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>, products?: AssignedProduct[]) => void;
   deleteJob: (id: string) => void;
   /** Νέο έργο με όνομα (όλοι οι ρόλοι). Το id βγαίνει από το όνομα, ώστε να μη γίνεται διπλό. */
   createProject: (name: string) => JobLocation;
@@ -108,6 +108,7 @@ const toJob = (snap: DocumentSnapshot<DocumentData>): Job => {
     workerId: String(d.workerId ?? ''),
     workerName: String(d.workerName ?? ''),
     status: d.status === 'submitted' || d.status === 'in_progress' ? d.status : 'assigned',
+    assignedProducts: parseAssignedProducts(d.assignedProducts),
     createdAt: millis(d.createdAt) ?? 0,
     checkinAt: millis(d.checkinAt),
     checkoutAt: millis(d.checkoutAt),
@@ -329,7 +330,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const addJob = (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>) => {
+  const addJob = (location: JobLocation, worker: Pick<AccessCode, 'id' | 'label'>, products: AssignedProduct[] = []) => {
     const base = {
       locationId: location.id,
       locationName: location.name,
@@ -337,6 +338,8 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       workerId: worker.id,
       workerName: worker.label,
       status: 'assigned' as const,
+      // Προαιρετικό: χωρίς προϊόντα το πεδίο δεν γράφεται καθόλου.
+      ...(products.length > 0 ? { assignedProducts: products } : {}),
     };
     const label = `Η εργασία ανατέθηκε: ${worker.label}`;
     trackSave(setDoc(doc(dataCollection(db, orgId, 'jobs')), { ...base, createdAt: serverTimestamp() }), label, {

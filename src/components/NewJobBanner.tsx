@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { assignedProductsText } from '../lib/consumption';
 import type { Job } from '../types';
 
 /**
@@ -10,6 +11,8 @@ export const NewJobBanner: React.FC<{ jobs: Job[]; onOpen: () => void }> = ({ jo
   if (jobs.length === 0) return null;
   const single = jobs.length === 1;
   const names = [...new Set(jobs.map((job) => job.locationName))].join(' · ');
+  const productCount = jobs.reduce((sum, job) => sum + (job.assignedProducts?.length ?? 0), 0);
+  const products = productCount > 0 ? ` · ${assignedProductsText(productCount)}` : '';
 
   return (
     <section data-new-job-banner className="panel p-4" aria-label="Νέο έργο">
@@ -20,7 +23,7 @@ export const NewJobBanner: React.FC<{ jobs: Job[]; onOpen: () => void }> = ({ jo
             {single ? `Νέο έργο: ${jobs[0].locationName}` : `${jobs.length} νέα έργα`}
           </p>
           <p className="mt-0.5 truncate text-[12px] text-fg-2">
-            {single ? 'Ανατέθηκε σε εσάς' : names}
+            {single ? 'Ανατέθηκε σε εσάς' : names}{products}
           </p>
         </div>
       </div>

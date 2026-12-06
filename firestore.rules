@@ -373,9 +373,17 @@ service cloud.firestore {
         && address is string && address.size() <= 200;
     }
 
+    // Προϊόντα της ανάθεσης: προαιρετική λίστα (έως 20), τη γράφει μόνο ο Διαχειριστής. Τα rules δεν
+    // κάνουν βρόχο σε λίστα, άρα ελέγχεται μόνο ο τύπος και το πλήθος· το σχήμα των γραμμών το διαβάζει
+    // ο client με parser (`parseAssignedProducts`).
+    function hasValidAssignedProducts() {
+      let products = request.resource.data.get('assignedProducts', []);
+      return products is list && products.size() <= 20;
+    }
+
     function canCreateJob(org) {
       return hasValidJobLocationText()
-        && ((isOrgAdmin(org) && request.resource.data.status == 'assigned')
+        && ((isOrgAdmin(org) && request.resource.data.status == 'assigned' && hasValidAssignedProducts())
           || (inOrg(org) && isOwnNewJob(org)));
     }
 
@@ -383,7 +391,8 @@ service cloud.firestore {
     function canUpdateJob(org, jobId) {
       return (isOrgAdmin(org)
           && resource.data.status == 'assigned'
-          && changesOnly(['workerId', 'workerName', 'locationId', 'locationName', 'locationAddress', 'updatedAt']))
+          && hasValidAssignedProducts()
+          && changesOnly(['workerId', 'workerName', 'locationId', 'locationName', 'locationAddress', 'assignedProducts', 'updatedAt']))
         || (inOrg(org)
           && resource.data.workerId == request.auth.uid
           && (isJobCheckin() || isJobPhotoUpdate(org, jobId) || isJobSubmit()));

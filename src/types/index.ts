@@ -162,6 +162,17 @@ export interface JobAnomaly {
 }
 
 /** Εργασία που αναθέτει ο Διαχειριστής σε έναν εργάτη· κρατά αντίγραφο της τοποθεσίας. */
+/**
+ * Προϊόν που όρισε ο Διαχειριστής στην ανάθεση, στη μορφή του check-in: πλήθος τεμαχίων και, για υγρά,
+ * το μέγεθος του μπουκαλιού σε ml (π.χ. 2 × 1000 ml). Τεμάχιο: μόνο πλήθος. Χωρίς τιμές.
+ */
+export interface AssignedProduct {
+  productId: string;
+  productName: string;
+  count: number;
+  sizeMl?: number;
+}
+
 export interface Job {
   id: string;
   locationId: string;
@@ -170,6 +181,8 @@ export interface Job {
   workerId: string;
   workerName: string;
   status: JobStatus;
+  /** Προαιρετικά: τα γράφει μόνο ο Διαχειριστής με την ανάθεση (firestore.rules). */
+  assignedProducts?: AssignedProduct[];
   createdAt: number;
   checkinAt?: number;
   checkoutAt?: number;

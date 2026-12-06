@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
-import { bottleLabels, formatJobPeriod, JOB_STATUS_LABEL, sortBottles } from '../lib/consumption';
+import { bottleLabels, formatAssignedProduct, formatJobPeriod, JOB_STATUS_LABEL, sortBottles } from '../lib/consumption';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { Job } from '../types';
 import { AnomalyCard, BottleCard, JobTotals } from './JobParts';
@@ -61,6 +61,16 @@ export const JobDetailsSheet: React.FC<{ job: Job; onClose: () => void }> = ({ j
           </div>
 
           <div className="min-h-0 space-y-3 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            {job.assignedProducts && (
+              <div data-assigned-list>
+                <p className="label">Ανατέθηκαν</p>
+                <ul className="space-y-0.5 text-[13px] leading-5 text-fg-2">
+                  {job.assignedProducts.map((product) => (
+                    <li key={product.productId}>{formatAssignedProduct(product)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {bottles.length > 0 ? (
               <>
                 {bottles.map((bottle) => (

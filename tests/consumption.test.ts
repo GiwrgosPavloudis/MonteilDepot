@@ -54,6 +54,8 @@ import {
   totalsByProduct,
 } from '../functions/src/jobs-logic.ts';
 import { inferMeasureMode, parseMeasureMode } from '../src/lib/measure.ts';
+import { isRowComplete, rowsToAssigned } from '../src/lib/assignedRows.ts';
+import { assignedProductsText, draftFromAssigned, formatAssignedProduct, parseAssignedProducts } from '../src/lib/consumption.ts';
 
 const bottle = (id: string, productId: string, size: number, remaining: number | null) => ({
   id,
@@ -590,3 +592,68 @@ describe('μεγέθη από εργάτες', () => {
     assert.equal(rejectedBottlesMessage(['Χλωρίνη', 'Χλωρίνη', 'Κερί']), '3 μπουκάλια δεν αποθηκεύτηκαν (Χλωρίνη, Κερί). Πρόσθεσέ τα ξανά.');
   });
 });
+
+describe('προϊόντα ανάθεσης', () => {
+  const items = [
+    { id: 'a', name: 'Σαπούνι', kind: 'consumable', packageSizeMl: 1000 },
+    { id: 'b', name: 'Απορρυπαντικό', kind: 'consumable' },
+    { id: 'c', name: 'Σφουγγάρι', kind: 'consumable', measureMode: 'piece' },
+    { id: 'd', name: 'Σκούπα', kind: 'consumable', measureMode: 'equipment' },
+    { id: 'e', name: 'Μηχάνημα', kind: 'machine' },
+  ] as never[];
+
+  it('parser: κρατά έγκυρες γραμμές, χωρίς διπλά και χωρίς κακά μεγέθη', () => {
+    const parsed = parseAssignedProducts([
+      { productId: 'a', productName: 'Σαπούνι', count: 2, sizeMl: 1000 },
+      { productId: 'a', productName: 'Διπλό', count: 1 },
+      { productId: 'b', productName: 'Χ', count: 0 },
+      { productId: 'c', productName: 'Σφουγγάρι', count: 3, sizeMl: 5 },
+      'x',
+    ]);
+    assert.deepEqual(parsed, [
+      { productId: 'a', productName: 'Σαπούνι', count: 2, sizeMl: 1000 },
+      { productId: 'c', productName: 'Σφουγγάρι', count: 3 },
+    ]);
+    assert.equal(parseAssignedProducts(undefined), undefined);
+    assert.equal(parseAssignedProducts([]), undefined);
+  });
+
+  it('κείμενα', () => {
+    assert.equal(formatAssignedProduct({ productId: 'a', productName: 'Σαπούνι', count: 2, sizeMl: 1000 }), '2 × Σαπούνι · 1 L');
+    assert.equal(formatAssignedProduct({ productId: 'c', productName: 'Σφουγγάρι', count: 3 }), '3 × Σφουγγάρι');
+    assert.equal(assignedProductsText(1), '1 προϊόν');
+    assert.equal(assignedProductsText(3), '3 προϊόντα');
+  });
+
+  it('προσυμπλήρωση check-in: το μέγεθος του είδους υπερισχύει, ο εξοπλισμός και οι ανύπαρκτοι αγνοούνται', () => {
+    const draft = draftFromAssigned(
+      [
+        { productId: 'a', productName: 'Σαπούνι', count: 2, sizeMl: 500 },
+        { productId: 'b', productName: 'Απορρυπαντικό', count: 1, sizeMl: 750 },
+        { productId: 'c', productName: 'Σφουγγάρι', count: 3 },
+        { productId: 'd', productName: 'Σκούπα', count: 1 },
+        { productId: 'z', productName: 'Διαγράφηκε', count: 1 },
+      ],
+      items
+    );
+    assert.deepEqual(draft, { a: { count: 2 }, b: { count: 1, size: 750 }, c: { count: 3 } });
+    assert.deepEqual(draftFromAssigned(undefined, items), {});
+  });
+
+  it('φόρμα: υγρό χωρίς συσκευασία θέλει μέγεθος, και το μέγεθος του είδους γράφεται ως έχει', () => {
+    const row = (productId: string, count: number, size = '') => ({ key: 1, productId, count, size });
+    assert.equal(isRowComplete(row('a', 2), items), true);
+    assert.equal(isRowComplete(row('b', 2), items), false);
+    assert.equal(isRowComplete(row('b', 2, '1000'), items), true);
+    assert.equal(isRowComplete(row('b', 21, '1000'), items), false);
+    assert.equal(isRowComplete(row('c', 1), items), true);
+    assert.equal(isRowComplete(row('d', 1), items), false);
+    assert.equal(isRowComplete(row('e', 1), items), false);
+    assert.deepEqual(rowsToAssigned([row('a', 2, '500'), row('b', 1, '750'), row('c', 3)], items), [
+      { productId: 'a', productName: 'Σαπούνι', count: 2, sizeMl: 1000 },
+      { productId: 'b', productName: 'Απορρυπαντικό', count: 1, sizeMl: 750 },
+      { productId: 'c', productName: 'Σφουγγάρι', count: 3 },
+    ]);
+  });
+});
+

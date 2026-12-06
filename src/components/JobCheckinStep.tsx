@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +7,8 @@ import { useStock } from '../context/StockContext';
 import {
   bottleToRemove,
   changeDraftCount,
+  draftFromAssigned,
+  formatAssignedProduct,
   groupCheckinProducts,
   isPieceBottle,
   MAX_BOTTLES_PER_PRODUCT,
@@ -55,6 +57,17 @@ export const JobCheckinStep: React.FC<{
   const [draft, setDraftState] = useState<CheckinDraft>(() => parseCheckinDraft(readStored(draftKey)));
   const [sizing, setSizing] = useState<ProductCard | null>(null);
   const started = job?.status === 'in_progress';
+
+  // Ανάθεση με προϊόντα: το πρόχειρο προσυμπληρώνεται μία φορά (μόλις φορτώσει το απόθεμα), μόνο αν δεν
+  // υπάρχει ήδη πρόχειρο της συσκευής. Ο εργάτης αλλάζει ελεύθερα· δεν γράφεται τίποτα μέχρι την πρώτη αλλαγή.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || started || !job?.assignedProducts || items.length === 0) return;
+    prefilled.current = true;
+    if (Object.keys(parseCheckinDraft(readStored(draftKey))).length > 0) return;
+    const fromAssigned = draftFromAssigned(job.assignedProducts, items);
+    if (Object.keys(fromAssigned).length > 0) setDraftState(fromAssigned);
+  }, [job, items, started, draftKey]);
 
   const setDraft = (next: CheckinDraft) => {
     setDraftState(next);
@@ -147,6 +160,12 @@ export const JobCheckinStep: React.FC<{
         title="Τι παίρνετε μαζί σας;"
         subtitle={[project.name, project.address].filter(Boolean).join(' · ')}
       />
+
+      {job?.assignedProducts && (
+        <p data-checkin-assigned className="text-[12px] leading-5 text-fg-2">
+          Ανατέθηκαν: {job.assignedProducts.map(formatAssignedProduct).join(' · ')}
+        </p>
+      )}
 
       <JobProductPicker
         sections={sections}

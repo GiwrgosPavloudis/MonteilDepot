@@ -3,6 +3,7 @@
  * `tests/consumption.test.ts`. Το ίδιο όριο ανωμαλίας υπάρχει στον server
  * (`functions/src/jobs-logic.ts`), που γράφει την οριστική ένδειξη στην εργασία.
  */
+import type { AssignedProduct } from '../types/index.ts';
 import { parseMeasureMode } from './measure.ts';
 
 export const JOB_CONFIG = {
@@ -364,6 +365,54 @@ export const changeDraftCount = (draft: CheckinDraft, productId: string, delta: 
   if (count <= 0) return rest;
   const nextSize = size ?? current?.size;
   return { ...rest, [productId]: nextSize === undefined ? { count } : { count, size: nextSize } };
+};
+
+/** Όριο προϊόντων ανά ανάθεση (ίδιο στα firestore.rules). */
+export const MAX_ASSIGNED_PRODUCTS = 20;
+
+/** Από το έγγραφο της εργασίας: κρατά μόνο έγκυρες γραμμές, χωρίς διπλά προϊόντα. */
+export const parseAssignedProducts = (raw: unknown): AssignedProduct[] | undefined => {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const products = raw.slice(0, MAX_ASSIGNED_PRODUCTS).flatMap((entry): AssignedProduct[] => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { productId, productName, count, sizeMl } = entry as Record<string, unknown>;
+    if (typeof productId !== 'string' || !productId || seen.has(productId)) return [];
+    if (!Number.isInteger(count) || (count as number) < 1) return [];
+    seen.add(productId);
+    const base = { productId, productName: typeof productName === 'string' ? productName : '', count: Math.min(count as number, MAX_BOTTLES_PER_PRODUCT) };
+    return [isValidPackageSize(sizeMl) ? { ...base, sizeMl } : base];
+  });
+  return products.length > 0 ? products : undefined;
+};
+
+/** «2 × Σαπούνι · 1 L», «3 × Σφουγγάρι» (τεμάχιο: χωρίς μέγεθος). Χωρίς τιμές. */
+export const formatAssignedProduct = (product: AssignedProduct): string =>
+  `${product.count} × ${product.productName}${product.sizeMl ? ` · ${formatAmount(product.sizeMl)}` : ''}`;
+
+/** «1 προϊόν» / «3 προϊόντα» για το banner. */
+export const assignedProductsText = (count: number): string => `${count} ${count === 1 ? 'προϊόν' : 'προϊόντα'}`;
+
+/**
+ * Το πρόχειρο του check-in από την ανάθεση. Μόνο προϊόντα που υπάρχουν ακόμη ως αναλώσιμα (όχι εξοπλισμός).
+ * Το μέγεθος μπαίνει μόνο για υγρό χωρίς δική του συσκευασία: η συσκευασία του είδους υπερισχύει πάντα.
+ */
+export const draftFromAssigned = (
+  assigned: readonly AssignedProduct[] | undefined,
+  items: ReadonlyArray<{ id: string; kind: string; measureMode?: string; packageSizeMl?: number }>
+): CheckinDraft => {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return Object.fromEntries(
+    (assigned ?? []).flatMap((product): Array<[string, CheckinDraftEntry]> => {
+      const item = byId.get(product.productId);
+      if (!item || item.kind !== 'consumable') return [];
+      const mode = parseMeasureMode(item.measureMode);
+      if (mode === 'equipment') return [];
+      const count = Math.min(product.count, MAX_BOTTLES_PER_PRODUCT);
+      const needsSize = mode === 'liquid' && !item.packageSizeMl && isValidPackageSize(product.sizeMl);
+      return [[product.productId, needsSize ? { count, size: product.sizeMl } : { count }]];
+    })
+  );
 };
 
 /**

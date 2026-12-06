@@ -6,6 +6,9 @@ import clsx from 'clsx';
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
+import { AssignedProductsEditor } from './AssignedProductsEditor';
+import { isRowComplete, rowsToAssigned } from '../lib/assignedRows';
+import type { AssignedRow } from '../lib/assignedRows';
 import { formatAmount, formatCost, JOB_STATUS_LABEL, periodBounds, summarizeBottles, usageOf, workerSizeSuggestions } from '../lib/consumption';
 import { formatReportTime } from '../lib/stockStatus';
 import type { Job, JobConsumable, JobLocation } from '../types';
@@ -32,15 +35,19 @@ const JobsSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails })
   const activeLocations = locations.filter((location) => location.active);
   const [locationId, setLocationId] = useState('');
   const [workerId, setWorkerId] = useState('');
+  const { items } = useStock();
+  const [rows, setRows] = useState<AssignedRow[]>([]);
+  const rowsReady = rows.every((row) => isRowComplete(row, items));
 
   const assign = (event: React.FormEvent) => {
     event.preventDefault();
     const location = locations.find((l) => l.id === locationId);
     const worker = codes.find((c) => c.id === workerId);
-    if (!location || !worker) return;
-    addJob(location, worker);
+    if (!location || !worker || !rowsReady) return;
+    addJob(location, worker, rowsToAssigned(rows, items));
     setLocationId('');
     setWorkerId('');
+    setRows([]);
   };
 
   return (
@@ -71,7 +78,8 @@ const JobsSection: React.FC<{ onDetails: (job: Job) => void }> = ({ onDetails })
               </select>
             </div>
           </div>
-          <button type="submit" disabled={!locationId || !workerId} className="btn btn-primary h-11 w-full sm:w-auto">
+          <AssignedProductsEditor rows={rows} onChange={setRows} />
+          <button type="submit" disabled={!locationId || !workerId || !rowsReady} className="btn btn-primary h-11 w-full sm:w-auto">
             Ανάθεση εργασίας
           </button>
         </form>

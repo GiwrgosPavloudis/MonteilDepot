@@ -278,6 +278,31 @@ check('Εργασία: όχι διαδρομή άλλης εργασίας', (aw
 check('Εργασία: όχι παλιά διαδρομή στο root', (await update(aWorker, jobUrl, { checkoutPhotoPath: S(`jobPhotos/${aWorker.uid}/${A_JOB}/checkout.jpg`) })) === 403);
 check('Εργασία: όχι download URL', (await update(aWorker, jobUrl, { checkoutPhotoUrl: S('https://example.com/x.jpg') })) === 403);
 check('Εργασία: η δική της διαδρομή', (await update(aWorker, jobUrl, { checkoutPhotoPath: S(aPhoto), photoPending: { booleanValue: false } })) === 200);
+// Προϊόντα ανάθεσης: μόνο ο Διαχειριστής τα ορίζει και τα αλλάζει, όσο η εργασία είναι «assigned».
+section('Firestore: assignedProducts');
+{
+  const line = (n) => ({ mapValue: { fields: { productId: S(`p${n}`), productName: S(`Προϊόν ${n}`), count: I(2), sizeMl: I(1000) } } });
+  const list = (n) => ({ arrayValue: { values: Array.from({ length: n }, (_, i) => line(i)) } });
+  const base = { locationId: S(A_LOC), locationName: S('Έργο Α'), locationAddress: S(''), workerId: S(aWorker.uid), workerName: S(aWorker.label), status: S('assigned'), createdAt: NOW };
+  const id = (tag) => `a-assigned-${tag}-${Math.random().toString(36).slice(2, 8)}`;
+  const orgBase = orgFs(A);
+  check('Διαχειριστής: ανάθεση με προϊόντα → 200', (await create(aAdmin, orgBase, 'jobs', id('ok'), { ...base, assignedProducts: list(3) })) === 200);
+  check('Διαχειριστής: ανάθεση χωρίς προϊόντα → 200', (await create(aAdmin, orgBase, 'jobs', id('none'), base)) === 200);
+  check('Διαχειριστής: 21 προϊόντα → 403', (await create(aAdmin, orgBase, 'jobs', id('big'), { ...base, assignedProducts: list(21) })) === 403);
+  check('Διαχειριστής: assignedProducts όχι λίστα → 403', (await create(aAdmin, orgBase, 'jobs', id('str'), { ...base, assignedProducts: S('x') })) === 403);
+  check('Εργάτης: δεν φτιάχνει εργασία με assignedProducts → 403', (await create(aWorker, orgBase, 'jobs', id('w'), { ...base, assignedProducts: list(1) })) === 403);
+
+  const mineId = id('mine');
+  await ownerPut(`${orgBase}/jobs/${mineId}`, { ...base, assignedProducts: list(2) });
+  const mineUrl = `${orgBase}/jobs/${mineId}`;
+  check('Εργάτης: δεν αλλάζει τα assignedProducts του → 403', (await update(aWorker, mineUrl, { assignedProducts: list(1) })) === 403);
+  check('Εργάτης: ούτε μαζί με το check-in → 403', (await update(aWorker, mineUrl, { status: S('in_progress'), checkinAt: NOW, assignedProducts: list(1), updatedAt: NOW })) === 403);
+  check('Διαχειριστής: αλλάζει τα assignedProducts όσο είναι assigned → 200', (await update(aAdmin, mineUrl, { assignedProducts: list(1) })) === 200);
+  check('Διαχειριστής: 21 στην αλλαγή → 403', (await update(aAdmin, mineUrl, { assignedProducts: list(21) })) === 403);
+  const started = id('started');
+  await ownerPut(`${orgBase}/jobs/${started}`, { ...base, status: S('in_progress'), checkinAt: NOW, assignedProducts: list(2) });
+  check('Διαχειριστής: όχι αλλαγή μετά την έναρξη → 403', (await update(aAdmin, `${orgBase}/jobs/${started}`, { assignedProducts: list(1) })) === 403);
+}
 // Φωτογραφία και υποβολή: κλείδωμα μετά το submitted, τύπος, μέγεθος, όνομα, ξένη εργασία.
 section('Storage: φωτογραφία εργασίας');
 const uploadWith = async (user, p, { type = 'image/jpeg', body = JPEG } = {}) =>
