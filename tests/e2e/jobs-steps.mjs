@@ -110,11 +110,12 @@ await login(worker, 'Μαρία', '1111');
 // ── 1. Μενού και καρτέλες ──
 check('1. Διαχειριστής: οι 5 καρτέλες μένουν', (await admin.locator('nav button').allInnerTexts()).map((t) => t.replace(/\s*\d+$/, '').trim()).join(',') === 'Απόθεμα,Εργασίες,Παραγγελία,Βλάβες,Ιστορικό');
 const adminMenu = await menuItems(admin, 'Διαχειριστής');
-check('Μενού Διαχειριστή: Εργασίες, Έργα, Κατανάλωση + Μέλη ομάδας, ειδοποιήσεις, αποσύνδεση', adminMenu.join(',') === 'Εργασίες,Έργα,Κατανάλωση,Μέλη ομάδας,Ειδοποιήσεις,Αποσύνδεση', adminMenu.join(','));
+check('Μενού Διαχειριστή: Εργασίες, Έργα, Κατανάλωση + Μέλη ομάδας, ειδοποιήσεις, θέμα, αποσύνδεση', adminMenu.join(',') === 'Εργασίες,Έργα,Κατανάλωση,Μέλη ομάδας,Ειδοποιήσεις,,Αποσύνδεση', adminMenu.join(','));
 await admin.screenshot({ path: path.join(OUT, '200-admin-menu.png') });
 await closeMenu(admin);
 const workerMenu = await menuItems(worker, 'Μαρία');
-check('Μενού Εργάτη: μόνο αποσύνδεση', workerMenu.join(',') === 'Αποσύνδεση', workerMenu.join(','));
+// Το κενό είναι ο διακόπτης θέματος (δεν έχει κείμενο)· οι «Ειδοποιήσεις» είναι οι ρυθμίσεις push του Εργάτη.
+check('Μενού Εργάτη: Ειδοποιήσεις και αποσύνδεση', workerMenu.join(',') === 'Ειδοποιήσεις,,Αποσύνδεση', workerMenu.join(','));
 await closeMenu(worker);
 await openTab(admin);
 await admin.waitForTimeout(400);
