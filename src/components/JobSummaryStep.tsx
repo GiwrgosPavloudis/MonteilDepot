@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Check, CloudOff } from 'lucide-react';
+import { AlertTriangle, Check, CloudOff, Download, Loader2 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
 import { useStock } from '../context/StockContext';
 import { anomalyAverage, costOfProducts, formatAmount, formatDuration, liquidTotals, summarizeBottles } from '../lib/consumption';
+import { downloadJobExcel } from '../lib/exportJobExcel';
 import { noteKey, readStored, writeStored } from '../lib/jobDrafts';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import type { Job, JobConsumable } from '../types';
@@ -20,10 +21,11 @@ export const JobSummaryStep: React.FC<{
 }> = ({ job, bottles, onBack }) => {
   const { submitJob, locationHistory } = useJobs();
   const { isAdmin } = useAuth();
-  const { items, itemPrices } = useStock();
+  const { items, itemPrices, showToast } = useStock();
   const online = useOnlineStatus();
   const [note, setNote] = useState(() => readStored(noteKey(job.id)));
   const [now, setNow] = useState(() => Date.now());
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), DURATION_TICK_MS);
@@ -42,6 +44,18 @@ export const JobSummaryStep: React.FC<{
   const costs = isAdmin
     ? costOfProducts(summarizeBottles(bottles), itemPrices, Object.fromEntries(items.map((item) => [item.id, item.packageSizeMl])))
     : undefined;
+
+  const exportExcel = async () => {
+    setExporting(true);
+    try {
+      await downloadJobExcel(job, bottles, costs);
+    } catch (err) {
+      console.warn('Excel export failed:', err);
+      showToast('Η λήψη του Excel απέτυχε. Δοκιμάστε ξανά.', { tone: 'error' });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <>
@@ -94,6 +108,11 @@ export const JobSummaryStep: React.FC<{
             Φωτογραφία απόδειξης αποθηκεύτηκε
           </p>
         ))}
+
+      <button type="button" disabled={exporting} onClick={exportExcel} className="btn btn-outline h-12 w-full">
+        {exporting ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.4} /> : <Download className="h-4 w-4" strokeWidth={1.4} />}
+        <span>Λήψη Excel</span>
+      </button>
 
       <StickyAction
         projectName={job.locationName}
