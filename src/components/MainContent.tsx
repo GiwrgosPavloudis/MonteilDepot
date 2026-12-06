@@ -73,7 +73,7 @@ export const MainContent: React.FC = () => {
   const deepLinkTab = useRef(tabFromUrl(window.location.href));
   const [selectedTab, setActiveTab] = useState<Tab>('stock');
   // Ο Εργάτης βλέπει μόνο Απόθεμα και Εργασίες, ό,τι κι αν έχει μείνει επιλεγμένο (π.χ. αλλαγή ρόλου).
-  const activeTab: Tab = isAdmin || selectedTab === 'jobs' ? selectedTab : 'stock';
+  const activeTab: Tab = isAdmin || selectedTab === 'jobs' || selectedTab === 'settings' ? selectedTab : 'stock';
 
   // Μαζική επιλογή/διαγραφή ειδών.
   const [selecting, setSelecting] = useState(false);
@@ -614,7 +614,7 @@ export const MainContent: React.FC = () => {
 
         {isAdmin && activeTab === 'codes' && <AccessCodesView />}
 
-        {isAdmin && activeTab === 'settings' && <NotificationSettingsView />}
+        {activeTab === 'settings' && <NotificationSettingsView />}
       </main>
 
       <ItemDetailSheet

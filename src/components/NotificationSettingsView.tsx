@@ -27,6 +27,7 @@ interface Settings {
   instantOut: Channels;
   dailySummary: Channels & { time: string };
   tokens: string[];
+  newJob: boolean;
 }
 
 // Ίδιες προεπιλογές με τον server (functions/src/notify-logic.ts → DEFAULT_SETTINGS).
@@ -35,6 +36,7 @@ const DEFAULTS: Settings = {
   instantOut: { push: true, email: false },
   dailySummary: { push: true, email: false, time: '08:00' },
   tokens: [],
+  newJob: true,
 };
 
 const resolve = (raw: Record<string, unknown> | undefined): Settings => {
@@ -45,6 +47,7 @@ const resolve = (raw: Record<string, unknown> | undefined): Settings => {
     instantOut: { ...DEFAULTS.instantOut, ...instant },
     dailySummary: { ...DEFAULTS.dailySummary, ...summary },
     tokens: Array.isArray(raw?.tokens) ? (raw.tokens as string[]) : [],
+    newJob: typeof raw?.newJob === 'boolean' ? raw.newJob : DEFAULTS.newJob,
   };
 };
 
@@ -108,7 +111,7 @@ const ChannelToggle: React.FC<{
  * ημερήσια σύνοψη, με Push και/ή email, ώρα σύνοψης, και ενεργοποίηση push σε αυτή τη συσκευή.
  */
 export const NotificationSettingsView: React.FC = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin } = useAuth();
   const { showToast } = useStock();
   const uid = currentUser?.orgId ? currentUser.id : undefined;
   const orgId = currentUser?.orgId ?? '';
@@ -218,7 +221,7 @@ export const NotificationSettingsView: React.FC = () => {
       <div>
         <h2 className="text-[14px] font-semibold text-fg">Ειδοποιήσεις</h2>
         <p className="mt-0.5 text-[11.5px] text-fg-3">
-          Οι ρυθμίσεις είναι δικές σας· οι άλλοι Διαχειριστές έχουν τις δικές τους.
+          {isAdmin ? 'Οι ρυθμίσεις είναι δικές σας· οι άλλοι Διαχειριστές έχουν τις δικές τους.' : 'Οι ρυθμίσεις ισχύουν μόνο για εσάς.'}
         </p>
       </div>
 
@@ -234,7 +237,7 @@ export const NotificationSettingsView: React.FC = () => {
                 'Οι ειδοποιήσεις push δεν έχουν ρυθμιστεί ακόμη στην εφαρμογή (λείπει το κλειδί Web Push).'}
               {support === 'unsupported' && 'Αυτός ο browser δεν υποστηρίζει ειδοποιήσεις push.'}
               {support === 'ios-install' &&
-                'Στο iPhone οι ειδοποιήσεις έρχονται μόνο στην εγκατεστημένη εφαρμογή: στο Safari πατήστε Κοινοποίηση → «Προσθήκη στην οθόνη αφετηρίας», ανοίξτε την εφαρμογή από εκεί και ενεργοποιήστε τες ξανά εδώ (χρειάζεται iOS 16.4 ή νεότερο).'}
+                'Για ειδοποιήσεις, πρόσθεσε την εφαρμογή στην οθόνη Αφετηρίας (Κοινοποίηση → Προσθήκη στην οθόνη Αφετηρίας). Άνοιξέ την από εκεί και ενεργοποίησέ τες ξανά εδώ (χρειάζεται iOS 16.4 ή νεότερο).'}
               {support === 'ready' && permission === 'denied' &&
                 'Οι ειδοποιήσεις είναι μπλοκαρισμένες για την εφαρμογή. Επιτρέψτε τες από τις ρυθμίσεις της συσκευής ή του browser.'}
               {support === 'ready' && permission !== 'denied' &&
@@ -260,6 +263,21 @@ export const NotificationSettingsView: React.FC = () => {
         </p>
       </section>
 
+      {/* Νέα ανάθεση εργασίας (όλοι οι ρόλοι) */}
+      <section className="panel space-y-3 p-4">
+        <div>
+          <p className="text-[13px] font-medium text-fg">Νέα εργασία</p>
+          <p className="mt-0.5 text-[11.5px] leading-5 text-fg-3">
+            Ειδοποίηση όταν σας ανατίθεται εργασία, με το έργο και τον αριθμό προϊόντων.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <ChannelToggle label="Push" icon={BellRing} on={settings.newJob} onChange={(newJob) => void save({ newJob })} />
+        </div>
+      </section>
+
+      {isAdmin && (
+        <>
       {/* Άμεσο «Τελείωσε» */}
       <section className="panel space-y-3 p-4">
         <div>
@@ -330,6 +348,11 @@ export const NotificationSettingsView: React.FC = () => {
         )}
       </section>
 
+        </>
+      )}
+
+      {isAdmin && (
+      <>
       {/* Δοκιμές */}
       <section className="panel space-y-2 p-4">
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -349,6 +372,8 @@ export const NotificationSettingsView: React.FC = () => {
           </p>
         )}
       </section>
+      </>
+      )}
     </div>
   );
 };

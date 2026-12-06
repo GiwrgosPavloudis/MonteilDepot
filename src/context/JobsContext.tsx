@@ -338,6 +338,7 @@ export const JobsProvider: React.FC<{ children: React.ReactNode }> = ({ children
       workerId: worker.id,
       workerName: worker.label,
       status: 'assigned' as const,
+      ...(uid ? { assignedBy: uid } : {}),
       // Προαιρετικό: χωρίς προϊόντα το πεδίο δεν γράφεται καθόλου.
       ...(products.length > 0 ? { assignedProducts: products } : {}),
     };

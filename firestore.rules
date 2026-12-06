@@ -381,9 +381,15 @@ service cloud.firestore {
       return products is list && products.size() <= 20;
     }
 
+    // Ποιος ανέθεσε: μόνο ο ίδιος ο Διαχειριστής που γράφει (το διαβάζει το push νέας ανάθεσης, ώστε να μη
+    // ειδοποιείται όποιος ανέθεσε στον εαυτό του).
+    function hasValidAssignedBy() {
+      return request.resource.data.get('assignedBy', request.auth.uid) == request.auth.uid;
+    }
+
     function canCreateJob(org) {
       return hasValidJobLocationText()
-        && ((isOrgAdmin(org) && request.resource.data.status == 'assigned' && hasValidAssignedProducts())
+        && ((isOrgAdmin(org) && request.resource.data.status == 'assigned' && hasValidAssignedProducts() && hasValidAssignedBy())
           || (inOrg(org) && isOwnNewJob(org)));
     }
 
@@ -470,27 +476,35 @@ service cloud.firestore {
         && request.resource.data.favorites.size() <= 500;
     }
 
-    // Ρυθμίσεις ειδοποιήσεων: μόνο ο ίδιος Διαχειριστής, για τον εαυτό του. Τα `tokens` είναι
-    // οι συσκευές του για Web Push. Το `lastSummaryDate` το γράφει μόνο ο server.
+    // Ρυθμίσεις ειδοποιήσεων: ο καθένας μόνο για τον εαυτό του. Τα `tokens` είναι οι συσκευές του για Web Push,
+    // το `newJob` το push νέας ανάθεσης (όλοι οι ρόλοι). Ο Εργάτης γράφει μόνο αυτά· τα email, `instantOut` και
+    // `dailySummary` είναι του Διαχειριστή. Το `lastSummaryDate` το γράφει μόνο ο server.
+    function notificationKeys(org) {
+      return isOrgAdmin(org)
+        ? ['email', 'instantOut', 'dailySummary', 'tokens', 'newJob', 'updatedAt']
+        : ['tokens', 'newJob', 'updatedAt'];
+    }
+
     function validNotificationSettings() {
       let d = request.resource.data;
-      return (!('email' in d) || (d.email is string && d.email.size() <= 200))
+      return (!('newJob' in d) || d.newJob is bool)
+        && (!('email' in d) || (d.email is string && d.email.size() <= 200))
         && (!('tokens' in d) || (d.tokens is list && d.tokens.size() <= 20))
         && (!('instantOut' in d) || d.instantOut is map)
         && (!('dailySummary' in d) || d.dailySummary is map);
     }
 
     function canCreateNotificationSettings(org, uid) {
-      return isOrgAdmin(org)
+      return inOrg(org)
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['email', 'instantOut', 'dailySummary', 'tokens', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(notificationKeys(org))
         && validNotificationSettings();
     }
 
     function canUpdateNotificationSettings(org, uid) {
-      return isOrgAdmin(org)
+      return inOrg(org)
         && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'instantOut', 'dailySummary', 'tokens', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(notificationKeys(org))
         && validNotificationSettings();
     }
 

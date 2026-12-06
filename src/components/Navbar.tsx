@@ -182,7 +182,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     ))}
 
-                  {isAdmin && <div className="my-1 h-px bg-line" />}
+                  {!isAdmin && (
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setActiveTab('settings');
+                        setDropdownOpen(false);
+                      }}
+                      className="flex h-[42px] w-full items-center gap-3 rounded-xl px-2 text-[13px] text-fg transition-colors hover:bg-surface-3"
+                    >
+                      <Bell className="h-4 w-4 text-fg-2" strokeWidth={1.4} aria-hidden="true" />
+                      <span>Ειδοποιήσεις</span>
+                    </button>
+                  )}
+
+                  <div className="my-1 h-px bg-line" />
 
                   <div role="group" aria-label="Θέμα" className="flex h-[42px] items-center justify-between gap-3 px-2">
                     <span className="text-[13px] text-fg-2">Θέμα</span>

@@ -303,6 +303,23 @@ section('Firestore: assignedProducts');
   await ownerPut(`${orgBase}/jobs/${started}`, { ...base, status: S('in_progress'), checkinAt: NOW, assignedProducts: list(2) });
   check('Διαχειριστής: όχι αλλαγή μετά την έναρξη → 403', (await update(aAdmin, `${orgBase}/jobs/${started}`, { assignedProducts: list(1) })) === 403);
 }
+// Ρυθμίσεις ειδοποιήσεων: ο Εργάτης γράφει μόνο tokens και newJob, μόνο στο δικό του έγγραφο.
+section('Firestore: notificationSettings (Εργάτης)');
+{
+  const url = (uid) => `${orgFs(A)}/notificationSettings/${uid}`;
+  const list = { arrayValue: { values: [S('tok-1')] } };
+  check('Εργάτης: δημιουργεί το δικό του έγγραφο (tokens + newJob) → 200', (await create(aWorker, `${orgFs(A)}`, 'notificationSettings', aWorker.uid, { tokens: list, newJob: { booleanValue: true }, updatedAt: NOW })) === 200);
+  check('Εργάτης: δημιουργία με email → 403', (await create(aWorker, `${orgFs(A)}`, 'notificationSettings', `${aWorker.uid}-x`, { email: S('x@example.com') })) === 403);
+  check('Εργάτης: αλλαγή newJob → 200', (await update(aWorker, url(aWorker.uid), { newJob: { booleanValue: false }, updatedAt: NOW })) === 200);
+  check('Εργάτης: newJob όχι boolean → 403', (await update(aWorker, url(aWorker.uid), { newJob: S('yes') })) === 403);
+  check('Εργάτης: email → 403', (await update(aWorker, url(aWorker.uid), { email: S('x@example.com') })) === 403);
+  check('Εργάτης: instantOut → 403', (await update(aWorker, url(aWorker.uid), { instantOut: { mapValue: { fields: { push: { booleanValue: true } } } } })) === 403);
+  check('Εργάτης: 21 tokens → 403', (await update(aWorker, url(aWorker.uid), { tokens: { arrayValue: { values: Array.from({ length: 21 }, (_, i) => S(`t${i}`)) } } })) === 403);
+  check('Εργάτης: ρυθμίσεις άλλου → 403', (await update(aWorker, url(aAdmin.uid), { newJob: { booleanValue: true } })) === 403);
+  check('Εργάτης: δεν διαβάζει ρυθμίσεις άλλου → 403', (await getDoc(aWorker, url(aAdmin.uid))) === 403);
+  check('Διαχειριστής: newJob → 200', (await update(aAdmin, url(aAdmin.uid), { newJob: { booleanValue: false } })) === 200);
+  check('Διαχειριστής: assignedBy άλλου στην ανάθεση → 403', (await create(aAdmin, orgFs(A), 'jobs', `a-by-${Math.random().toString(36).slice(2, 8)}`, { locationId: S(A_LOC), locationName: S('Έργο Α'), locationAddress: S(''), workerId: S(aWorker.uid), workerName: S(aWorker.label), status: S('assigned'), createdAt: NOW, assignedBy: S(aWorker.uid) })) === 403);
+}
 // Φωτογραφία και υποβολή: κλείδωμα μετά το submitted, τύπος, μέγεθος, όνομα, ξένη εργασία.
 section('Storage: φωτογραφία εργασίας');
 const uploadWith = async (user, p, { type = 'image/jpeg', body = JPEG } = {}) =>

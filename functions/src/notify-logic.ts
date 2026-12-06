@@ -15,6 +15,8 @@ export interface NotificationSettings {
   instantOut: Channels;
   dailySummary: Channels & { time: string };
   tokens: string[];
+  /** Push όταν του ανατίθεται εργασία (όλοι οι ρόλοι· ο Εργάτης έχει μόνο αυτό). */
+  newJob: boolean;
   lastSummaryDate: string;
 }
 
@@ -24,6 +26,7 @@ export const DEFAULT_SETTINGS: NotificationSettings = {
   instantOut: { push: true, email: false },
   dailySummary: { push: true, email: false, time: '08:00' },
   tokens: [],
+  newJob: true,
   lastSummaryDate: '',
 };
 
@@ -45,6 +48,7 @@ export const resolveSettings = (raw: Record<string, unknown> | undefined): Notif
       time,
     },
     tokens: Array.isArray(raw?.tokens) ? raw.tokens.filter((t): t is string => typeof t === 'string') : [],
+    newJob: bool(raw?.newJob, DEFAULT_SETTINGS.newJob),
     lastSummaryDate: typeof raw?.lastSummaryDate === 'string' ? raw.lastSummaryDate : '',
   };
 };
@@ -121,6 +125,32 @@ export const buildInstantOut = (itemName: string, reportedBy: string): Message =
       `<p style="margin:16px 0 0;font-size:13px;color:#666">Δείτε τη λίστα παραγγελίας στο Monteil Depot.</p>`
   ),
 });
+
+/** Νέα ανάθεση εργασίας προς τον εργάτη: έργο και αριθμός προϊόντων (αν υπάρχουν). Μόνο push. */
+export const buildNewJob = (locationName: string, productCount: number): Message => {
+  const products = productCount > 0 ? ` · ${productCount} ${productCount === 1 ? 'προϊόν' : 'προϊόντα'}` : '';
+  const body = `Ανατέθηκε σε εσάς${products}`;
+  return {
+    title: `Νέο έργο: ${locationName}`,
+    body,
+    tag: 'new-job',
+    url: '/?tab=jobs',
+    subject: `Νέο έργο: ${locationName}`,
+    text: `${body}.\n\nΑνοίξτε το Monteil Depot, καρτέλα Εργασίες.`,
+    html: htmlPage(`Νέο έργο: ${locationName}`, `<p style="margin:0;font-size:14px">${escapeHtml(body)}</p>`),
+  };
+};
+
+/**
+ * Παραλήπτης νέας ανάθεσης: ο εργάτης της εργασίας, εκτός αν την ανέθεσε ο ίδιος στον εαυτό του (`assignedBy`)
+ * ή έχει κλείσει τη ρύθμιση. Χωρίς εργάτη ή χωρίς συσκευή δεν στέλνεται τίποτα.
+ */
+export const newJobRecipientUid = (job: Record<string, unknown> | undefined, settings: NotificationSettings): string | null => {
+  if (!job || job.status !== 'assigned') return null;
+  const workerId = typeof job.workerId === 'string' ? job.workerId : '';
+  if (!workerId || job.assignedBy === workerId || !settings.newJob) return null;
+  return workerId;
+};
 
 export interface ShortageItem {
   name: string;

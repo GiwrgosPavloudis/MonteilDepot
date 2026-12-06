@@ -32,10 +32,12 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import {
   athensClock,
   buildInstantOut,
+  buildNewJob,
   buildSummary,
   isMachineItem,
   isSummaryDue,
   isValidEmail,
+  newJobRecipientUid,
   resolveSettings,
   TIME_ZONE,
 } from './notify-logic.js';
@@ -130,7 +132,7 @@ const sendEmail = async (recipient: Recipient, message: Message): Promise<Delive
 const deliver = async (
   store: Store,
   recipient: Recipient,
-  kind: 'instant-out' | 'daily-summary' | 'test',
+  kind: 'instant-out' | 'daily-summary' | 'test' | 'new-job',
   message: Message,
   channels: Channels
 ): Promise<Delivery[]> => {
@@ -191,6 +193,31 @@ const handleOutReport = async (store: Store, data: DocumentData | undefined, eve
 export const notifyOnOutReport = onDocumentCreated(
   { document: orgTriggerPath('movements', 'movementId'), secrets: [RESEND_API_KEY] },
   (event) => handleOutReport(orgStore(event.params.orgId), event.data?.data(), event.time)
+);
+
+// ── Νέα ανάθεση εργασίας (προς τον εργάτη) ───────────────────────────────────
+
+/**
+ * Μόνο push, μόνο στον εργάτη της εργασίας, και μόνο αν έχει συσκευή και δεν έχει κλείσει τη ρύθμιση. Ο ρόλος
+ * και η ύπαρξη του μέλους διαβάζονται από το `accessCodes/{uid}`: διαγραμμένος χρήστης δεν ειδοποιείται.
+ * Όπως το «Τελείωσε»: γεγονότα που φτάνουν πάνω από 5' μετά την εγγραφή τους αγνοούνται (`event.time`).
+ */
+export const handleJobAssigned = async (store: Store, data: DocumentData | undefined, eventTime: string) => {
+  if (!data || data.status !== 'assigned') return;
+  if (!isFreshEvent(Date.parse(eventTime), Date.now())) return;
+  const workerId = typeof data.workerId === 'string' ? data.workerId : '';
+  if (!workerId) return;
+  const [code, settingsSnap] = await db.getAll(store.doc('accessCodes', workerId), store.doc('notificationSettings', workerId));
+  if (!code.exists) return;
+  const settings = resolveSettings(settingsSnap.data());
+  if (newJobRecipientUid(data, settings) === null) return;
+  const products = Array.isArray(data.assignedProducts) ? data.assignedProducts.length : 0;
+  const message = buildNewJob(String(data.locationName ?? 'Έργο'), products);
+  await deliver(store, { uid: workerId, label: String(code.get('label') ?? ''), settings }, 'new-job', message, { push: true, email: false });
+};
+
+export const notifyOnJobAssigned = onDocumentCreated(orgTriggerPath('jobs', 'jobId'), (event) =>
+  handleJobAssigned(orgStore(event.params.orgId), event.data?.data(), event.time)
 );
 
 // ── Ημερήσια σύνοψη ───────────────────────────────────────────────────────────

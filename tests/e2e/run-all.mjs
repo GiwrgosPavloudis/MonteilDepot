@@ -38,6 +38,7 @@ const SUITES = [
   { name: 'roles-api', clear: true },
   { name: 'report-cancel', clear: true },
   { name: 'notify-devices', clear: true },
+  { name: 'notify-worker', clear: true },
   { name: 'org-isolation', clear: true, rootFixtures: ['accessCodes', 'itemPrices', 'items', 'jobConsumables', 'jobCosts', 'jobs', 'locationStats', 'locations', 'movements', 'notificationSettings', 'userPrefs'] },
   { name: 'org-functions', clear: true },
   { name: 'remember-me', clear: true },

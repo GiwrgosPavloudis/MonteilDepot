@@ -246,6 +246,38 @@ check('(owner) κίνηση με παλιό timestamp, που φτάνει τώ�
 check('…ειδοποιείται ο Διαχειριστής (εγγραφή στο notificationLog του Α)', await waitFor(async () => (await instantOf(A, 'Υγρό εκτός δικτύου')).some((d) => d.fields.uid.stringValue === aAdmin.uid && d.fields.channel.stringValue === 'push')));
 check('Τίποτα στο root', (await ownerList(`${DB}/notificationLog`)).length === 0);
 
+section('Triggers: νέα ανάθεση εργασίας (push στον εργάτη)');
+{
+  const assignJob = (worker, locationName, extra = {}) => fetch(`${orgFs(A)}/jobs?documentId=assign-${rand()}`, { method: 'POST', headers: headers(aAdmin), body: JSON.stringify({ fields: {
+    locationId: S('assign-loc'), locationName: S(locationName), locationAddress: S(''), workerId: S(worker.uid), workerName: S(worker.label), status: S('assigned'),
+    assignedBy: S(aAdmin.uid), createdAt: { timestampValue: new Date().toISOString() }, ...extra } }) }).then((r) => r.status);
+  const products = { assignedProducts: { arrayValue: { values: [1, 2].map((n) => ({ mapValue: { fields: { productId: S(`p${n}`), productName: S(`Π${n}`), count: I(1), sizeMl: I(1000) } } })) } } };
+  const newJobLog = async (uid, title) => (await ownerList(`${orgFs(A)}/notificationLog`)).filter((d) => d.fields.kind.stringValue === 'new-job' && d.fields.uid.stringValue === uid && d.fields.title.stringValue === title);
+  const bBefore = (await ownerList(`${orgFs(B)}/notificationLog`)).length;
+
+  await ownerPut(`${orgFs(A)}/notificationSettings/${aWorker.uid}`, device('worker'));
+  check('Ο Διαχειριστής αναθέτει με 2 προϊόντα', (await assignJob(aWorker, 'Έργο Ν1', products)) === 200);
+  check('Ειδοποιείται ο εργάτης: push, με έργο και αριθμό προϊόντων',
+    await waitFor(async () => (await newJobLog(aWorker.uid, 'Νέο έργο: Έργο Ν1')).some((d) => d.fields.channel.stringValue === 'push' && d.fields.status.stringValue === 'skipped-emulator' && d.fields.body.stringValue === 'Ανατέθηκε σε εσάς · 2 προϊόντα')));
+  check('…μόνο push (καμία εγγραφή email)', (await newJobLog(aWorker.uid, 'Νέο έργο: Έργο Ν1')).every((d) => d.fields.channel.stringValue === 'push' || d.fields.status.stringValue === 'skipped-disabled'));
+
+  check('Ο Διαχειριστής αναθέτει στον εαυτό του', (await assignJob(aAdmin, 'Έργο Ν2')) === 200);
+  await sleep(3000);
+  check('…δεν παίρνει push (ούτε με συσκευή)', (await newJobLog(aAdmin.uid, 'Νέο έργο: Έργο Ν2')).length === 0);
+
+  await ownerPut(`${orgFs(A)}/notificationSettings/${aWorker.uid}`, { ...device('worker'), newJob: { booleanValue: false } });
+  check('Ανάθεση σε εργάτη με κλειστή ρύθμιση', (await assignJob(aWorker, 'Έργο Ν3')) === 200);
+  await sleep(3000);
+  check('…δεν στέλνεται τίποτα', (await newJobLog(aWorker.uid, 'Νέο έργο: Έργο Ν3')).length === 0);
+
+  await ownerPut(`${orgFs(A)}/notificationSettings/${aWorker.uid}`, { newJob: { booleanValue: true } });
+  check('Ανάθεση σε εργάτη χωρίς συσκευή', (await assignJob(aWorker, 'Έργο Ν4')) === 200);
+  await waitFor(async () => (await newJobLog(aWorker.uid, 'Νέο έργο: Έργο Ν4')).length > 0);
+  check('…καταγράφεται «skipped-no-device»', (await newJobLog(aWorker.uid, 'Νέο έργο: Έργο Ν4')).some((d) => d.fields.status.stringValue === 'skipped-no-device'));
+  check('Ο οργανισμός Β δεν ειδοποιήθηκε', (await ownerList(`${orgFs(B)}/notificationLog`)).length === bBefore);
+  check('Τίποτα στο root', (await ownerList(`${DB}/notificationLog`)).length === 0);
+}
+
 section('Triggers: υποβολή εργασίας');
 const A_LOC = `a-loc-${rand()}`;
 const A_JOB = `a-job-${rand()}`;
